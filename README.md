@@ -15,6 +15,12 @@
 
 ## Đo theo hình hướng dẫn
 
+| 1 · Bốn ngón trái | 2 · Ngón cái trái | 3 · Bốn ngón phải | 4 · Ngón cái phải |
+|---|---|---|---|
+| ![Đặt tay theo viền đỏ](docs/0.2.0-7/guide-0.png) | ![Ngón cái trái đã khớp](docs/0.2.0-7/guide-1.png) | ![Mũi tên nhắc dịch máy sang trái](docs/0.2.0-7/guide-2.png) | ![Ngón cái phải đã khớp](docs/0.2.0-7/guide-3.png) |
+
+*Giao diện bản 7 trên giả lập. Vị trí ngón và khoảng cách trong ảnh được mô phỏng. Chạm từng ảnh để xem lớn.*
+
 1. Chụp theo thứ tự **4 ngón trái → cái trái → 4 ngón phải → cái phải**. Có thể chạm thanh bước phía trên để đổi lượt. Đặt úp bàn tay trên bàn ngang, dùng nền trơn mờ, đủ sáng, tránh bóng đèn phản chiếu. Xoay mặt móng cái lên khi chụp riêng.
 2. Đưa các đầu ngón vào hình vẽ. Ô nét đứt là vị trí cần đặt móng. Chấm trắng là vị trí app ước tính dựa trên khớp ngón. Dịch **điện thoại** theo hướng mũi tên. Giữ máy song song với bàn, cách khoảng 25–35 cm. Không cần ép cả bàn tay khớp hoàn toàn với nét đỏ.
 3. Các ô khớp sẽ chuyển xanh và có dấu tích. Giữ yên khoảng 1,2 giây để tự chụp. Mất ngón, lệch vị trí, rung nhiều hoặc thiếu tín hiệu độ sâu sẽ ngắt bộ đếm. Nút bên trái chuyển giữa tự chụp, bấm tay và hẹn 3 giây. Có thể bấm nút chụp khi khung chưa xanh nếu tay khác hình mẫu hoặc máy khó nhận ngón cái.
