@@ -1,0 +1,108 @@
+import Foundation
+
+struct FingerAxis {
+    var finger: Int // 0 thumb ... 4 little
+    var tip, joint: Point
+}
+
+struct Proposal {
+    var marks: Marks
+    var outline: [Point]
+    var finger: Int?
+}
+
+// Segment probability islands, then measure cross-sections perpendicular to each finger.
+// Metric scale is deliberately absent here: the network proposes edges only.
+enum Regions {
+    static func find(mask: [Float], side: Int, aspect: Double, axes: [FingerAxis]) -> [Proposal] {
+        guard side > 0, mask.count == side*side else { return [] }
+        var seen = [Bool](repeating: false, count: mask.count)
+        var proposed = [Proposal]()
+        for start in mask.indices where !seen[start] && mask[start] >= 0.5 {
+            seen[start] = true
+            var queue = [start]
+            var i = 0
+            while i < queue.count {
+                let v = queue[i], x = v%side, y = v/side
+                i += 1
+                for (nx,ny) in [(x+1,y),(x-1,y),(x,y+1),(x,y-1)] {
+                    guard (0..<side).contains(nx), (0..<side).contains(ny) else { continue }
+                    let j = ny*side + nx
+                    if !seen[j] && mask[j] >= 0.5 {
+                        seen[j] = true
+                        queue.append(j)
+                    }
+                }
+            }
+            guard queue.count >= max(12, mask.count/6500), queue.count < mask.count/10 else { continue }
+            if let p = fit(queue, side: side, aspect: aspect, axes: axes) { proposed.append(p) }
+        }
+        return proposed.sorted { $0.marks.center.x < $1.marks.center.x }
+    }
+
+    static func fit(_ indices: [Int], side: Int, aspect: Double, axes: [FingerAxis]) -> Proposal? {
+        let step = 1/Double(side)
+        func scale(_ p: Point) -> Point { Point(p.x * aspect, p.y) }
+        func normalize(_ p: Point) -> Point { Point(p.x/aspect, p.y) }
+        let pixels = indices.map { i in
+            scale(Point((Double(i%side)+0.5)*step, (Double(i/side)+0.5)*step))
+        }
+        let center = pixels.reduce(Point(0,0), +) * (1 / Double(pixels.count))
+        let nearby = axes.map { axis -> (FingerAxis, Double) in
+            let target = axis.tip * 0.7 + axis.joint * 0.3
+            return (axis,(scale(target) - center).length)
+        }.min { $0.1 < $1.1 }
+        let aligned = nearby.flatMap { $0.1 < 0.055 ? $0.0 : nil }
+        var down = Point(0,1)
+        if let axis = aligned {
+            let v = scale(axis.joint - axis.tip)
+            if v.length > 0.01 { down = v * (1 / v.length) }
+        }
+        let across = Point(down.y, -down.x)
+        let offsets = pixels.map { ($0-center).dot(down) }
+        guard let y0 = offsets.min(), let y1 = offsets.max(), y1-y0 > step*3 else { return nil }
+        let n = max(4, Int((y1-y0)/step)+1)
+        var lo = [Double](repeating: .infinity, count: n)
+        var hi = [Double](repeating: -.infinity, count: n)
+        var top = Double.infinity, bottom = -Double.infinity
+        for (i, p) in pixels.enumerated() {
+            let x = (p-center).dot(across)
+            let j = min(n-1, Int((offsets[i]-y0)/step))
+            lo[j] = min(lo[j], x-step*aspect/2)
+            hi[j] = max(hi[j], x+step*aspect/2)
+            if abs(x) < step {
+                top = min(top, offsets[i]-step/2)
+                bottom = max(bottom, offsets[i]+step/2)
+            }
+        }
+        guard bottom > top else { return nil }
+        var outlineL = [Point](), outlineR = [Point]()
+        var best = 0.0
+        var ends: (Point,Point)?
+        for j in 0..<n where hi[j] > lo[j] {
+            let dy = y0 + Double(j)*step
+            let mid = center + down*dy
+            let l = normalize(mid + across*lo[j])
+            let r = normalize(mid + across*hi[j])
+            outlineL.append(l)
+            outlineR.append(r)
+            guard j >= 1, j < n-1, dy > top, dy < bottom else { continue }
+            let xs = [lo[j-1],lo[j],lo[j+1]].sorted()
+            let xe = [hi[j-1],hi[j],hi[j+1]].sorted()
+            let w = xe[1]-xs[1]
+            // Prefer the middle of a plateau rather than the first equally wide row.
+            let score = w - abs(dy)*0.07
+            if score > best {
+                best = score
+                ends = (normalize(mid + across*xs[1]), normalize(mid + across*xe[1]))
+            }
+        }
+        guard let (left,right) = ends else { return nil }
+        let w = scale(right-left).length
+        guard (0.24...2.5).contains(w/(bottom-top)), w > 0.009 else { return nil }
+        let marks = Marks(left: left, right: right, tip: normalize(center + down*top),
+                          base: normalize(center + down*bottom))
+        guard marks.points.allSatisfy({ (0.003...0.997).contains($0.x) && (0.003...0.997).contains($0.y) }) else { return nil }
+        return Proposal(marks: marks, outline: outlineL + outlineR.reversed(), finger: aligned?.finger)
+    }
+}

@@ -1,0 +1,24 @@
+name: Measurement checks
+on:
+  push:
+    paths: ['NailMeasure/*.swift', 'Tests/**', '.github/workflows/geometry.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: swiftc NailMeasure/Geometry.swift NailMeasure/Regions.swift Tests/main.swift -o checks && ./checks
+  camera:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: xcrun --sdk iphoneos swiftc -swift-version 5 -target arm64-apple-ios17.0 -typecheck NailMeasure/*.swift

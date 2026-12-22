@@ -1,0 +1,218 @@
+import AVFoundation
+import SwiftUI
+import CoreImage
+
+final class Viewfinder: UIView {
+    override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+}
+struct LivePreview: UIViewRepresentable {
+    var session: AVCaptureSession
+    func makeUIView(context: Context) -> Viewfinder {
+        let view = Viewfinder()
+        view.preview.videoGravity = .resizeAspect
+        view.preview.session = session
+        if let c = view.preview.connection, c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
+        return view
+    }
+    func updateUIView(_ view: Viewfinder, context: Context) {}
+}
+
+final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, AVCaptureDepthDataOutputDelegate {
+    @Published var ready = false
+    @Published var busy = false
+    @Published var error: String?
+    @Published var blocked = false
+    @Published var shot: Capture?
+    @Published var distance: Int?
+    let session = AVCaptureSession()
+    private let output = AVCapturePhotoOutput()
+    private let liveDepth = AVCaptureDepthDataOutput()
+    private let queue = DispatchQueue(label: "nails.camera", qos: .userInitiated)
+    private var configured = false
+    private var pending = false
+    private var frames = 0
+    private let context = CIContext()
+
+    enum Problem: String, LocalizedError {
+        case unsupported = "Cần iPhone có cảm biến LiDAR ở mặt sau."
+        case config = "Không thể mở chế độ chụp kèm LiDAR. Đóng các ứng dụng camera rồi thử lại."
+        case missing = "Ảnh thiếu dữ liệu LiDAR tuyệt đối. Đổi vị trí, giữ máy yên rồi chụp lại."
+        case alignment = "Ảnh và bản đồ độ sâu không khớp. Không thể quy đổi ra mm."
+        case picture = "Không đọc được ảnh. Hãy chụp lại."
+        var errorDescription: String? { rawValue }
+    }
+
+    func open() {
+        if shot != nil || busy { return }
+        error = nil
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] _ in
+                DispatchQueue.main.async { self?.open() }
+            }
+        case .authorized:
+            blocked = false
+            queue.async { [self] in
+                do {
+                    if !configured { try configure() }
+                    if !session.isRunning { session.startRunning() }
+                    guard session.isRunning else { throw Problem.config }
+                    DispatchQueue.main.async { self.ready = true }
+                } catch { fail(error) }
+            }
+        default:
+            blocked = true
+            error = "Cho phép dùng camera trong Cài đặt để đo móng."
+        }
+    }
+
+    func stop() {
+        ready = false
+        distance = nil
+        queue.async { [self] in if session.isRunning { session.stopRunning() } }
+    }
+
+    private func configure() throws {
+        guard let device = AVCaptureDevice.default(.builtInLiDARDepthCamera, for: .video, position: .back)
+        else { throw Problem.unsupported }
+        let input = try AVCaptureDeviceInput(device: device)
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        for item in session.outputs { session.removeOutput(item) }
+        for item in session.inputs { session.removeInput(item) }
+        guard session.canAddInput(input) else { throw Problem.config }
+        session.addInput(input)
+        let formats = device.formats.filter { f in
+            let d = f.formatDescription.dimensions
+            return !f.supportedDepthDataFormats.isEmpty && d.width*3 == d.height*4 &&
+                f.formatDescription.mediaSubType.rawValue == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        }
+        if let format = formats.max(by: { $0.formatDescription.dimensions.width < $1.formatDescription.dimensions.width }),
+           let depth = format.supportedDepthDataFormats.max(by: {
+               $0.formatDescription.dimensions.width < $1.formatDescription.dimensions.width
+           }) {
+            try device.lockForConfiguration()
+            device.activeFormat = format
+            device.activeDepthDataFormat = depth
+            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+            device.unlockForConfiguration()
+        } else if session.canSetSessionPreset(.photo) { session.sessionPreset = .photo }
+        guard session.canAddOutput(output) else { throw Problem.config }
+        session.addOutput(output)
+        if session.canAddOutput(liveDepth) {
+            session.addOutput(liveDepth)
+            if !output.isDepthDataDeliverySupported { session.removeOutput(liveDepth) }
+            else {
+                liveDepth.isFilteringEnabled = true
+                liveDepth.setDelegate(self, callbackQueue: queue)
+            }
+        }
+        guard output.isDepthDataDeliverySupported else { throw Problem.config }
+        output.isDepthDataDeliveryEnabled = true
+        output.maxPhotoQualityPrioritization = .quality
+        if let maxSize = device.activeFormat.supportedMaxPhotoDimensions.max(by: { $0.width < $1.width }) {
+            output.maxPhotoDimensions = maxSize
+        }
+        if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(0) { c.videoRotationAngle = 0 }
+        configured = true
+    }
+
+    func depthDataOutput(_ output: AVCaptureDepthDataOutput, didOutput data: AVDepthData,
+                         timestamp: CMTime, connection: AVCaptureConnection) {
+        frames += 1
+        guard frames % 5 == 0, !pending else { return }
+        let map = data.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32).depthDataMap
+        CVPixelBufferLockBaseAddress(map, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(map) else { return }
+        let y = CVPixelBufferGetHeight(map)/2, x = CVPixelBufferGetWidth(map)/2
+        let center = base.advanced(by: y * CVPixelBufferGetBytesPerRow(map)).assumingMemoryBound(to: Float.self)[x]
+        let cm: Int? = center.isFinite && center > 0 && center < 5 ? Int((center*100).rounded()) : nil
+        DispatchQueue.main.async { if self.ready { self.distance = cm } }
+    }
+
+    func capture(filtered: Bool) {
+        guard ready, !busy else { return }
+        error = nil
+        busy = true
+        queue.async { [self] in
+            guard session.isRunning, output.isDepthDataDeliveryEnabled else { fail(Problem.config); return }
+            let settings = AVCapturePhotoSettings()
+            settings.maxPhotoDimensions = output.maxPhotoDimensions
+            settings.isDepthDataDeliveryEnabled = true
+            settings.isDepthDataFiltered = filtered
+            settings.photoQualityPrioritization = .quality
+            pending = true
+            output.capturePhoto(with: settings, delegate: self)
+        }
+    }
+
+    private func fail(_ problem: Error) {
+        pending = false
+        DispatchQueue.main.async {
+            self.busy = false
+            self.error = problem.localizedDescription
+            self.ready = self.session.isRunning
+        }
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        queue.async { [self] in
+            guard pending else { return }
+            if let error { fail(error); return }
+            do {
+                let result = try decode(photo)
+                pending = false
+                session.stopRunning()
+                DispatchQueue.main.async {
+                    self.shot = result
+                    self.busy = false
+                    self.ready = false
+                    self.distance = nil
+                }
+            } catch { fail(error) }
+        }
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
+                     error: Error?) {
+        queue.async { [self] in
+            if pending { fail(error ?? Problem.picture) }
+        }
+    }
+
+    private func decode(_ photo: AVCapturePhoto) throws -> Capture {
+        guard let raw = photo.cgImageRepresentation() else { throw Problem.picture }
+        guard let depth = photo.depthData, depth.depthDataAccuracy == .absolute,
+              let c = depth.cameraCalibrationData else { throw Problem.missing }
+        let map = depth.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32).depthDataMap
+        let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map)
+        let dims = c.intrinsicMatrixReferenceDimensions, k = c.intrinsicMatrix
+        let ratio = Double(raw.width)/Double(raw.height)
+        guard w > 0, h > 0, abs(ratio-Double(w)/Double(h)) < 0.015, dims.height > 0,
+              abs(ratio-dims.width/dims.height) < 0.015, k[0][0] > 0, k[1][1] > 0 else { throw Problem.alignment }
+        let rot = raw.width > raw.height
+        let ci = CIImage(cgImage: raw).oriented(rot ? .right : .up)
+        guard let upright = context.createCGImage(ci, from: ci.extent) else { throw Problem.picture }
+        let table = c.lensDistortionLookupTable?.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } ?? []
+        let lens = Calibration(width: dims.width, height: dims.height, fx: Double(k[0][0]), fy: Double(k[1][1]),
+                               cx: Double(k[2][0]), cy: Double(k[2][1]),
+                               center: Point(c.lensDistortionCenter.x, c.lensDistortionCenter.y),
+                               table: table, rotated: rot)
+        guard CVPixelBufferLockBaseAddress(map, .readOnly) == kCVReturnSuccess else { throw Problem.missing }
+        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(map) else { throw Problem.missing }
+        let stride = CVPixelBufferGetBytesPerRow(map)
+        var values = [Float]()
+        values.reserveCapacity(w*h)
+        for y in 0..<h {
+            let row = base.advanced(by: y*stride).assumingMemoryBound(to: Float.self)
+            values.append(contentsOf: UnsafeBufferPointer(start: row, count: w))
+        }
+        let grid = DepthGrid(width: w, height: h, meters: values, lens: lens, filtered: depth.isDepthDataFiltered)
+        let proposals = try? Detection.mask(upright)
+        return Capture(image: UIImage(cgImage: upright), grid: grid,
+                       proposals: proposals ?? [], modelError: proposals == nil)
+    }
+}

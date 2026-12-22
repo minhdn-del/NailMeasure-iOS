@@ -1,5 +1,5 @@
 """Build an offline Core ML model. Only upstream public sample masks are evaluated."""
-from pathlib import Path
+import sys
 from io import BytesIO
 import hashlib
 import urllib.request
@@ -96,6 +96,9 @@ def main():
     converted.license = "MIT – see THIRD_PARTY.md"
     converted.short_description = "Nail region proposals. Not a metric measurement."
     converted.save("NailMask.mlmodel")
+    if sys.platform != "darwin":
+        print("Core ML runtime comparison requires macOS")
+        return
     rgb = examples[0][0].resize((size, size))
     src = torch.from_numpy(np.array(rgb, np.float32)).permute(2, 0, 1).unsqueeze(0)
     expected = model(src/127.5-1).numpy().squeeze()
