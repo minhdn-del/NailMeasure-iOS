@@ -1,0 +1,127 @@
+import SwiftUI
+
+let fingerNames = ["Cái","Trỏ","Giữa","Áp út","Út"]
+func mm(_ v: Double) -> String { String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",") }
+func reference(_ text: String) -> Double? {
+    let normalized = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+    guard let v = Double(normalized), v.isFinite, v > 0, v < 100 else { return nil }
+    return v
+}
+struct Entry: Identifiable, Codable {
+    var id = UUID()
+    var date = Date()
+    let hand: Int
+    let finger: Int
+    let method: String
+    let width: Double
+    let length: Double
+    let initialWidth: Double?
+    let initialLength: Double?
+    let refWidth: Double?
+    let refLength: Double?
+    let distance: Double
+    let spread: Double
+    let samples: Int
+    let filtered: Bool
+    var label: String { fingerNames[finger] + (hand == 0 ? " trái" : " phải") }
+    var csv: String {
+        let fmt: (Double?) -> String = { v in v.map { String(format: "%.3f", locale: Locale(identifier:"en_US_POSIX"), $0) } ?? "" }
+        let wError = refWidth.map { abs($0-width) }
+        let lError = refLength.map { abs($0-length) }
+        return [ISO8601DateFormatter().string(from: date),label,method,
+                fmt(width),fmt(length),fmt(initialWidth),fmt(initialLength),fmt(refWidth),
+                fmt(refLength),fmt(wError),fmt(lError),fmt(distance),fmt(spread),
+                String(samples),filtered ? "1" : "0"].joined(separator: ",")
+    }
+}
+
+final class Logbook: ObservableObject {
+    @Published private(set) var entries = [Entry]()
+    @Published var message: String?
+    private let file = URL.applicationSupportDirectory.appendingPathComponent("measurements.json")
+
+    init() {
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        do { entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file)) }
+        catch { message = "Không đọc được lịch sử đo." }
+    }
+    @discardableResult
+    func save(_ entries: [Entry]) -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(entries).write(to: file, options: [.atomic,.completeFileProtection])
+            self.entries = entries
+            return true
+        } catch {
+            message = "Không thể lưu kết quả trên iPhone."
+            return false
+        }
+    }
+    func export() throws -> URL {
+        let path = URL.temporaryDirectory.appendingPathComponent("Do-mong.csv")
+        let header = "time_utc,finger,method,width_mm,length_mm,auto_width_mm,auto_length_mm,reference_width_mm,reference_length_mm,absolute_width_error_mm,absolute_length_error_mm,distance_mm,p90_p10_mm,samples,filtered"
+        let csv = "\u{FEFF}" + ([header] + entries.map(\.csv)).joined(separator: "\r\n")
+        try Data(csv.utf8).write(to: path, options: [.atomic, .completeFileProtection])
+        return path
+    }
+}
+
+struct History: View {
+    @ObservedObject var log: Logbook
+    @Environment(\.dismiss) private var dismiss
+    @State private var share: URL?
+    @State private var delete: Entry?
+    var body: some View {
+        NavigationStack {
+            List {
+                if log.entries.isEmpty {
+                    ContentUnavailableView("Chưa có lần đo", systemImage: "ruler",
+                        description: Text("Chụp rồi lưu một móng để theo dõi sai số."))
+                } else {
+                    let errors = log.entries.compactMap { r in r.refWidth.map { abs(r.width-$0) } }
+                    if !errors.isEmpty {
+                        Section("Bề ngang · \(errors.count) lần có đối chứng") {
+                            LabeledContent("Sai số tuyệt đối TB", value: "\(mm(errors.reduce(0,+)/Double(errors.count))) mm")
+                            LabeledContent("Lệch nhiều nhất", value: "\(mm(errors.max() ?? 0)) mm")
+                        }
+                    }
+                    Section("Gần nhất trước · đơn vị mm") {
+                        ForEach(log.entries) { row in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(row.label).bold()
+                                    Spacer()
+                                    Text(row.date.formatted(date:.numeric,time:.shortened)).font(.caption)
+                                }
+                                Text("Ngang \(mm(row.width))   ·   Dài \(mm(row.length))").monospacedDigit()
+                                if let v = row.refWidth {
+                                    Text("Thước \(mm(v))   ·   Lệch ngang \(mm(abs(row.width-v)))").foregroundStyle(.teal)
+                                }
+                                if let v = row.refLength {
+                                    Text("Thước \(mm(v))   ·   Lệch dài \(mm(abs(row.length-v)))").foregroundStyle(.teal)
+                                }
+                                Text("\(row.method) · \(Int(row.distance.rounded())) mm đến máy").font(.footnote).foregroundStyle(.secondary)
+                            }.swipeActions {
+                                Button("Xóa", role: .destructive) { delete = row }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Lịch sử đo")
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) { Button("Đóng") { dismiss() } }
+                ToolbarItem(placement:.primaryAction) {
+                    if let share { ShareLink(item: share) { Label("Xuất CSV", systemImage:"square.and.arrow.up") } }
+                }
+            }
+            .onChange(of: log.entries.map(\.id), initial: true) { _, _ in
+                share = log.entries.isEmpty ? nil : try? log.export()
+            }
+            .confirmationDialog("Xóa lần đo này?", isPresented: Binding(get: {delete != nil},set:{ if !$0 {delete = nil} }),
+                                titleVisibility: .visible, presenting: delete) { row in
+                Button("Xóa",role:.destructive) { log.save(log.entries.filter { $0.id != row.id }) }
+            }
+        }
+    }
+}

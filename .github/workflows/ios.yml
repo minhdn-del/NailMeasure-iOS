@@ -1,0 +1,49 @@
+name: iPhone build
+on:
+  push:
+    branches: [main]
+    paths: ['NailMeasure/**', 'Tools/*.sh', 'project.yml', '.github/workflows/ios.yml', 'THIRD_PARTY.md', 'Tests/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-15-intel
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Generate project and check measurements
+        run: |
+          xcodebuild -version
+          swiftc NailMeasure/Geometry.swift NailMeasure/Regions.swift Tests/main.swift -o checks
+          ./checks
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          xcodegen generate
+      - name: Build iPhone application
+        run: bash Tools/build.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: NailMeasure-iPhone
+          if-no-files-found: error
+          path: |
+            build/NailMeasure.ipa
+            build/NailMeasure.ipa.sha256
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Run Core ML and check a calibrated rectangle
+        run: |
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          xcodegen generate
+          bash Tools/simulator.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: simulator
+          path: build/*.png

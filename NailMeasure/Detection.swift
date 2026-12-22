@@ -46,7 +46,11 @@ enum Detection {
             throw CocoaError(.coderInvalidValue)
         }
         let values = (0..<arr.count).map { arr[$0].floatValue }
-        return Regions.find(mask: values, side: side, aspect: Double(image.width)/Double(image.height),
-                            axes: fingers(image))
+        var result = Regions.find(mask: values, side: side, aspect: Double(image.width)/Double(image.height),
+                                  axes: fingers(image))
+        if let edges = Edges(image) {
+            for i in result.indices { result[i].marks = edges.adjust(result[i].marks) }
+        }
+        return result
     }
 }
