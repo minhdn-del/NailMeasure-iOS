@@ -143,7 +143,7 @@ struct NailSizerScreen: View {
         Button(action: action) {
             Image(systemName: symbol).font(.headline).frame(width: 46, height: 46)
                 .background(.white.opacity(0.09), in: Circle())
-        }.accessibilityLabel(label).disabled(disabled)
+        }.accessibilityLabel(label).accessibilityIdentifier(symbol == "plus" ? "addWidth" : (symbol == "arrow.left" ? "shiftLeft" : symbol)).disabled(disabled)
     }
 
     private func nudge(_ delta: Double) {

@@ -158,7 +158,7 @@ struct SizingHistory: View {
                         Text(item.mode.title).font(.headline)
                         Text(item.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
                     }
-                }
+                }.accessibilityIdentifier("openRecord")
             }
             .overlay {
                 if records.isEmpty {

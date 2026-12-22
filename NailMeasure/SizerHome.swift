@@ -60,6 +60,7 @@ struct SizerHome: View {
     @State private var history = false
     @State private var calibrate = false
     @State private var options = false
+    @State private var pendingTrial: SizingMode?
     @AppStorage("screen.bright") private var bright = true
 
     var body: some View {
@@ -106,18 +107,21 @@ struct SizerHome: View {
             .navigationTitle("Đo móng").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { history = true } label: { Label("Hồ sơ", systemImage: "clock.arrow.circlepath") }
+                    Button { history = true } label: { Label("Hồ sơ", systemImage: "clock.arrow.circlepath") }.accessibilityIdentifier("history")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { options = true } label: { Label("Thước và tùy chọn", systemImage: "slider.horizontal.3") }
                         .accessibilityIdentifier("settings")
                 }
             }
-            .sheet(isPresented: $options) {
+            .sheet(isPresented: $options, onDismiss: {
+                if let pendingTrial { begin(pendingTrial) }
+                pendingTrial = nil
+            }) {
                 NavigationStack {
                     Form {
                         Section {
-                            Button("Kiểm tra thước") { calibrate = true }.disabled(service.display == nil)
+                            Button("Kiểm tra thước") { calibrate = true }.accessibilityIdentifier("calibration").disabled(service.display == nil)
                             Toggle("Tăng sáng khi đo", isOn: $bright)
                         } footer: {
                             Text("Độ sáng sẽ được khôi phục khi rời màn đo.")
@@ -125,9 +129,9 @@ struct SizerHome: View {
                         Section {
                             ForEach([SizingMode.trialA,.trialB], id: \.self) { mode in
                                 Button(mode.title) {
+                                    pendingTrial = mode
                                     options = false
-                                    begin(mode)
-                                }.disabled(service.display?.pointsPerMM == nil || service.engine == nil)
+                                }.accessibilityIdentifier(mode.rawValue).disabled(service.display?.pointsPerMM == nil || service.engine == nil)
                             }
                         } header: { Text("Thử độ lặp lại") } footer: {
                             Text("Đo ba lần từng ngón cái, trỏ và út tay trái. Nhấc ngón sau mỗi lần. Ứng dụng ẩn số đo đến khi kết thúc.")

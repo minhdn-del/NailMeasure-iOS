@@ -2,7 +2,7 @@ name: Simulator checks
 on:
   push:
     branches: [main]
-    paths: ['NailMeasure/**', 'Tools/simulator.sh', 'Tools/VerifyGuide.swift', 'Tools/project.sh', 'project.yml', '.github/workflows/simulator.yml']
+    paths: ['NailMeasure/**', 'UITests/**', 'Tools/simulator.sh', 'Tools/VerifyGuide.swift', 'Tools/project.sh', 'project.yml', '.github/workflows/simulator.yml']
   workflow_dispatch:
     inputs:
       runner:

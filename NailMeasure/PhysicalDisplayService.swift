@@ -138,7 +138,7 @@ struct RulerCalibration: View {
                     Button("Lưu theo thước thật") {
                         service.calibrate(span / 50, for: display.key)
                         dismiss()
-                    }.buttonStyle(MintButton()).disabled(span == 0 || display.key != service.display?.key)
+                    }.buttonStyle(MintButton()).accessibilityIdentifier("applyScale").disabled(span == 0 || display.key != service.display?.key)
                     if display.override != nil {
                         Button("Xóa hiệu chỉnh") {
                             service.calibrate(nil, for: display.key)
@@ -148,7 +148,7 @@ struct RulerCalibration: View {
                 }.padding(.vertical, 20).multilineTextAlignment(.center)
             }
             .navigationTitle("Kiểm tra thước").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Đóng") { dismiss() } }
+            .toolbar { Button("Đóng") { dismiss() }.accessibilityIdentifier("closeRuler") }
             .onAppear { span = (display.pointsPerMM ?? 6) * 50 }
         }
     }

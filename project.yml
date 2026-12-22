@@ -35,3 +35,16 @@ targets:
         CODE_SIGN_STYLE: Automatic
     scheme:
       gatherCoverageData: false
+      testTargets:
+        - NailMeasureUITests
+  NailMeasureUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: NailMeasure
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.minhdndel.nailmeasure.uitests
+        TEST_TARGET_NAME: NailMeasure

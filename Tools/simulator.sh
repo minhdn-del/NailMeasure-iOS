@@ -44,7 +44,7 @@ for attempt in {1..12}; do
   xcrun simctl io "$id" screenshot build/home.png
   if "$RUNNER_TEMP/verify-guide" build/home.png 0 --home; then break; fi
   if [ "$attempt" = 12 ]; then
-    echo "::error::Launch did not reach the scan menu"
+    echo "::error::Launch did not reach the ruler menu"
     exit 1
   fi
 done
@@ -92,3 +92,24 @@ for scene in results large-type; do
     fi
   done
 done
+xcrun simctl terminate "$id" "$app"
+results="$RUNNER_TEMP/Sizing.xcresult"
+export_attachments() {
+  if [ -d "$results" ]; then
+    xcrun xcresulttool export attachments --path "$results" --output-path "$RUNNER_TEMP/captures" || return
+    python3 - "$RUNNER_TEMP/captures" <<'PY'
+import json, pathlib, shutil, sys
+root = pathlib.Path(sys.argv[1])
+for test in json.loads((root/'manifest.json').read_text()):
+    for entry in test['attachments']:
+        name = entry.get('suggestedHumanReadableName', '')
+        for scene in ['ruler', 'arch', 'results', 'calibration', 'trial']:
+            if 'sizer-' + scene in name:
+                shutil.copyfile(root/entry['exportedFileName'], 'build/sizer-' + scene + '.png')
+PY
+  fi
+}
+trap export_attachments EXIT
+xcodebuild -project NailMeasure.xcodeproj -scheme NailMeasure -destination "id=$id" \
+  -derivedDataPath build/DD -parallel-testing-enabled NO -only-testing:NailMeasureUITests \
+  -resultBundlePath "$results" test
