@@ -52,6 +52,12 @@ struct SizingFlow: View {
                                 change: { target, arch in
                                     session.choose(arch, target: target, engine: engine)
                                     saved = false
+                                }, profile: { target, alpha in
+                                    session.applyProfile(alpha, target: target, engine: engine)
+                                    saved = false
+                                }, setReference: { target, value in
+                                    session.setReference(value, target: target)
+                                    saved = false
                                 })
                         }
                     }
@@ -108,7 +114,7 @@ private struct ArchPicker: View {
         ScrollView {
             VStack(spacing: 16) {
                 Text("Nhìn từ đầu ngón tay").font(.title.bold())
-                Text("Chọn hình gần giống đa số móng nhất. Bạn có thể sửa từng ngón ở bước sau.")
+                Text("Chọn vòm gần giống đa số móng. Ở kết quả, chọn Đo vòm để chụp riêng từng ngón.")
                     .foregroundStyle(.secondary).multilineTextAlignment(.center)
                 ForEach(Arch.allCases, id: \.self) { arch in
                     Button { selection = arch } label: {

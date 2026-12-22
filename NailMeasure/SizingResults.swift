@@ -6,6 +6,10 @@ struct SizingResults: View {
     var close: (() -> Void)?
     var edit: ((Int) -> Void)?
     var change: ((Int,Arch) -> Void)?
+    var profile: ((Int,Double) -> Void)?
+    var setReference: ((Int,Double?) -> Void)?
+    @State private var scanTarget: NailTarget?
+    @State private var referenceTarget: NailTarget?
     @State private var failed = false
     @State private var copied = false
     @State private var export: URL?
@@ -57,7 +61,17 @@ struct SizingResults: View {
                     }.accessibilityIdentifier("exitSizing")
                 }
             } footer: {
-                Text("CSV gồm mã máy, tỉ lệ màn hình và các lần căn, kể cả lượt bỏ qua.")
+                Text("CSV gồm mã máy, các lượt căn, khoảng cách mắt, tỉ lệ vòm và số đối chứng nếu có. Ảnh không được lưu.")
+            }
+        }
+        .fullScreenCover(item: $scanTarget) { target in
+            if let e = session.estimates[target.id] {
+                CurvatureScanScreen(target: target.id, flat: e.flat) { ratio in profile?(target.id, ratio) }
+            }
+        }
+        .sheet(item: $referenceTarget) { target in
+            ReferenceArcScreen(target: target.id, existing: session.references?[target.id]) { value in
+                setReference?(target.id, value)
             }
         }
         .onAppear { prepareExport() }
@@ -90,14 +104,26 @@ struct SizingResults: View {
                     .font(.headline).monospacedDigit()
                 Text("Trên kính \(decimalMM(width)) · Ngang ước tính \(decimalMM(estimate.flat)) mm")
                     .font(.footnote).foregroundStyle(.secondary)
+                details(item, estimate: estimate)
                 if let change {
                     Menu {
                         ForEach(Arch.allCases, id: \.self) { arch in
                             Button(arch.title) { change(item.target,arch) }
                         }
-                    } label: { Label(session.arches[item.target].title, systemImage: "chevron.up.chevron.down") }
+                    } label: { Label(archTitle(item.target), systemImage: "chevron.up.chevron.down") }
                         .buttonStyle(.borderless)
-                } else { Text(session.arches[item.target].title).font(.subheadline) }
+                } else { Text(archTitle(item.target)).font(.subheadline) }
+                if profile != nil {
+                    HStack {
+                        Button { scanTarget = NailTarget.all[item.target] } label: {
+                            Label(session.profiles?[item.target] == nil ? "Đo vòm" : "Đo lại vòm", systemImage: "camera")
+                                .frame(minHeight: 44)
+                        }.accessibilityIdentifier("profile\(item.slot)")
+                        Spacer()
+                        Button("Đối chứng") { referenceTarget = NailTarget.all[item.target] }
+                            .frame(minHeight: 44).accessibilityIdentifier("reference\(item.slot)")
+                    }.buttonStyle(.borderless).font(.subheadline)
+                }
                 if let boundary = estimate.boundary {
                     let next = boundary.code.map { "mã " + $0 } ?? "ngoài bảng"
                     Label("Sát ranh · Chỉnh 0,1 mm có thể sang \(next).", systemImage: "arrow.left.and.right")
@@ -109,6 +135,30 @@ struct SizingResults: View {
                 }
             } else { Text("Chưa đo").foregroundStyle(.secondary) }
         }.padding(.vertical, 4)
+    }
+
+    private func archTitle(_ target: Int) -> String {
+        if let alpha = session.profiles?[target] { return "Vòm từ ảnh · H/W \(mm(alpha))" }
+        return session.arches[target].title
+    }
+
+    @ViewBuilder private func details(_ row: Alignment, estimate: NailSizingEngine.Estimate) -> some View {
+        if let eye = row.eye {
+            Text(eye.label).font(.footnote).foregroundStyle(.secondary)
+        }
+        if let baseline = estimate.baselineArc,
+           row.eye?.origin == .camera || row.eye?.origin == .simulation || session.profiles?[row.target] != nil {
+            Text("Theo cách cũ \(mm(baseline)) mm · Hiện tại \(mm(estimate.arc)) mm")
+                .font(.footnote).monospacedDigit()
+        }
+        if let reference = session.references?[row.target] {
+            let error = estimate.arc-reference
+            let label = abs(error) < 0.005 ? "Trùng đến 0,01 mm" :
+                (error > 0 ? "Dư " : "Thiếu ") + mm(abs(error)) + " mm"
+            Text("Đối chứng \(mm(reference)) mm · \(label)")
+                .font(.subheadline.bold()).foregroundStyle(Color.nailMint)
+                .accessibilityIdentifier("difference\(row.slot)")
+        }
     }
 
     private var trials: some View {
@@ -157,6 +207,10 @@ struct SizingResults: View {
 struct SizingHistory: View {
     @Environment(\.dismiss) private var dismiss
     @State private var records = [SizingSession]()
+    var profile: ((Int,Double) -> Void)?
+    var setReference: ((Int,Double?) -> Void)?
+    @State private var scanTarget: NailTarget?
+    @State private var referenceTarget: NailTarget?
     @State private var failed = false
     var body: some View {
         NavigationStack {
