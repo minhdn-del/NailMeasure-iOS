@@ -125,7 +125,10 @@ struct ScanRun: View {
             let text = speech
             if text.isEmpty { audio.stop(); return }
             if route.saved == nil {
-                do { try await Task.sleep(for:.milliseconds(180)) } catch { return }
+                // Most short holds finish in a few frames. Avoid starting a
+                // spoken instruction that would be cut off by the next angle.
+                let delay = guide == .still ? 480 : 180
+                do { try await Task.sleep(for:.milliseconds(delay)) } catch { return }
             }
             guard text == speech, !Task.isCancelled else { return }
             audio.say(text,enabled:voice)

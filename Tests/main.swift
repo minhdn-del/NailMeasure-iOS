@@ -268,6 +268,20 @@ check(single.current == nil && single.completed[index] == id,"single target show
 var large = [Float](repeating:0,count:128*128)
 for x in 38..<90 { for y in 38..<90 { large[y*128+x] = 0.97 } }
 check(Regions.find(mask:large,side:128,aspect:1,axes:[],closeUp:true).count == 1,"close crop allows large nail")
+var hollow = [Float](repeating:0,count:128*128)
+for x in 48..<80 { for y in 48..<80 { hollow[y*128+x] = 0.97 } }
+for x in 56..<72 { for y in 56..<72 { hollow[y*128+x] = 0 } }
+check(Regions.find(mask:hollow,side:128,aspect:1,axes:[],closeUp:true).isEmpty,
+      "a hollow mask cannot support the central depth reading")
+check(Regions.find(mask:hollow,side:128,aspect:1,axes:[],closeUp:false).count == 1,
+      "photo mode can still offer a manual correction for the same outline")
+var highlight = large
+for x in 61..<67 { for y in 61..<67 { highlight[y*128+x] = 0 } }
+check(Regions.find(mask:highlight,side:128,aspect:1,axes:[],closeUp:true).count == 1,
+      "a small missing spot still leaves a supported center")
+let weak = large.map { $0 > 0 ? Float(0.60) : 0 }
+check(Regions.find(mask:weak,side:128,aspect:1,axes:[],closeUp:true).isEmpty,
+      "weak mask cannot be auto-measured")
 for x in 0..<38 { large[60*128+x] = 0.97 }
 check(Regions.find(mask:large,side:128,aspect:1,axes:[],closeUp:true).isEmpty,"reject clipped component")
 

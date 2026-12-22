@@ -43,9 +43,32 @@ enum Regions {
                 let mean = queue.reduce(0.0) { $0 + Double(mask[$1]) } / Double(queue.count)
                 guard mean > 0.72 else { continue }
             }
-            if let p = fit(queue, side: side, aspect: aspect, axes: axes, tolerance: closeUp ? 0.15 : 0.055) { proposed.append(p) }
+            guard let p = fit(queue, side: side, aspect: aspect, axes: axes,
+                              tolerance: closeUp ? 0.15 : 0.055) else { continue }
+            if closeUp && !supportsDepthPatch(p.marks, component:queue, side:side) { continue }
+            proposed.append(p)
         }
         return proposed.sorted { $0.marks.center.x < $1.marks.center.x }
+    }
+
+    // A crescent or two regions joined by glare can produce plausible outer
+    // endpoints. Verify that the central depth patch lies on this same island.
+    private static func supportsDepthPatch(_ marks: Marks, component: [Int], side: Int) -> Bool {
+        let members = Set(component)
+        let mid = (marks.center + (marks.tip + marks.base)*0.5)*0.5
+        let a = marks.right-marks.left, b = marks.base-marks.tip
+        var inside = 0, total = 0
+        for y in -4...4 {
+            for x in -4...4 where x*x+y*y <= 16 {
+                let p = mid + a*(Double(x)*0.065) + b*(Double(y)*0.065)
+                total += 1
+                let i = Int(floor(p.x*Double(side))), j = Int(floor(p.y*Double(side)))
+                if (0..<side).contains(i), (0..<side).contains(j), members.contains(j*side+i) {
+                    inside += 1
+                }
+            }
+        }
+        return inside*4 >= total*3
     }
 
     static func fit(_ indices: [Int], side: Int, aspect: Double, axes: [FingerAxis], tolerance: Double = 0.055) -> Proposal? {
