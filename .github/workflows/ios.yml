@@ -4,11 +4,16 @@ on:
     branches: [main]
     paths: ['NailMeasure/**', 'Tools/build.sh', 'Tools/project.sh', 'project.yml', '.github/workflows/ios.yml', 'THIRD_PARTY.md', 'Tests/**']
   workflow_dispatch:
+    inputs:
+      recipient:
+        description: "Optional Base64 DER certificate for a private IPA. Leave empty to verify only."
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -17,15 +22,29 @@ jobs:
       - name: Generate project and check measurements
         run: |
           xcodebuild -version
-          swiftc NailMeasure/Geometry.swift NailMeasure/Regions.swift NailMeasure/Guidance.swift Tests/main.swift -o checks
+          swiftc NailMeasure/Geometry.swift NailMeasure/Regions.swift NailMeasure/Guidance.swift NailMeasure/NailScan.swift Tests/main.swift -o checks
           ./checks
           bash Tools/project.sh
       - name: Build iPhone application
         run: bash Tools/build.sh
+      # A public repository's Actions artifacts can be downloaded by other
+      # GitHub accounts. Never upload a plaintext IPA for a private handoff.
+      - name: Package for the recipient
+        if: inputs.recipient != ''
+        env:
+          RECIPIENT: ${{ inputs.recipient }}
+        run: |
+          set -euo pipefail
+          ssl="$(brew --prefix openssl@3)/bin/openssl"
+          printf '%s' "$RECIPIENT" | "$ssl" base64 -d -A | "$ssl" x509 -inform DER -out "$RUNNER_TEMP/recipient.pem"
+          "$ssl" cms -encrypt -binary -aes-256-cbc -outform DER -in build/NailMeasure.ipa \
+            -out build/NailMeasure.ipa.cms "$RUNNER_TEMP/recipient.pem"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: inputs.recipient != ''
         with:
-          name: NailMeasure-iPhone
+          name: NailMeasure-iPhone-private
           if-no-files-found: error
+          retention-days: 1
           path: |
-            build/NailMeasure.ipa
+            build/NailMeasure.ipa.cms
             build/NailMeasure.ipa.sha256
