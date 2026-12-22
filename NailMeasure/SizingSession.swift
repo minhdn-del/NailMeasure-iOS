@@ -20,6 +20,7 @@ struct Alignment: Codable {
     let shift: Double
     let sideways: Bool
     let elapsed: Double
+    var eye: EyeReading?
 }
 
 struct SizingSession: Identifiable, Codable {
@@ -34,6 +35,9 @@ struct SizingSession: Identifiable, Codable {
     private(set) var arches = [Arch](repeating: .normal, count: 10)
     private(set) var estimates = [Int: NailSizingEngine.Estimate]()
     private(set) var sets = [Int: String]()
+    // Optional fields let build 13 data decode without migration or recalculation.
+    private(set) var profiles: [Int: Double]?
+    private(set) var references: [Int: Double]?
 
     init(mode: SizingMode, display: PhysicalDisplay, engine: NailSizingEngine) {
         id = UUID()
@@ -60,25 +64,45 @@ struct SizingSession: Identifiable, Codable {
     }
 
     mutating func record(slot: Int, width: Double?, shift: Double, sideways: Bool,
-                         elapsed: Double, engine: NailSizingEngine) {
+                         elapsed: Double, engine: NailSizingEngine, eye: EyeReading? = nil) {
         guard mode.targets.indices.contains(slot), elapsed.isFinite, elapsed >= 0,
               display.pointsPerMM != nil, (-8...8).contains(shift),
               mode != .trialA || shift == 0,
               width.map({ (5...22).contains($0) }) ?? true else { return }
         let target = mode.targets[slot]
+        let reading = eye ?? EyeReading(mm: engine.eyeMM, origin: .manualDefault)
+        guard reading.valid else { return }
+        profiles?[target] = nil
+        if width == nil { references?[target] = nil }
         attempts.append(Alignment(slot: slot, target: target, screen: width,
-                                  shift: shift, sideways: sideways, elapsed: elapsed))
+                                  shift: shift, sideways: sideways, elapsed: elapsed,
+                                  eye: mode.trial || width == nil ? nil : reading))
         recalculate(engine)
     }
 
     mutating func choose(_ arch: Arch, target: Int? = nil, engine: NailSizingEngine) {
         if let target {
             guard arches.indices.contains(target) else { return }
+            profiles?[target] = nil
             arches[target] = arch
         } else {
+            profiles = nil
             arches = Array(repeating: arch, count: 10)
         }
         recalculate(engine)
+    }
+
+    mutating func applyProfile(_ alpha: Double, target: Int, engine: NailSizingEngine) {
+        guard estimates[target] != nil, (0...0.5).contains(alpha) else { return }
+        if profiles == nil { profiles = [:] }
+        profiles?[target] = alpha
+        recalculate(engine)
+    }
+
+    mutating func setReference(_ mm: Double?, target: Int) {
+        guard estimates[target] != nil, mm.map({ (1...40).contains($0) }) ?? true else { return }
+        if references == nil { references = [:] }
+        references?[target] = mm
     }
 
     private mutating func recalculate(_ engine: NailSizingEngine) {
@@ -86,7 +110,8 @@ struct SizingSession: Identifiable, Codable {
         estimates.removeAll()
         for row in rows {
             if let width = row.screen {
-                estimates[row.target] = engine.estimate(screen: width, finger: row.target % 5, arch: arches[row.target])
+                estimates[row.target] = engine.estimate(screen: width, finger: row.target % 5, arch: arches[row.target],
+                                                        eye: row.eye, alpha: profiles?[row.target])
             }
         }
         for hand in 0...1 {
@@ -99,7 +124,7 @@ struct SizingSession: Identifiable, Codable {
             value.map { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
         }
         func field(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        var lines = ["session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review,one_tick_boundary"]
+        var lines = ["session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review,one_tick_boundary,eye_mm,eye_source,arch_ratio,arch_factor,baseline_arc_mm,reference_arc_mm,error_mm"]
         for (i,row) in attempts.enumerated() {
             let current = attempts.lastIndex { $0.slot == row.slot } == i
             let estimate = current ? estimates[row.target] : nil
@@ -110,6 +135,11 @@ struct SizingSession: Identifiable, Codable {
             fields += [number(row.elapsed), String(row.sideways), number(row.shift), number(row.screen), String(current)]
             fields += [estimate == nil ? "" : arches[row.target].rawValue, number(estimate?.flat), number(estimate?.arc)]
             fields += [estimate?.code ?? "", String(current && flags.contains(row.target)), String(estimate?.boundary != nil)]
+            let ref = current ? references?[row.target] : nil
+            let error = estimate.flatMap { e in ref.map { e.arc - $0 } }
+            fields += [number(row.eye?.mm), row.eye?.origin.rawValue ?? "",
+                       number(current ? profiles?[row.target] : nil), number(estimate?.factor),
+                       number(estimate?.baselineArc), number(ref), number(error)]
             lines.append(fields.map(field).joined(separator: ","))
         }
         return lines.joined(separator: "\r\n")
@@ -117,7 +147,10 @@ struct SizingSession: Identifiable, Codable {
 
     var valid: Bool {
         arches.count == 10 && display.pointsPerMM != nil &&
-        attempts.allSatisfy { mode.targets.indices.contains($0.slot) && mode.targets[$0.slot] == $0.target } &&
+        (profiles ?? [:]).allSatisfy { estimates[$0.key] != nil && (0...0.5).contains($0.value) } &&
+        (references ?? [:]).allSatisfy { estimates[$0.key] != nil && (1...40).contains($0.value) } &&
+        attempts.allSatisfy { mode.targets.indices.contains($0.slot) && mode.targets[$0.slot] == $0.target &&
+            ($0.eye?.valid ?? true) } &&
         rows.count == mode.targets.count
     }
 }

@@ -1,6 +1,7 @@
 {
-  "revision": "pilot-1",
+  "revision": "pilot-2",
   "eyeMM": 330,
+  "assumedIPD": 62,
   "curvature": {"flat": 0.95, "normal": 1.0, "high": 1.06},
   "fingers": [
     {"start": 14, "height": 13, "factor": 1.10, "min": 10.5, "max": 20},

@@ -58,9 +58,12 @@ struct NailSizingEngine: Decodable {
         let code: String?
         let outside: Bool
         let boundary: Boundary?
+        var baselineArc: Double?
+        var factor: Double?
     }
     let revision: String
     let eyeMM: Double
+    let assumedIPD: Double
     let curvature: [String: Double]
     let fingers: [Finger]
     let chart: Chart
@@ -68,7 +71,7 @@ struct NailSizingEngine: Decodable {
     static func load(_ data: Data) throws -> Self {
         let rules = try JSONDecoder().decode(Self.self, from: data)
         let chart = rules.chart
-        guard (200...500).contains(rules.eyeMM), rules.fingers.count == 5,
+        guard (200...500).contains(rules.eyeMM), (40...85).contains(rules.assumedIPD), rules.fingers.count == 5,
               rules.fingers.allSatisfy({ (5...22).contains($0.start) && (0...40).contains($0.height)
                   && (1...2).contains($0.factor) && $0.min > 0 && $0.max > $0.min }),
               Arch.allCases.allSatisfy({ (0.5...1.5).contains(rules.curvature[$0.rawValue] ?? 0) }),
@@ -80,12 +83,21 @@ struct NailSizingEngine: Decodable {
         return rules
     }
 
-    func estimate(screen: Double, finger: Int, arch: Arch) -> Estimate? {
+    func estimate(screen: Double, finger: Int, arch: Arch,
+                  eye: EyeReading? = nil, alpha: Double? = nil) -> Estimate? {
         guard fingers.indices.contains(finger), (5...22).contains(screen),
               let k = curvature[arch.rawValue] else { return nil }
         let f = fingers[finger]
-        let flat = screen * (eyeMM - f.height) / eyeMM
-        let arc = flat * f.factor * k
+        let distance = eye?.mm ?? eyeMM
+        guard (200...500).contains(distance) else { return nil }
+        let factor: Double
+        if let alpha {
+            guard let measured = Self.curvatureFactor(height: alpha, chord: 1) else { return nil }
+            factor = measured
+        } else { factor = f.factor * k }
+        let flat = screen * (distance - f.height) / distance
+        let baseline = screen * (eyeMM - f.height) / eyeMM * f.factor * k
+        let arc = flat * factor
         let code = chart.size(arc: arc)
         // Check the two reachable one-tick positions without rounding the estimated arc.
         let alternative = [screen - 0.1, screen + 0.1]
@@ -93,7 +105,8 @@ struct NailSizingEngine: Decodable {
             .map { Boundary(code: chart.size(arc: arc * $0 / screen)) }
             .first { $0.code != code }
         return Estimate(flat: flat, arc: arc, code: code,
-                        outside: !(f.min...f.max).contains(arc), boundary: alternative)
+                        outside: !(f.min...f.max).contains(arc), boundary: alternative,
+                        baselineArc: baseline, factor: factor)
     }
 
     // Circular cross-section model. The flat limit avoids division by zero.

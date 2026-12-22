@@ -324,3 +324,4 @@ check(abs((endToEnd.result?.width ?? 0)-12) < 0.01 &&
       abs((endToEnd.result?.length ?? 0)-14) < 0.01, "end-to-end synthetic straight measurements")
 
 try screenChecks()
+try opticsChecks()
