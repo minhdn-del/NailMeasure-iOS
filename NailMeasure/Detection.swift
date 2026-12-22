@@ -40,8 +40,8 @@ enum Detection {
         let feature = try MLFeatureValue(cgImage: image, constraint: constraint,
             options: [.cropAndScale: VNImageCropAndScaleOption.scaleFill.rawValue])
         let provider = try MLDictionaryFeatureProvider(dictionary: ["photo":feature])
-        let result = try model.prediction(from: provider)
-        guard let arr = result.featureValue(for: "probability")?.multiArrayValue,
+        let prediction = try model.prediction(from: provider)
+        guard let arr = prediction.featureValue(for: "probability")?.multiArrayValue,
               let side = arr.shape.last?.intValue, side*side == arr.count else {
             throw CocoaError(.coderInvalidValue)
         }
