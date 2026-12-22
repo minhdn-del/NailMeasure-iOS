@@ -3,6 +3,30 @@ import Foundation
 struct NailTarget: Hashable, Identifiable {
     let hand, finger: Int
     var id: Int { hand*5+finger }
+
+    // Use the unzoomed image to point the rear camera towards the requested
+    // fingertip. A different finger at the center must not reuse any samples.
+    func alignment(hand observed: Int, axes: [FingerAxis], window: NailWindow) -> ScanHint? {
+        guard observed == hand else { return .wrongHand }
+        func offset(_ axis: FingerAxis) -> Point {
+            window.local(axis.tip*0.7 + axis.joint*0.3) - Point(0.5,0.5)
+        }
+        guard let wanted = axes.first(where: { $0.finger == finger }) else {
+            return axes.contains { offset($0).length < 0.2 } ? .wrongFinger : .showHand
+        }
+        let d = offset(wanted)
+        if axes.contains(where: { $0.finger != finger && offset($0).length < min(d.length,0.2) }) {
+            return .wrongFinger
+        }
+        if d.length >= 0.36 {
+            if abs(d.x) > abs(d.y) { return d.x < 0 ? .moveLeft : .moveRight }
+            return d.y < 0 ? .moveUp : .moveDown
+        }
+        let direction = window.local(wanted.joint)-window.local(wanted.tip)
+        guard direction.y > direction.length*0.6 else { return .upright }
+        return nil
+    }
+
     static func handSide(index: Point, little: Point, wrist: Point) -> Int? {
         let across = index-little
         let down = wrist-(index+little)*0.5
@@ -60,6 +84,7 @@ enum ScanSignal {
 }
 
 enum ScanHint: Equatable {
+    case moveLeft, moveRight, moveUp, moveDown
     case seek, centerNail, upright, showHand, wrongHand, wrongFinger, closer, farther, focus, light, glare
     case still, depth, flat, rollLeft, rollRight, ease, slow, model
 }

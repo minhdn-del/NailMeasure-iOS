@@ -38,9 +38,16 @@ cat "$data/Documents/simulator-pass.txt"
 xcrun simctl terminate "$id" "$app"
 xcrun simctl privacy "$id" grant camera "$app"
 xcrun simctl launch "$id" "$app"
-sleep 4
-xcrun simctl io "$id" screenshot build/unavailable.png
 swiftc Tools/VerifyGuide.swift -o "$RUNNER_TEMP/verify-guide"
+for attempt in {1..12}; do
+  sleep 3
+  xcrun simctl io "$id" screenshot build/home.png
+  if "$RUNNER_TEMP/verify-guide" build/home.png 0 --home; then break; fi
+  if [ "$attempt" = 12 ]; then
+    echo "::error::Launch did not reach the scan menu"
+    exit 1
+  fi
+done
 for step in 0 1 2 3; do
   xcrun simctl launch --terminate-running-process "$id" "$app" --guide "$step"
   file="build/guide-$step.png"
@@ -71,3 +78,17 @@ for step in 0 1 2; do
 done
 test "$(cat build/scan-2.png.count)" -gt "$(cat build/scan-1.png.count)"
 echo "Scan ring fills only after both sides"
+
+for scene in results large-type; do
+  xcrun simctl launch --terminate-running-process "$id" "$app" "--$scene"
+  file="build/$scene.png"
+  for attempt in {1..12}; do
+    sleep 3
+    xcrun simctl io "$id" screenshot "$file"
+    if "$RUNNER_TEMP/verify-guide" "$file" 1 "--$scene"; then break; fi
+    if [ "$attempt" = 12 ]; then
+      echo "::error::Missing $scene screen"
+      exit 1
+    fi
+  done
+done

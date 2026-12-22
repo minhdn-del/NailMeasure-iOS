@@ -196,16 +196,11 @@ struct ScanRun: View {
 
     private func persist() {
         guard let r = scan.result, let target = route.current, target == scan.target, route.saved == nil else { return }
-        let entry = Entry(hand:target.hand,finger:target.finger,method:"Quét video",
-                          width:r.width,length:r.length,initialWidth:r.width,initialLength:r.length,
-                          refWidth:nil,refLength:nil,distance:r.distance,spread:r.spread,
-                          samples:r.samples,filtered:r.filtered)
-        log.message = nil
-        guard log.save([entry]+log.entries) else {
+        guard route.save(r,for:target,in:log) else {
             savingFailed = true
             return
         }
-        route.confirm(entry.id,for:target)
+        camera.aim(at:nil)
         savingFailed = false
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
@@ -216,6 +211,7 @@ struct ScanRun: View {
         stalled = false
         guide = .seek
         longerHint = false
+        camera.aim(at:route.current)
         if let target = route.current { scan = NailScan(target:target) }
     }
 

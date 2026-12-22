@@ -39,9 +39,10 @@ final class Logbook: ObservableObject {
     @Published private(set) var entries = [Entry]()
     @Published var message: String?
     private var unreadable = false
-    private let file = URL.applicationSupportDirectory.appendingPathComponent("measurements.json")
+    private let file: URL
 
-    init() {
+    init(file: URL = URL.applicationSupportDirectory.appendingPathComponent("measurements.json")) {
+        self.file = file
         guard FileManager.default.fileExists(atPath: file.path) else { return }
         do { entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file)) }
         catch {
@@ -71,6 +72,21 @@ final class Logbook: ObservableObject {
         let csv = "\u{FEFF}" + ([header] + entries.map(\.csv)).joined(separator: "\r\n")
         try Data(csv.utf8).write(to: path, options: [.atomic, .completeFileProtection])
         return path
+    }
+}
+
+extension ScanRoute {
+    mutating func save(_ reading: Reading, for target: NailTarget, in log: Logbook) -> Bool {
+        guard current == target, saved == nil else { return false }
+        let entry = Entry(hand:target.hand,finger:target.finger,method:"Quét video",
+                          width:reading.width,length:reading.length,
+                          initialWidth:reading.width,initialLength:reading.length,
+                          refWidth:nil,refLength:nil,distance:reading.distance,spread:reading.spread,
+                          samples:reading.samples,filtered:reading.filtered)
+        log.message = nil
+        guard log.save([entry]+log.entries) else { return false }
+        confirm(entry.id,for:target)
+        return saved == entry.id
     }
 }
 

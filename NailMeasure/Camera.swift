@@ -57,6 +57,12 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     private let video = AVCaptureVideoDataOutput()
     private let motion = CMMotionManager()
     private let poseQueue = DispatchQueue(label: "nails.pose",qos:.userInitiated)
+    private var requestedNail: NailTarget?
+
+    func aim(at target: NailTarget?) {
+        poseQueue.async { [weak self] in self?.requestedNail = target }
+    }
+
     private var lastPose = 0.0
     let session = AVCaptureSession()
     private let output = AVCapturePhotoOutput()
@@ -339,7 +345,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
                                 didOutput collection: AVCaptureSynchronizedDataCollection) {
         let received = ProcessInfo.processInfo.systemUptime
-        guard received-lastPose >= 0.115,
+        guard let requestedNail, received-lastPose >= 0.115,
               let color = collection.synchronizedData(for:video) as? AVCaptureSynchronizedSampleBufferData,
               !color.sampleBufferWasDropped,
               let depth = collection.synchronizedData(for:liveDepth) as? AVCaptureSynchronizedDepthData,
@@ -352,7 +358,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
         let signal: ScanSignal = autoreleasepool {
             guard let data = try? Self.grid(depth.depthData,imageWidth:CVPixelBufferGetWidth(pixels),
                                             imageHeight:CVPixelBufferGetHeight(pixels)) else { return .issue(.depth) }
-            return Detection.inspect(pixels,grid:data,context:context)
+            return Detection.inspect(pixels,grid:data,context:context,requested:requestedNail)
         }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.active, self.ready else { return }

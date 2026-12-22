@@ -106,6 +106,24 @@ let upright = Calibration(width:3000,height:4000,fx:3000,fy:3000,cx:1500,cy:2000
                           center:Point(1500,2000),table:[],rotated:false)
 let unrotated = NailWindow.square(width:1440,height:1920,lens:upright,cm:25,finger:1)
 check(equal(unrotated.fraction,scanWindow(25).fraction),"crop follows the sensor orientation")
+func aimAxis(_ x: Double, _ y: Double, _ finger: Int = 1, upright: Bool = true) -> FingerAxis {
+    let axis = upright ? Point(0,0.45) : Point(0.45,0)
+    let p = Point(x,y)
+    return FingerAxis(finger:finger,tip:window.global(p-axis*0.3),joint:window.global(p+axis*0.7))
+}
+func aim(_ axes: [FingerAxis], hand: Int = 0) -> ScanHint? {
+    index.alignment(hand:hand,axes:axes,window:window)
+}
+check(aim([aimAxis(0.5,0.5)]) == nil, "centered digit reaches nail model")
+check(aim([aimAxis(0.5,0.5)],hand:1) == .wrongHand,"wrong hand rejected before segmentation")
+check(aim([aimAxis(0.5,0.5,2)]) == .wrongFinger,"another digit alone cannot qualify")
+check(aim([aimAxis(0.5,0.5,2),aimAxis(0.99,0.5)]) == .wrongFinger, "other nail already centered")
+check(aim([]) == .showHand && aim([aimAxis(0.5,0.5,upright:false)]) == .upright,
+      "restore missing hand and orientation")
+check(aim([aimAxis(-0.5,0.5)]) == .moveLeft && aim([aimAxis(1.5,0.5)]) == .moveRight,
+      "move phone towards off-screen digit on unmirrored camera")
+check(aim([aimAxis(0.5,-0.6)]) == .moveUp && aim([aimAxis(0.5,1.7)]) == .moveDown,
+      "vertical camera alignment from full hand context")
 
 // Increasing optical depth on the upright right edge corresponds to rolling right.
 // A translated planar patch still has zero slope.

@@ -3,6 +3,10 @@ import SwiftUI
 extension ScanHint {
     func message(for digit: NailTarget) -> String {
         switch self {
+        case .moveLeft: return "Dịch máy sang trái"
+        case .moveRight: return "Dịch máy sang phải"
+        case .moveUp: return "Dịch máy về đầu ngón"
+        case .moveDown: return "Dịch máy về cổ tay"
         case .seek: return "Đưa móng vào vòng"
         case .centerNail: return "Căn móng vào giữa"
         case .showHand: return "Xòe nhẹ các ngón"
@@ -26,6 +30,8 @@ extension ScanHint {
     }
     var assistance: String {
         switch self {
+        case .moveLeft, .moveRight, .moveUp, .moveDown:
+            return "Giữ tay yên, dịch điện thoại theo mũi tên."
         case .centerNail:
             return "Hướng mặt móng về camera và tách nhẹ các ngón."
         case .seek, .wrongFinger, .showHand, .wrongHand, .upright:
@@ -41,6 +47,10 @@ extension ScanHint {
 
     var icon: String? {
         switch self {
+        case .moveLeft: return "arrow.left"
+        case .moveRight: return "arrow.right"
+        case .moveUp: return "arrow.up"
+        case .moveDown: return "arrow.down"
         case .rollLeft: return "arrow.turn.up.left"
         case .rollRight: return "arrow.turn.up.right"
         case .closer: return "arrow.down.right.and.arrow.up.left"
@@ -130,6 +140,13 @@ struct ScanScreen<Feed: View>: View {
         ZStack {
             feed().frame(width:side*0.88,height:side*0.88).clipShape(Circle())
                 .accessibilityHidden(true)
+            if coverage.front == 0 && !saved {
+                Image(systemName:"viewfinder")
+                    .font(.system(size:side*0.25,weight:.ultraLight))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .shadow(color:.black.opacity(0.7),radius:1.5)
+                    .accessibilityHidden(true)
+            }
             ScanRing(coverage:coverage)
                 .animation(reduced ? nil : .easeOut(duration:0.16),value:coverage)
         }
@@ -160,7 +177,7 @@ struct ScanScreen<Feed: View>: View {
                 .contentTransition(.opacity)
             if saved {
                 Text(next.map { "Tiếp theo là \($0.title.lowercased())" } ?? "Đã lưu kết quả")
-                    .font(.headline).foregroundStyle(.secondary)
+                    .font(.headline).foregroundStyle(Color(white:0.74))
             } else if longerHint {
                 Text(hint.assistance).font(.body).foregroundStyle(Color(white:0.8))
             } else {
@@ -183,12 +200,13 @@ struct ScanScreen<Feed: View>: View {
                     instruction.padding(.top,25)
                     Spacer(minLength:12)
                     ZStack(alignment:.trailing) {
-                        Button("Bỏ qua",action:skip)
-                            .font(.body.weight(.medium)).frame(minWidth:96,minHeight:48)
-                            .frame(maxWidth:.infinity)
+                        Button(action:skip) {
+                            Text("Bỏ qua").font(.body.weight(.medium))
+                                .frame(minWidth:100,minHeight:48).contentShape(Rectangle())
+                        }.frame(maxWidth:.infinity)
                         Button(action:help) {
                             Image(systemName:"questionmark.circle").font(.title3)
-                                .frame(width:48,height:48)
+                                .frame(width:48,height:48).contentShape(Rectangle())
                         }.accessibilityLabel("Cách quét")
                     }.padding(.horizontal,18).padding(.bottom,10)
                         .foregroundStyle(Color(white:0.78)).disabled(saved)

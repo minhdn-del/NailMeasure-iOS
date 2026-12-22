@@ -31,6 +31,10 @@ struct MeasureHome: View {
         #if targetEnvironment(simulator)
         if CommandLine.arguments.contains("--guide") || CommandLine.arguments.contains("--fixture") {
             Home(log:log).tint(Color(red:0.02,green:0.46,blue:0.40))
+        } else if CommandLine.arguments.contains("--results") {
+            SimulatorCheck.results()
+        } else if CommandLine.arguments.contains("--large-type") {
+            ScanPreviewTest(step:1).environment(\.dynamicTypeSize,.accessibility2)
         } else if let test = CommandLine.arguments.firstIndex(of:"--scan"),
                   CommandLine.arguments.indices.contains(test+1) {
             ScanPreviewTest(step:Int(CommandLine.arguments[test+1]) ?? 0)
@@ -67,10 +71,13 @@ struct MeasureHome: View {
                                     .font(.headline).frame(maxWidth:.infinity,minHeight:54)
                                     .background(Color.nailMint,in:Capsule()).foregroundStyle(.black)
                             }.buttonStyle(.plain)
-                            Button("Quét một móng") { choose = true }
-                                .frame(maxWidth:.infinity,minHeight:44).font(.headline)
+                            Button { choose = true } label: {
+                                Text("Quét một móng").font(.headline)
+                                    .frame(maxWidth:.infinity,minHeight:48).contentShape(Rectangle())
+                            }
                             Button { mode = .photo } label: {
-                                Label("Đo bằng ảnh",systemImage:"camera").frame(minHeight:44)
+                                Label("Đo bằng ảnh",systemImage:"camera").frame(minHeight:48)
+                                    .contentShape(Rectangle())
                             }.foregroundStyle(.secondary)
                         }
                         Text("Đo ngang thẳng và chiều dài. Video được xử lý trên iPhone và không lưu lại.")

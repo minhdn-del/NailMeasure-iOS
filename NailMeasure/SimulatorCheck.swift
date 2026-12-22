@@ -4,6 +4,56 @@ import SwiftUI
 
 // Synthetic calibration target. Compiled out of the physical iPhone app.
 enum SimulatorCheck {
+    static func results() -> some View {
+        let file = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let log = Logbook(file:file)
+        var route = ScanRoute(single:nil)
+        for target in route.targets {
+            if target.finger == 4 && target.hand == 0 { route.skip(); continue }
+            let w = [16.1,12.2,13.1,11.9,9.2][target.finger]
+            let reading = Reading(width:w,length:w+1.5,distance:260,spread:1,samples:24,filtered:false)
+            precondition(route.save(reading,for:target,in:log))
+            route.advance(after:route.saved!)
+        }
+        precondition(route.current == nil && route.completed.count == 9)
+        return ScanResults(log:Logbook(file:file),route:route,close:{},retake:{ _ in })
+            .preferredColorScheme(.dark).tint(.nailMint)
+    }
+
+    static func testHistory(_ reading: Reading) throws {
+        // Use a fresh temporary file. Never touch the user's application support data.
+        let file = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:file) }
+        let log = Logbook(file:file)
+        var route = ScanRoute(single:nil)
+        let first = NailTarget.all[0], second = NailTarget.all[1]
+        precondition(!route.save(reading,for:second,in:log))
+        precondition(route.save(reading,for:first,in:log))
+        precondition(!route.save(reading,for:first,in:log))
+        precondition(log.entries.count == 1 && log.entries.first?.id == route.saved)
+        route.advance(after:route.saved!)
+        precondition(route.current == second)
+        var rows = log.entries
+        rows[0].refWidth = reference("12,5")
+        precondition(log.save(rows))
+        let reopened = Logbook(file:file)
+        precondition(reopened.entries.count == 1 && reopened.entries[0].refWidth == 12.5)
+        precondition(route.save(reading,for:second,in:reopened))
+        let csv = try String(contentsOf:reopened.export(),encoding:.utf8)
+        precondition(csv.contains("Quét video") && csv.contains("12.500,,0.500,"))
+        precondition(csv.components(separatedBy:"\r\n").count == 3)
+
+        // Damaged history must prevent advancing or silently overwriting prior data.
+        let damaged = Data("invalid-history".utf8)
+        try damaged.write(to:file)
+        let unreadable = Logbook(file:file)
+        var retry = ScanRoute(single:first)
+        precondition(!retry.save(reading,for:first,in:unreadable))
+        let after = try Data(contentsOf:file)
+        precondition(after == damaged && retry.saved == nil && retry.completed.isEmpty)
+        precondition(retry.current == first && unreadable.message != nil)
+    }
+
     static func guide(_ step: ShotStep) -> GuideResult {
         let axes = step.targets.map { slot -> FingerAxis in
             let offset = step == .rightFour ? Point(-0.115,0.02) : Point(0,0)
@@ -32,8 +82,9 @@ enum SimulatorCheck {
         let m = Marks(left:Point(0.42,0.5),right:Point(0.58,0.5),tip:Point(0.5,0.43),base:Point(0.5,0.57))
         let reading = try! grid.read(m)
         precondition(abs(reading.width-12)<0.01 && abs(reading.length-14)<0.01)
+        try! testHistory(reading)
         let ok = URL.documentsDirectory.appendingPathComponent("simulator-pass.txt")
-        try! Data("Core ML inference and calibrated rectangle OK".utf8).write(to:ok)
+        try! Data("Core ML, rectangle, save, reload, CSV and write protection OK\n".utf8).write(to:ok)
         return Capture(image:image,grid:grid,proposals:[Proposal(marks:m,outline:[
             Point(0.42,0.43),Point(0.58,0.43),Point(0.58,0.57),Point(0.42,0.57)],finger:1)])
     }
