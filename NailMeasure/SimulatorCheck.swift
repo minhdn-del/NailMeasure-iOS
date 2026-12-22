@@ -3,6 +3,15 @@ import UIKit
 
 // Synthetic calibration target. Compiled out of the physical iPhone app.
 enum SimulatorCheck {
+    static func guide(_ step: ShotStep) -> GuideResult {
+        let axes = step.targets.map { slot -> FingerAxis in
+            let offset = step == .rightFour ? Point(-0.115,0.02) : Point(0,0)
+            let pos = step.source(slot.center+offset)
+            return FingerAxis(finger:slot.finger,tip:pos-Point(0,0.015),joint:pos+Point(0,0.035))
+        }
+        return GuideResult.assess(step,axes: step == .leftFour ? [] : axes,cm:29,level:true)
+    }
+
     static func capture() -> Capture {
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1

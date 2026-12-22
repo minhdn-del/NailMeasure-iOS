@@ -12,9 +12,12 @@ struct Capture {
 
 enum Detection {
     static func fingers(_ image: CGImage) -> [FingerAxis] {
+        fingers(VNImageRequestHandler(cgImage: image, orientation: .up))
+    }
+
+    static func fingers(_ handler: VNImageRequestHandler) -> [FingerAxis] {
         let request = VNDetectHumanHandPoseRequest()
         request.maximumHandCount = 1
-        let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
         try? handler.perform([request])
         guard let hand = request.results?.first else { return [] }
         typealias Joint = VNHumanHandPoseObservation.JointName

@@ -40,3 +40,8 @@ xcrun simctl privacy "$id" grant camera "$app"
 xcrun simctl launch "$id" "$app"
 sleep 4
 xcrun simctl io "$id" screenshot build/unavailable.png
+for step in 0 1 2 3; do
+  xcrun simctl launch --terminate-running-process "$id" "$app" --guide "$step"
+  sleep 5
+  xcrun simctl io "$id" screenshot "build/guide-$step.png"
+done

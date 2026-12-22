@@ -35,3 +35,44 @@ let regions = Regions.find(mask: mask, side: 256, aspect: 0.75, axes: [])
 check(regions.count == 4, "four isolated proposals, one speck removed")
 check(equal(regions[0].marks.right.x-regions[0].marks.left.x, 15.0/256), "mask edge distance")
 check(Regions.find(mask: [],side: 256,aspect: 1,axes: []).isEmpty, "missing mask")
+
+func handAxes(_ step: ShotStep, x: Double = 0, y: Double = 0, scale: Double = 1) -> [FingerAxis] {
+    step.targets.map { slot in
+        let base = step.source(Point(0.5+(slot.center.x-0.5)*scale+x,slot.center.y+y))
+        return FingerAxis(finger:slot.finger, tip:base-Point(0,0.015), joint:base+Point(0,0.035))
+    }
+}
+func advice(_ step: ShotStep, _ axes: [FingerAxis], _ cm: Int? = 30, level: Bool = true) -> GuideResult {
+    GuideResult.assess(step,axes:axes,cm:cm,level:level)
+}
+let left = ShotStep.leftFour
+let aligned = handAxes(left)
+check(ShotStep.allCases.map { $0.fingers.count } == [4,1,4,1] && ShotStep.rightThumb.next == nil, "four steps, ten nails")
+for step in ShotStep.allCases {
+    let r = advice(step,handAxes(step))
+    check(r.prompt == .hold && r.matched == Set(step.fingers), "target match step \(step.id)")
+}
+check(advice(left,handAxes(.rightFour)).prompt == .wrongHand,"mirror the guide for the other hand")
+check(advice(left,handAxes(left,x:-0.12)).prompt == .left,"move phone toward left subject")
+check(advice(left,handAxes(left,x:0.12)).prompt == .right,"move phone toward right subject")
+check(advice(left,handAxes(left,y:-0.10)).prompt == .up,"move toward fingertips")
+check(advice(left,handAxes(left,y:0.1)).prompt == .down,"move toward wrist")
+check(advice(left,handAxes(left,scale:0.7)).prompt == .spread,"open fingers")
+check(advice(left,handAxes(left,scale:1.25)).prompt == .close,"close fingers")
+check(advice(left,aligned,24).prompt == .near && advice(left,aligned,36).prompt == .far,"distance bounds")
+check(advice(left,aligned,nil).prompt == .depth && advice(left,aligned,level:false).prompt == .level,"missing depth and tilt")
+check(advice(left,[]).prompt == .missing && advice(left,Array(aligned.dropLast())).prompt == .partial,"missing finger")
+check(advice(.leftThumb,aligned).prompt != .hold, "thumb cannot match index")
+var hold = HoldStill()
+let match = advice(left,aligned)
+for i in 0...5 {
+    check(hold.update(match,step:left,cm:30,time:0.2*Double(i)) < 1,"no early auto shutter \(i)")
+}
+check(hold.update(match,step:left,cm:30,time:1.21) == 1,"stable hold")
+check(hold.update(match,step:left,cm:30,time:2) == 0,"long gap resets")
+let moved = advice(left, handAxes(left,x:0.04))
+check(moved.prompt == .hold && hold.update(moved,step:left,cm:30,time:2.2) == 0,"motion within slots resets")
+check(hold.update(moved,step:left,cm:33,time:2.4) == 0,"depth jump resets")
+check(hold.update(advice(left,[]),step:left,cm:30,time:2.5) == 0,"lost hand resets")
+check(hold.update(match,step:left,cm:30,time:2.6) == 0,"reacquisition must restart")
+check(hold.update(advice(.rightFour,handAxes(.rightFour)),step:.rightFour,cm:30,time:2.8) == 0,"new step resets")

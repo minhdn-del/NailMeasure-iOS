@@ -12,19 +12,50 @@ struct Choice: Identifiable {
 struct Overview: View {
     let shot: Capture
     @ObservedObject var log: Logbook
-    let hand: Int
+    let step: ShotStep
+    let sessionStart: Date
+    var hand: Int { step.hand }
     let retake: () -> Void
+    let advance: () -> Void
+    @State private var confirmSkip = false
     @State private var choice: Choice?
     @State private var saved: [Int:Marks] = [:]
     @State private var renamed: [Int:Int] = [:]
     @State private var manualCount = 0
+    private var stored: Set<Int> {
+        Set(log.entries.filter { $0.hand == hand && $0.date >= sessionStart }.map(\.finger))
+    }
+    private var remaining: [Int] { step.fingers.filter { !stored.contains($0) } }
+    private var actionTitle: String {
+        if let next = step.next { return "Tiếp · " + next.title }
+        return "Xem kết quả"
+    }
+    private func identity(_ i: Int) -> Int? {
+        if let f = renamed[i] { return f }
+        if let f = shot.proposals[i].finger { return f }
+        return step.thumb && shot.proposals.count == 1 ? 0 : nil
+    }
+    // Only offer a single confirmation if every expected nail is unambiguously named.
+    private var batch: [Entry] {
+        guard !remaining.isEmpty, shot.proposals.count == step.fingers.count else { return [] }
+        var items = [Entry]()
+        for f in remaining {
+            let indices = shot.proposals.indices.filter { identity($0) == f }
+            guard indices.count == 1, let i = indices.first,
+                  let r = try? shot.grid.read(shot.proposals[i].marks) else { return [] }
+            items.append(Entry(hand:hand,finger:f,method:"Tự động",width:r.width,length:r.length,
+                initialWidth:r.width,initialLength:r.length,refWidth:nil,refLength:nil,
+                distance:r.distance,spread:r.spread,samples:r.samples,filtered:r.filtered))
+        }
+        return items
+    }
     func label(_ i: Int) -> String {
-        if let f = renamed[i] ?? shot.proposals[i].finger { return fingerNames[f] }
+        if let f = identity(i) { return fingerNames[f] }
         return "Móng \(i+1)"
     }
     func open(_ i: Int) {
         let p = shot.proposals[i]
-        choice = Choice(anchor:p.marks.center, proposal:p, number:i, previous:saved[i], named:renamed[i])
+        choice = Choice(anchor:p.marks.center, proposal:p, number:i, previous:saved[i], named:identity(i))
     }
     var body: some View {
         ScrollView {
@@ -64,7 +95,7 @@ struct Overview: View {
                         }
                         if let i = shot.proposals.indices.min(by: {distance($0)<distance($1)}), distance(i) < 18 {
                             open(i)
-                        } else { choice = Choice(anchor:p) }
+                        } else { choice = Choice(anchor:p,named:step.thumb ? 0 : nil) }
                     }
                 }.aspectRatio(shot.aspect,contentMode:.fit)
                 if shot.proposals.isEmpty {
@@ -90,7 +121,34 @@ struct Overview: View {
                 Text("Ngang thẳng × dài, đơn vị mm. Đối chiếu viền và tên từng ngón trước khi lưu.").font(.footnote).foregroundStyle(.secondary)
             }.padding(.horizontal).padding(.bottom)
         }
-        .navigationTitle(hand == 0 ? "Tay trái" : "Tay phải").navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge:.bottom,spacing:0) {
+            VStack(spacing:8) {
+                let items = batch
+                Text(remaining.isEmpty ? "Đã lưu đủ bước này" :
+                        "Chưa lưu: " + remaining.map {fingerNames[$0].lowercased()}.joined(separator:", "))
+                    .font(.footnote).foregroundStyle(.secondary)
+                if !items.isEmpty {
+                    Button {
+                        if log.save(items + log.entries) { advance() }
+                    } label: {
+                        Text(step.next == nil ? "Lưu và xem kết quả" : "Lưu \(items.count) móng và tiếp")
+                            .frame(maxWidth:.infinity,minHeight:34)
+                    }.buttonStyle(.borderedProminent)
+                } else {
+                    Button {
+                        if remaining.isEmpty { advance() } else { confirmSkip = true }
+                    } label: {
+                        Text(actionTitle).frame(maxWidth:.infinity,minHeight:34)
+                    }.buttonStyle(.borderedProminent)
+                }
+            }.padding(.horizontal).padding(.vertical,8).background(.regularMaterial)
+        }
+        .confirmationDialog("Còn \(remaining.count) móng chưa lưu. Chuyển bước sẽ bỏ ảnh này.",
+                            isPresented:$confirmSkip,titleVisibility:.visible) {
+            Button("Chuyển bước, đo bổ sung sau",role:.destructive,action:advance)
+            Button("Ở lại kiểm tra",role:.cancel) {}
+        }
+        .navigationTitle(step.title).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement:.topBarLeading) { Button("Chụp lại",action:retake) } }
         .sheet(item:$choice) { c in
             Editor(shot:shot,choice:c,hand:hand) { entry, marks in

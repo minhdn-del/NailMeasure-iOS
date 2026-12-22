@@ -1,6 +1,8 @@
 import AVFoundation
 import SwiftUI
 import CoreImage
+import Vision
+import CoreMotion
 
 final class Viewfinder: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
@@ -18,13 +20,27 @@ struct LivePreview: UIViewRepresentable {
     func updateUIView(_ view: Viewfinder, context: Context) {}
 }
 
-final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, AVCaptureDepthDataOutputDelegate {
+struct GuideFrame {
+    let axes: [FingerAxis]
+    let level: Bool
+    let time: Double
+}
+
+final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
+                    AVCaptureDepthDataOutputDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
     @Published var ready = false
     @Published var busy = false
     @Published var error: String?
     @Published var blocked = false
     @Published var shot: Capture?
     @Published var distance: Int?
+    @Published private(set) var guideFrame: GuideFrame?
+    @Published private(set) var canTrack = false
+    private(set) var depthTime = 0.0
+    private let video = AVCaptureVideoDataOutput()
+    private let motion = CMMotionManager()
+    private let poseQueue = DispatchQueue(label: "nails.pose",qos:.userInitiated)
+    private var lastPose = 0.0
     let session = AVCaptureSession()
     private let output = AVCapturePhotoOutput()
     private let liveDepth = AVCaptureDepthDataOutput()
@@ -58,7 +74,15 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
                     if !configured { try configure() }
                     if !session.isRunning { session.startRunning() }
                     guard session.isRunning else { throw Problem.config }
-                    DispatchQueue.main.async { self.ready = true }
+                    let tracking = session.outputs.contains(where: { $0 === video })
+                    DispatchQueue.main.async {
+                        self.canTrack = tracking
+                        self.ready = true
+                        if tracking && self.motion.isAccelerometerAvailable && !self.motion.isAccelerometerActive {
+                            self.motion.accelerometerUpdateInterval = 0.1
+                            self.motion.startAccelerometerUpdates()
+                        }
+                    }
                 } catch { fail(error) }
             }
         default:
@@ -69,6 +93,8 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
 
     func stop() {
         ready = false
+        guideFrame = nil
+        motion.stopAccelerometerUpdates()
         distance = nil
         queue.async { [self] in if session.isRunning { session.stopRunning() } }
     }
@@ -108,6 +134,19 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
                 liveDepth.setDelegate(self, callbackQueue: queue)
             }
         }
+        // Keep LiDAR photo capture available even when this format can't provide a live video feed.
+        if session.canAddOutput(video) {
+            session.addOutput(video)
+            if !output.isDepthDataDeliverySupported {
+                session.removeOutput(video)
+            } else {
+                video.alwaysDiscardsLateVideoFrames = true
+                if let c = video.connection(with:.video), c.isVideoRotationAngleSupported(0) {
+                    c.videoRotationAngle = 0
+                }
+                video.setSampleBufferDelegate(self, queue:poseQueue)
+            }
+        }
         guard output.isDepthDataDeliverySupported else { throw Problem.config }
         output.isDepthDataDeliveryEnabled = true
         output.maxPhotoQualityPrioritization = .quality
@@ -123,13 +162,37 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
         frames += 1
         guard frames % 5 == 0, !pending else { return }
         let map = data.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32).depthDataMap
-        CVPixelBufferLockBaseAddress(map, .readOnly)
+        guard CVPixelBufferLockBaseAddress(map, .readOnly) == kCVReturnSuccess else { return }
         defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(map) else { return }
         let y = CVPixelBufferGetHeight(map)/2, x = CVPixelBufferGetWidth(map)/2
         let center = base.advanced(by: y * CVPixelBufferGetBytesPerRow(map)).assumingMemoryBound(to: Float.self)[x]
         let cm: Int? = center.isFinite && center > 0 && center < 5 ? Int((center*100).rounded()) : nil
-        DispatchQueue.main.async { if self.ready { self.distance = cm } }
+        let time = ProcessInfo.processInfo.systemUptime
+        DispatchQueue.main.async {
+            if self.ready {
+                self.depthTime = time
+                if self.distance != cm { self.distance = cm }
+            }
+        }
+    }
+
+    // Vision runs separately from photo/depth delivery and never retains a frame for the UI.
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
+                       from connection: AVCaptureConnection) {
+        let time = ProcessInfo.processInfo.systemUptime
+        guard time - lastPose >= 0.135, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastPose = time
+        let pose = autoreleasepool {
+            Detection.fingers(VNImageRequestHandler(cvPixelBuffer:buffer,
+                orientation: CVPixelBufferGetWidth(buffer) > CVPixelBufferGetHeight(buffer) ? .right : .up))
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.ready, !self.busy, self.shot == nil else { return }
+            let a = self.motion.accelerometerData?.acceleration
+            let level = a.map { $0.z < -0.85 && hypot($0.x,$0.y) < 0.20 } ?? true
+            self.guideFrame = GuideFrame(axes:pose, level:level, time:time)
+        }
     }
 
     func capture(filtered: Bool) {
@@ -167,6 +230,8 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
                 session.stopRunning()
                 DispatchQueue.main.async {
                     self.shot = result
+                    self.guideFrame = nil
+                    self.motion.stopAccelerometerUpdates()
                     self.busy = false
                     self.ready = false
                     self.distance = nil
