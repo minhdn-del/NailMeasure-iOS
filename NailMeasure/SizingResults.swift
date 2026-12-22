@@ -3,6 +3,7 @@ import SwiftUI
 struct SizingResults: View {
     let session: SizingSession
     @Binding var saved: Bool
+    var close: (() -> Void)?
     var edit: ((Int) -> Void)?
     var change: ((Int,Arch) -> Void)?
     @State private var failed = false
@@ -49,6 +50,11 @@ struct SizingResults: View {
                     ShareLink(item: export) { Label("Chia sẻ CSV",systemImage: "square.and.arrow.up") }
                 } else {
                     Button("Tạo tệp CSV") { prepareExport() }
+                }
+                if let close {
+                    Button(action: close) {
+                        Label("Về màn hình chính", systemImage: "house")
+                    }.accessibilityIdentifier("exitSizing")
                 }
             } footer: {
                 Text("CSV gồm mã máy, tỉ lệ màn hình và các lần căn, kể cả lượt bỏ qua.")

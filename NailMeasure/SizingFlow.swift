@@ -41,14 +41,14 @@ struct SizingFlow: View {
                 }
             } else {
                 NavigationStack {
-                    Group {
+                    ZStack {
                         if page == .arch {
                             ArchPicker { arch in
                                 session.choose(arch, engine: engine)
                                 page = .results
                             }
                         } else {
-                            SizingResults(session: session, saved: $saved, edit: session.mode.trial ? nil : edit,
+                            SizingResults(session: session, saved: $saved, close: close, edit: session.mode.trial ? nil : edit,
                                 change: { target, arch in
                                     session.choose(arch, target: target, engine: engine)
                                     saved = false
@@ -61,7 +61,9 @@ struct SizingFlow: View {
                         if page == .arch {
                             ToolbarItem(placement: .topBarLeading) { Button("Quay lại") { page = .measure } }
                         }
-                        ToolbarItem(placement: .topBarTrailing) { Button("Đóng", action: close) }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Đóng", action: close).accessibilityIdentifier("closeSizing")
+                        }
                     }
                 }
             }

@@ -10,7 +10,7 @@ final class ScreenSizingTests: XCTestCase {
 
     private func tap(_ name: String) {
         let item = app.buttons[name].firstMatch
-        if name == "saveSession" {
+        if name == "saveSession" || name == "exitSizing" {
             for _ in 0..<3 {
                 if item.exists && item.isHittable { break }
                 app.swipeUp()
@@ -45,6 +45,7 @@ final class ScreenSizingTests: XCTestCase {
         capture("arch")
         tap("finishArch")
         XCTAssertTrue(app.buttons["redo0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["closeSizing"].waitForExistence(timeout: 8))
         capture("results")
         tap("redo0")
         tap("addWidth")
@@ -52,6 +53,8 @@ final class ScreenSizingTests: XCTestCase {
         tap("saveSession")
         XCTAssertTrue(app.buttons["saveSession"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["saveSession"].isEnabled)
+        tap("exitSizing")
+        XCTAssertTrue(app.buttons["startBoth"].waitForExistence(timeout: 10))
         app.terminate()
         app.launch()
         tap("history")

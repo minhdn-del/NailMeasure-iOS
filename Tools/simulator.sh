@@ -22,7 +22,7 @@ PY
 echo "Testing iOS $sdk on $id"
 xcrun simctl boot "$id"
 xcodebuild -quiet -project NailMeasure.xcodeproj -scheme NailMeasure -configuration Debug \
-  -destination "id=$id" -derivedDataPath build/DD CODE_SIGNING_ALLOWED=NO build
+  -destination "id=$id" -derivedDataPath build/DD build-for-testing
 xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" build/DD/Build/Products/Debug-iphonesimulator/NailMeasure.app
 app=com.minhdndel.nailmeasure
@@ -112,4 +112,4 @@ PY
 trap export_attachments EXIT
 xcodebuild -project NailMeasure.xcodeproj -scheme NailMeasure -destination "id=$id" \
   -derivedDataPath build/DD -parallel-testing-enabled NO -only-testing:NailMeasureUITests \
-  -resultBundlePath "$results" test
+  -resultBundlePath "$results" test-without-building
