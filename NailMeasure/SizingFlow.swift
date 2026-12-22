@@ -1,0 +1,134 @@
+import SwiftUI
+
+func decimalMM(_ value: Double) -> String {
+    String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
+}
+
+extension Arch {
+    var title: String {
+        switch self {
+        case .flat: return "Khá phẳng"
+        case .normal: return "Cong tự nhiên"
+        case .high: return "Vòm cao"
+        }
+    }
+}
+
+struct SizingFlow: View {
+    @ObservedObject var service: PhysicalDisplayService
+    let engine: NailSizingEngine
+    @State var session: SizingSession
+    @Environment(\.dismiss) private var dismiss
+    @State private var slot = 0
+    @State private var editing = false
+    @State private var page = Page.measure
+    @State private var finish = false
+    @State private var saved = false
+    private enum Page { case measure, arch, results }
+
+    var body: some View {
+        Group {
+            if page == .measure {
+                if let unit = session.display.pointsPerMM, service.display == session.display {
+                    NailSizerScreen(service: service, mode: session.mode, slot: slot, unit: unit,
+                        initial: engine.fingers[session.mode.targets[slot]%5].start,
+                        previous: session.latest(slot), cancel: close, back: back, record: record)
+                } else {
+                    VStack {
+                        Text("Cấu hình màn hình đã thay đổi. Hãy bắt đầu lại.").multilineTextAlignment(.center)
+                        Button("Đóng") { dismiss() }
+                    }.padding()
+                }
+            } else {
+                NavigationStack {
+                    Group {
+                        if page == .arch {
+                            ArchPicker { arch in
+                                session.choose(arch, engine: engine)
+                                page = .results
+                            }
+                        } else {
+                            SizingResults(session: session, saved: $saved, edit: session.mode.trial ? nil : edit,
+                                change: { target, arch in
+                                    session.choose(arch, target: target, engine: engine)
+                                    saved = false
+                                })
+                        }
+                    }
+                    .navigationTitle(page == .arch ? "Độ cong móng" : "Kết quả")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        if page == .arch {
+                            ToolbarItem(placement: .topBarLeading) { Button("Quay lại") { page = .measure } }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) { Button("Đóng", action: close) }
+                    }
+                }
+            }
+        }
+        .confirmationDialog("Thoát khi chưa lưu?", isPresented: $finish, titleVisibility: .visible) {
+            Button("Thoát và bỏ kết quả", role: .destructive) { dismiss() }
+            Button("Ở lại", role: .cancel) {}
+        }
+    }
+
+    private func close() {
+        if saved || session.attempts.isEmpty { dismiss() } else { finish = true }
+    }
+    private var back: (() -> Void)? {
+        if editing { return { editing = false; page = .results } }
+        guard !session.mode.trial, slot > 0 else { return nil }
+        return { slot -= 1 }
+    }
+    private func edit(_ index: Int) {
+        slot = index
+        editing = true
+        page = .measure
+    }
+    private func record(_ width: Double?, _ shift: Double, _ sideways: Bool, _ seconds: Double) {
+        session.record(slot: slot, width: width, shift: shift, sideways: sideways, elapsed: seconds, engine: engine)
+        saved = false
+        if editing {
+            editing = false
+            page = .results
+        } else if slot+1 < session.mode.targets.count {
+            slot += 1
+        } else {
+            page = session.mode.trial || session.estimates.isEmpty ? .results : .arch
+        }
+    }
+}
+
+private struct ArchPicker: View {
+    let choose: (Arch) -> Void
+    @State private var selection = Arch.normal
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Text("Nhìn từ đầu ngón tay").font(.title.bold())
+                Text("Chọn hình gần giống đa số móng nhất. Bạn có thể sửa từng ngón ở bước sau.")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                ForEach(Arch.allCases, id: \.self) { arch in
+                    Button { selection = arch } label: {
+                        HStack(spacing: 16) {
+                            Canvas { ctx, size in
+                                var line = Path()
+                                let top: CGFloat = arch == .flat ? 23 : (arch == .normal ? 0 : -20)
+                                line.move(to: CGPoint(x: 4, y: 32))
+                                line.addQuadCurve(to: CGPoint(x: 76, y: 32), control: CGPoint(x: 40, y: top))
+                                ctx.stroke(line, with: .color(.nailMint), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            }.frame(width: 80,height: 42)
+                            Text(arch.title).font(.headline).foregroundStyle(.white)
+                            Spacer()
+                            Image(systemName: selection == arch ? "checkmark.circle.fill" : "circle")
+                        }.padding().background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20))
+                            .overlay(RoundedRectangle(cornerRadius: 20).stroke(selection == arch ? Color.nailMint : .clear))
+                    }.accessibilityAddTraits(selection == arch ? .isSelected : [])
+                }
+                Button("Xem kết quả") { choose(selection) }.buttonStyle(MintButton()).accessibilityIdentifier("finishArch")
+                Text("Hệ số vòm đang thử nghiệm. Chọn vòm khác có thể đổi mã size.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }.padding(22)
+        }
+    }
+}

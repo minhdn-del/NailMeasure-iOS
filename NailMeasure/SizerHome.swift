@@ -1,0 +1,162 @@
+import SwiftUI
+
+struct MintButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).multilineTextAlignment(.center)
+            .padding(.horizontal, 22).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .foregroundStyle(Color.nailInk).background(Color.nailMint, in: Capsule())
+            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.42)
+    }
+}
+
+extension SizingMode {
+    var title: String {
+        switch self {
+        case .left: return "Tay trái"
+        case .right: return "Tay phải"
+        case .both: return "Cả hai tay"
+        case .trialA: return "A · Cố định tâm"
+        case .trialB: return "B · Dịch tâm"
+        }
+    }
+}
+
+private struct NailDemo: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var open = true
+    var body: some View {
+        ZStack {
+            Circle().fill(.radialGradient(colors: [Color.nailMint.opacity(0.16),.clear],
+                                           center: .center, startRadius: 18, endRadius: 109))
+            Capsule().fill(.linearGradient(colors: [.white.opacity(0.02),.white.opacity(0.18)],
+                                             startPoint: .top, endPoint: .bottom))
+                .frame(width: 106, height: 188).offset(y: -40)
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .fill(.linearGradient(colors: [Color(red: 0.99,green: 0.86,blue: 0.78),
+                        Color(red: 0.84,green: 0.47,blue: 0.49)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.5)).frame(width: 5, height: 42).padding(.leading, 10)
+                }
+                .frame(width: 74, height: 98).offset(y: -11)
+            HStack(spacing: 0) {
+                Rectangle().frame(width: 1.5)
+                Image(systemName: "arrow.left.and.right")
+                    .resizable().frame(width: open ? 124 : 62, height: 13).padding(.horizontal, 6).offset(y: 72)
+                Rectangle().frame(width: 1.5)
+            }.foregroundStyle(Color.nailMint).frame(height: 176)
+        }.frame(height: 196).clipped().accessibilityHidden(true)
+            .onAppear {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.2).delay(0.3)) { open = false }
+            }
+    }
+}
+
+struct SizerHome: View {
+    @StateObject private var service = PhysicalDisplayService()
+    @State private var session: SizingSession?
+    @State private var camera = false
+    @State private var history = false
+    @State private var calibrate = false
+    @State private var options = false
+    @AppStorage("screen.bright") private var bright = true
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(spacing: 18) {
+                        Spacer(minLength: 0)
+                        NailDemo()
+                        Text("Đo trên màn hình").font(.largeTitle.bold())
+                        Text("Đặt máy nằm phẳng. Đặt nhẹ đệm ngón tay lên kính, móng hướng lên. Dùng tay kia chỉnh hai vạch sát mép móng.")
+                            .foregroundStyle(.secondary).frame(maxWidth: 350)
+                        Spacer(minLength: 0)
+                        if service.engine == nil || service.catalog == nil {
+                            Text("Thiếu dữ liệu thước. Cần cài lại ứng dụng.").foregroundStyle(.orange)
+                        } else if service.display?.pointsPerMM != nil {
+                            Button { begin(.both) } label: {
+                                Label("Đo cả hai tay", systemImage: "hand.raised.fingers.spread")
+                            }.buttonStyle(MintButton()).accessibilityIdentifier("startBoth")
+                            HStack(spacing: 12) {
+                                ForEach([SizingMode.left,.right], id: \.self) { mode in
+                                    Button { begin(mode) } label: {
+                                        Text(mode.title).font(.headline).padding(.vertical, 10)
+                                            .frame(maxWidth: .infinity, minHeight: 48)
+                                            .background(.white.opacity(0.08), in: Capsule())
+                                    }.buttonStyle(.plain).accessibilityIdentifier(mode.rawValue)
+                                }
+                            }
+                        } else if service.display != nil {
+                            Text("Máy này cần kiểm thước trước khi đo.").foregroundStyle(.orange)
+                            Button("Kiểm tra thước") { calibrate = true }.buttonStyle(MintButton())
+                        } else { ProgressView() }
+                        Text("Bản thử nghiệm • Size chỉ để tham khảo").font(.footnote).foregroundStyle(.secondary)
+                        Button { camera = true } label: {
+                            Label("Đo bằng camera và LiDAR", systemImage: "camera").frame(minHeight: 44)
+                        }.font(.subheadline)
+                    }
+                    .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.bottom, 12)
+                    .frame(maxWidth: 460, minHeight: proxy.size.height)
+                    .frame(maxWidth: .infinity)
+                }.scrollBounceBehavior(.basedOnSize)
+            }
+            .background(Color.nailInk.ignoresSafeArea())
+            .navigationTitle("Đo móng").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { history = true } label: { Label("Hồ sơ", systemImage: "clock.arrow.circlepath") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { options = true } label: { Label("Thước và tùy chọn", systemImage: "slider.horizontal.3") }
+                        .accessibilityIdentifier("settings")
+                }
+            }
+            .sheet(isPresented: $options) {
+                NavigationStack {
+                    Form {
+                        Section {
+                            Button("Kiểm tra thước") { calibrate = true }.disabled(service.display == nil)
+                            Toggle("Tăng sáng khi đo", isOn: $bright)
+                        } footer: {
+                            Text("Độ sáng sẽ được khôi phục khi rời màn đo.")
+                        }
+                        Section {
+                            ForEach([SizingMode.trialA,.trialB], id: \.self) { mode in
+                                Button(mode.title) {
+                                    options = false
+                                    begin(mode)
+                                }.disabled(service.display?.pointsPerMM == nil || service.engine == nil)
+                            }
+                        } header: { Text("Thử độ lặp lại") } footer: {
+                            Text("Đo ba lần từng ngón cái, trỏ và út tay trái. Nhấc ngón sau mỗi lần. Ứng dụng ẩn số đo đến khi kết thúc.")
+                        }
+                    }
+                    .navigationTitle("Tùy chọn").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Xong") { options = false } }
+                    .sheet(isPresented: $calibrate) { calibration }
+                }
+            }
+            .sheet(isPresented: Binding(get: { calibrate && !options }, set: { if !$0 { calibrate = false } })) { calibration }
+            .sheet(isPresented: $history) { SizingHistory() }
+            .fullScreenCover(isPresented: $camera) { MeasureHome() }
+            .fullScreenCover(item: $session) { run in
+                if let engine = service.engine {
+                    SizingFlow(service: service, engine: engine, session: run)
+                }
+            }
+        }
+        .background(ScreenReader(service: service))
+        .preferredColorScheme(.dark).tint(.nailMint)
+    }
+
+    @ViewBuilder private var calibration: some View {
+        if let d = service.display { RulerCalibration(service: service, display: d) }
+    }
+
+    private func begin(_ mode: SizingMode) {
+        guard let d = service.display, d.pointsPerMM != nil, let engine = service.engine else { return }
+        session = SizingSession(mode: mode, display: d, engine: engine)
+    }
+}

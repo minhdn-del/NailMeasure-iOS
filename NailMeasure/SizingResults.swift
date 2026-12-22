@@ -1,0 +1,176 @@
+import SwiftUI
+
+struct SizingResults: View {
+    let session: SizingSession
+    @Binding var saved: Bool
+    var edit: ((Int) -> Void)?
+    var change: ((Int,Arch) -> Void)?
+    @State private var failed = false
+    @State private var copied = false
+    @State private var export: URL?
+
+    var body: some View {
+        List {
+            Section {
+                Text(session.mode.title).font(.title2.bold())
+                Text("Thời gian căn \(decimalMM(session.seconds)) giây • \(session.attempts.count) lượt")
+                if !session.mode.trial {
+                    Text("\(session.chartName) • Cộng \(mm(session.buffer)) mm khi chọn mã. Cung và size là ước tính, cần thử móng trước khi đặt.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            if session.mode.trial {
+                trials
+            } else {
+                ForEach([0,1], id: \.self) { hand in
+                    let rows = session.rows.filter { $0.target/5 == hand }
+                    if !rows.isEmpty {
+                        Section {
+                            ForEach(rows, id: \.slot) { item in row(item) }
+                        } header: {
+                            Text("\(hand == 0 ? "Tay trái" : "Tay phải") • \(setLabel(hand))")
+                        }
+                    }
+                }
+            }
+            Section {
+                if change != nil {
+                    Button {
+                        do { try SizingStore().save(session); saved = true }
+                        catch { failed = true }
+                    } label: { Label(saved ? "Đã lưu hồ sơ" : "Lưu hồ sơ",systemImage: "tray.and.arrow.down") }
+                        .disabled(saved).accessibilityIdentifier("saveSession")
+                }
+                Button {
+                    UIPasteboard.general.string = summary
+                    copied = true
+                } label: { Label(copied ? "Đã sao chép" : "Sao chép kết quả", systemImage: "doc.on.doc") }
+                if let export {
+                    ShareLink(item: export) { Label("Chia sẻ CSV",systemImage: "square.and.arrow.up") }
+                } else {
+                    Button("Tạo tệp CSV") { prepareExport() }
+                }
+            } footer: {
+                Text("CSV gồm mã máy, tỉ lệ màn hình và các lần căn, kể cả lượt bỏ qua.")
+            }
+        }
+        .onAppear { prepareExport() }
+        .onChange(of: session.csv) { _,_ in copied = false; prepareExport() }
+        .alert("Không thể ghi tệp", isPresented: $failed) {
+            Button("Đóng") {}
+        } message: { Text("Hãy sao chép kết quả để giữ lại. Lịch sử cũ vẫn được giữ nguyên.") }
+    }
+
+    private func setLabel(_ hand: Int) -> String {
+        let items = (0..<5).compactMap { session.estimates[hand*5+$0] }
+        guard items.count == 5 else { return "Chưa đủ số đo" }
+        guard items.allSatisfy({ $0.code != nil }) else { return "Ngoài bảng" }
+        return session.sets[hand].map { "Bộ " + $0 } ?? "Chọn từng ngón"
+    }
+
+    private func row(_ item: Alignment) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(fingerNames[item.target%5]).font(.headline)
+                Spacer()
+                if let edit {
+                    Button("Đo lại") { edit(item.slot) }.buttonStyle(.borderless)
+                        .accessibilityLabel("Đo lại \(NailTarget.all[item.target].title)")
+                        .accessibilityIdentifier("redo\(item.slot)")
+                }
+            }
+            if let estimate = session.estimates[item.target], let width = item.screen {
+                Text("Cung \(decimalMM(estimate.arc)) mm · \(estimate.code.map { "Mã " + $0 } ?? "Ngoài bảng")")
+                    .font(.headline).monospacedDigit()
+                Text("Trên kính \(decimalMM(width)) · Ngang ước tính \(decimalMM(estimate.flat)) mm")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if let change {
+                    Menu {
+                        ForEach(Arch.allCases, id: \.self) { arch in
+                            Button(arch.title) { change(item.target,arch) }
+                        }
+                    } label: { Label(session.arches[item.target].title, systemImage: "chevron.up.chevron.down") }
+                        .buttonStyle(.borderless)
+                } else { Text(session.arches[item.target].title).font(.subheadline) }
+                if session.flags.contains(item.target) {
+                    Label("Kiểm tra lại mép và vòm móng", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.yellow).font(.footnote)
+                }
+            } else { Text("Chưa đo").foregroundStyle(.secondary) }
+        }.padding(.vertical, 4)
+    }
+
+    private var trials: some View {
+        Section {
+            ForEach([0,1,4], id: \.self) { index in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(fingerNames[index]).font(.headline)
+                    Text(trialText(index))
+                    if let delta = session.spread(target: index) {
+                        Text("Dao động \(decimalMM(delta)) mm")
+                            .foregroundStyle(delta <= 0.500001 ? Color.nailMint : .yellow)
+                    } else { Text("Thiếu lượt căn").foregroundStyle(.yellow) }
+                }
+            }
+        } footer: { Text("Dao động là chênh lệch giữa lần lớn nhất và nhỏ nhất. Cần thước đối chứng để biết sai số.") }
+    }
+
+    private func trialText(_ index: Int) -> String {
+        session.rows.filter { $0.target == index }.map { $0.screen.map(decimalMM) ?? "Bỏ qua" }
+            .joined(separator: " · ") + " mm"
+    }
+    private var summary: String {
+        if session.mode.trial {
+            return ([session.mode.title] + [0,1,4].map { fingerNames[$0] + " · " + trialText($0) }).joined(separator: "\n")
+        }
+        var lines = ["Cung móng ước tính • \(session.chartName) • Đệm \(mm(session.buffer)) mm", "Size thử nghiệm, cần đối chiếu phom thật."]
+        for row in session.rows {
+            if row.target%5 == 0 { lines.append(setLabel(row.target/5)) }
+            let title = NailTarget.all[row.target].title
+            if let e = session.estimates[row.target] {
+                let flag = session.flags.contains(row.target) ? " • Cần kiểm tra" : ""
+                lines.append("\(title) · \(decimalMM(e.arc)) mm · \(e.code.map { "Mã " + $0 } ?? "Ngoài bảng")\(flag)")
+            } else { lines.append(title + " · Chưa đo") }
+        }
+        return lines.joined(separator: "\n")
+    }
+    private func prepareExport() {
+        let file = URL.temporaryDirectory.appendingPathComponent("Do-mong-\(session.id).csv")
+        do {
+            try Data(("\u{FEFF}"+session.csv).utf8).write(to: file, options: [.atomic,.completeFileProtection])
+            export = file
+        } catch { export = nil; failed = true }
+    }
+}
+
+struct SizingHistory: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var records = [SizingSession]()
+    @State private var failed = false
+    var body: some View {
+        NavigationStack {
+            List(records) { item in
+                NavigationLink {
+                    SizingResults(session: item, saved: .constant(true))
+                        .navigationTitle("Hồ sơ").navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(item.mode.title).font(.headline)
+                        Text(item.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .overlay {
+                if records.isEmpty {
+                    ContentUnavailableView(failed ? "Không đọc được hồ sơ" : "Chưa lưu lượt đo nào",
+                                           systemImage: "tray", description: Text("Lịch sử camera nằm trong mục đo bằng camera và LiDAR."))
+                }
+            }
+            .navigationTitle("Hồ sơ trên màn hình").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Đóng") { dismiss() } }
+            .onAppear {
+                do { records = try SizingStore().load() } catch { failed = true }
+            }
+        }
+    }
+}

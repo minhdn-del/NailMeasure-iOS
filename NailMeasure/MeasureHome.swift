@@ -21,6 +21,7 @@ private enum MeasureMode: Identifiable {
 }
 
 struct MeasureHome: View {
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var log = Logbook()
     @State private var mode: MeasureMode?
     @State private var choose = false
@@ -89,6 +90,9 @@ struct MeasureHome: View {
             }
             .background(Color.nailInk.ignoresSafeArea())
             .toolbar {
+                ToolbarItem(placement:.topBarLeading) {
+                    Button("Đóng") { dismiss() }
+                }
                 ToolbarItem(placement:.topBarTrailing) {
                     Button { history = true } label: {
                         Label("Lịch sử đo",systemImage:"clock.arrow.circlepath")

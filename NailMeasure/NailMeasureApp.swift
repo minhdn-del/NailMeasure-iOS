@@ -4,7 +4,15 @@ import AVFoundation
 @main
 struct NailMeasureApp: App {
     var body: some Scene {
-        WindowGroup { MeasureHome() }
+        WindowGroup {
+            #if targetEnvironment(simulator)
+            if CommandLine.arguments.contains(where: { ["--fixture","--guide","--scan","--large-type","--results"].contains($0) }) {
+                MeasureHome()
+            } else { SizerHome() }
+            #else
+            SizerHome()
+            #endif
+        }
     }
 }
 
