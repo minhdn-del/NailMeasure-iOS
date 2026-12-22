@@ -1,5 +1,7 @@
 # Đo móng · NailMeasure
 
+[So sánh từng phiên bản](CHANGELOG.md) · [Tải bản thử](https://github.com/minhdn-del/NailMeasure-iOS/releases)
+
 Ứng dụng thử nghiệm bằng tiếng Việt cho iPhone có **LiDAR mặt sau và iOS 17 trở lên**. Ứng dụng ước tính chiều ngang thẳng và chiều dài phần móng đang lộ ra. Không cần đặt thẻ chuẩn khi chụp.
 
 **Phạm vi.** Hai số đo là hình chiếu gần đúng khi camera song song với móng. Chưa đo chiều dài theo mặt cong, chưa dựng mẫu 3D và chưa có xác nhận sai số trên thiết bị thật. Hai chữ số thập phân để so sánh các lần thử, không thể hiện độ chính xác đến 0,01 mm.
