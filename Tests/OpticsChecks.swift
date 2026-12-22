@@ -46,6 +46,9 @@ func opticsChecks() throws {
     run.setReference(12, target: 6)
     run.setReference(.infinity, target: 6)
     check(run.references?[6] == 12 && run.csv.contains("\"camera\"") && run.csv.contains("\"0.2000\""), "CSV reference and source")
+    if let path = ProcessInfo.processInfo.environment["OPTICS_TEST_EXPORT"] {
+        try Data(run.csv.utf8).write(to: URL(fileURLWithPath: path))
+    }
     let data = try JSONEncoder().encode(run)
     let decoded = try JSONDecoder().decode(SizingSession.self, from: data)
     check(decoded.valid && decoded.csv == run.csv, "round trip scalars only")

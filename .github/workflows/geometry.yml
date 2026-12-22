@@ -2,7 +2,7 @@ name: Measurement checks
 on:
   push:
     branches: [main]
-    paths: ['NailMeasure/*.swift', 'Tests/**', 'Tools/checks.sh', 'Tools/repeatability.py', 'NailMeasure/*.json', '.github/workflows/geometry.yml']
+    paths: ['NailMeasure/*.swift', 'Tests/**', 'Tools/checks.sh', 'Tools/repeatability.py', 'Tools/field_validation.py', 'NailMeasure/*.json', '.github/workflows/geometry.yml']
   workflow_dispatch:
 permissions:
   contents: read
