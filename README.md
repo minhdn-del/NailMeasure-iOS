@@ -11,10 +11,16 @@
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Cho phép camera khi mở ứng dụng. Máy thiếu LiDAR sẽ không có số đo.
 
-## Đo lần đầu
+## Đo theo hình hướng dẫn
 
-- Đặt 4 ngón thẳng, hơi tách, hướng lên trên màn hình. Dùng nền trơn mờ, đủ sáng, tránh bóng đèn trên móng. Chụp riêng ngón cái. Khoảng cách giữa khung giúp căn máy, mỗi móng được tính lại với độ sâu của riêng nó.
-- Chọn tay, giữ camera song song với móng ở khoảng 25–35 cm. Bấm chụp hoặc hẹn 3 giây. Chọn móng trên ảnh hay trong danh sách. Xác nhận đúng tên ngón ở hàng trên cùng.
+1. Chụp theo thứ tự **4 ngón trái → cái trái → 4 ngón phải → cái phải**. Có thể chạm thanh bước phía trên để đổi lượt. Đặt úp bàn tay trên bàn ngang, dùng nền trơn mờ, đủ sáng, tránh bóng đèn phản chiếu. Xoay mặt móng cái lên khi chụp riêng.
+2. Đưa các đầu ngón vào hình vẽ. Ô nét đứt là vị trí cần đặt móng. Chấm trắng là vị trí app ước tính dựa trên khớp ngón. Dịch **điện thoại** theo hướng mũi tên. Giữ máy song song với bàn, cách khoảng 25–35 cm. Không cần ép cả bàn tay khớp hoàn toàn với nét đỏ.
+3. Các ô khớp sẽ chuyển xanh và có dấu tích. Giữ yên khoảng 1,2 giây để tự chụp. Mất ngón, lệch vị trí, rung nhiều hoặc thiếu tín hiệu độ sâu sẽ ngắt bộ đếm. Nút bên trái chuyển giữa tự chụp, bấm tay và hẹn 3 giây. Có thể bấm nút chụp khi khung chưa xanh nếu tay khác hình mẫu hoặc máy khó nhận ngón cái.
+4. Kiểm tra ảnh vừa chụp. Chạm từng móng để sửa mốc, nhập số thước và lưu. Nếu nhận được đủ số đo và tên ngón, có thể xác nhận lưu chung các ngón còn thiếu. Khi chuyển bước, chỉ các số đã lưu được giữ lại. Màn hình cuối cho phép chụp bổ sung các ngón thiếu.
+
+**Dấu tích xanh chỉ báo vị trí đặt tay.** Khoảng cách giữa khung hình hỗ trợ căn máy. Từng móng được đo lại bằng độ sâu của riêng nó sau khi chụp. Khung xem trước được phóng to để dễ căn, ảnh đo vẫn ở kích thước gốc.
+
+## Xem lại và chỉnh mốc
 - Xem kỹ **4 mốc**. Hai mốc xanh đo ngang chỗ rộng nhất. Hai mốc vàng đo từ đầu tới gốc lộ ra. Kéo từng mốc hoặc chọn tên mốc rồi chạm vị trí đúng. Nếu app không tìm được viền, chạm giữa móng trong ảnh rồi tự đặt cả 4 mốc. Nếu một mốc chưa vừa khung, bấm **Xem rộng**.
 - Ô đối chiếu là số đọc độc lập từ thước. Có thể để trống hoặc nhập bằng dấu phẩy hay dấu chấm. Nhấn **Lưu** cho từng móng. Mỗi lần nhấn tạo một dòng lịch sử riêng.
 - Nút đồng hồ mở lịch sử và nút chia sẻ xuất CSV. Vuốt sang trái để xóa một lần đo. Đừng đưa CSV hoặc ảnh cá nhân lên kho mã nguồn công khai.
