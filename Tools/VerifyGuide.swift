@@ -14,15 +14,27 @@ guard let ctx = CGContext(data:nil, width:w, height:h, bitsPerComponent:8, bytes
                           space:CGColorSpaceCreateDeviceRGB(), bitmapInfo:format) else { exit(1) }
 ctx.draw(image, in: CGRect(x:0, y:0, width:w, height:h))
 let pixels = ctx.data!.assumingMemoryBound(to: UInt8.self)
-var count = 0
+var count = 0, mint = 0, dark = 0
 for y in h/4 ..< h*3/4 {
     for x in 0 ..< w {
         let i = (y*w+x)*4
         let r = pixels[i], g = pixels[i+1], b = pixels[i+2]
         let red = r > 205 && g < 145 && b < 145
+        if r < 160 && g > 210 && b > 150 { mint += 1 }
+        if r < 33 && g < 33 && b < 33 { dark += 1 }
         let green = r < 145 && g > 205 && b > 125
         if step % 2 == 0 ? red : green { count += 1 }
     }
+}
+if CommandLine.arguments.contains("--scan") {
+    let enoughBlack = dark > w*h/20
+    let ready = step == 0 ? (mint < w*h/1200 && dark < w*h*47/100) : mint > w*h/600
+    print("Scan \(step) • mint pixels \(mint), dark background \(dark)")
+    if ready && enoughBlack {
+        try String(mint).write(toFile:CommandLine.arguments[1]+".count",atomically:true,encoding:.utf8)
+        exit(0)
+    }
+    exit(1)
 }
 let visible = count > w*h/1000
 print("Guide \(step): \(count) outline pixels, visible = \(visible)")

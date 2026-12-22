@@ -76,3 +76,194 @@ check(hold.update(moved,step:left,cm:33,time:2.4) == 0,"depth jump resets")
 check(hold.update(advice(left,[]),step:left,cm:30,time:2.5) == 0,"lost hand resets")
 check(hold.update(match,step:left,cm:30,time:2.6) == 0,"reacquisition must restart")
 check(hold.update(advice(.rightFour,handAxes(.rightFour)),step:.rightFour,cm:30,time:2.8) == 0,"new step resets")
+
+// Replays use synthetic signals. No timer or simulated photo is used by the app.
+let index = NailTarget(hand: 0, finger: 1)
+let middle = NailTarget(hand: 0, finger: 2)
+check(NailTarget.all.count == 10 && Set(NailTarget.all).count == 10, "one slot per hand and digit")
+check(NailTarget.all[1] == index && NailTarget.all[5].hand == 1, "thumb first on each hand")
+let window = NailWindow(aspect: 0.75, fraction: 0.24)
+check(window.global(Point(0.5,0.5)) == Point(0.5,0.5), "square crop centered")
+check(equal(window.global(Point(1,0)).y,0.41), "portrait crop converted with sensor aspect")
+check((window.local(window.global(marks.tip))-marks.tip).length < 1e-8, "crop round trip")
+
+// Increasing optical depth on the upright right edge corresponds to rolling right.
+// A translated planar patch still has zero slope.
+func tilted(_ rise: Double, pitch: Double = 0, offset: Double = 0) -> DepthGrid {
+    var values = grid.meters
+    for y in 0..<grid.height {
+        for x in 0..<grid.width {
+            let u = (149.5-Double(y)) * 250 / 300
+            let v = (Double(x)-199.5) * 250 / 300
+            values[y*grid.width+x] = Float((250 + u*rise + v*pitch + offset)/1000)
+        }
+    }
+    return DepthGrid(width:grid.width,height:grid.height,meters:values,lens:lens,filtered:false)
+}
+let flat = grid.tilt(at: marks, reading: reading)
+check(abs(flat?.roll ?? 1) < 0.001, "front facing depth")
+for sign in [-1.0,1.0] {
+    let fit = tilted(0.32*sign, pitch:0.08).tilt(at:marks,reading:reading)
+    check(abs((fit?.roll ?? 0)-0.32*sign) < 0.002, "signed transverse gradient \(sign)")
+    check(abs((fit?.pitch ?? 0)-0.08) < 0.002, "longitudinal gradient \(sign)")
+}
+let shifted = Marks(left:marks.left+Point(0.02,0),right:marks.right+Point(0.02,0),
+                    tip:marks.tip+Point(0.02,0),base:marks.base+Point(0.02,0))
+check(abs(grid.tilt(at:shifted,reading:reading)?.roll ?? 1) < 0.001, "translation alone cannot fill side arcs")
+var speckles = grid.meters
+for j in speckles.indices where j % 3 == 1 { speckles[j] += 0.006 }
+let noisy = DepthGrid(width:grid.width,height:grid.height,meters:speckles,lens:lens,filtered:false)
+check(noisy.tilt(at:marks,reading:reading) == nil, "noisy patch cannot certify roll")
+let empty = DepthGrid(width:grid.width,height:grid.height,meters:[],lens:lens,filtered:false)
+check(empty.tilt(at:marks,reading:reading) == nil && (try? empty.read(marks)) == nil, "reject incomplete buffers")
+check(grid.tilt(at:crossed,reading:reading) == nil, "reject singular axes")
+let outlier = DepthGrid(width:5,height:5,meters:(0..<25).map { $0 == 12 ? 1.56 : 0.27 },lens:lens,filtered:false)
+check(outlier.centerCentimeters == 27, "one bad center pixel cannot report 156 cm")
+let emptySpace = DepthGrid(width:5,height:5,meters:Array(repeating:1.56,count:25),lens:lens,filtered:false)
+check(emptySpace.centerCentimeters == nil, "reject background instead of guiding toward it")
+
+func signal(_ roll: Double, width: Double = 12, length: Double = 14,
+            target: NailTarget = index, pitch: Double = 0, distance: Double = 250,
+            x: Double = 0.5) -> ScanSignal {
+    let r = Reading(width:width,length:length,distance:distance,spread:2,samples:24,filtered:false)
+    return .sample(NailSample(target:target,reading:r,center:Point(x,0.5),
+                              tilt:NailTilt(roll:roll,pitch:pitch)))
+}
+var scan = NailScan(target:index)
+var time = 0.0
+func feed(_ s: ScanSignal, _ n: Int = 1) {
+    for _ in 0..<n {
+        time += 0.16
+        scan.ingest(s,at:time)
+    }
+}
+feed(.issue(.seek), 20)
+check(scan.coverage.total == 0 && scan.result == nil, "elapsed time never fills ring")
+feed(signal(0.35), 5)
+check(scan.coverage.total == 0, "need frontal baseline")
+feed(signal(0,pitch:0.45), 6)
+check(scan.coverage.total == 0, "reject pitched nail")
+feed(signal(0,distance:1350), 5)
+check(scan.hint == .closer && scan.coverage.total == 0, "reject out of range")
+feed(signal(0,width:.nan))
+check(scan.result == nil && scan.coverage.total == 0, "nonfinite reading")
+feed(signal(0), 4)
+check(scan.coverage.front == 1 && scan.result == nil, "stable front first")
+for _ in 0..<10 { scan.ingest(signal(-0.33),at:time) }
+check(scan.coverage.left == 0, "reject replayed timestamps")
+feed(signal(0,x:0.51), 15)
+check(scan.coverage.left == 0 && scan.coverage.right == 0, "moving a flat nail does not imply roll")
+feed(signal(0.32,width:11.4), 3)
+check(scan.coverage.right == 1 && scan.hint == .rollLeft, "right first accepted")
+feed(.issue(.light), 2)
+check(scan.coverage.right == 1 && scan.result == nil, "brief light interruption preserves completed angle")
+feed(signal(-0.34,width:11.2), 2)
+check(scan.result == nil && scan.coverage.total < 1, "no early success")
+feed(signal(-0.34,width:11.2))
+check(scan.result?.width == 12 && scan.result?.length == 14 && scan.coverage.total == 1,
+      "completed result uses frontal measurements only")
+let sealed = scan.result
+feed(signal(0,width:15), 6)
+check(scan.result == sealed, "one immutable result per target")
+scan = NailScan(target:index)
+feed(signal(0), 4)
+feed(signal(-0.34), 3)
+feed(signal(0,target:middle))
+check(scan.coverage.total == 0 && scan.result == nil, "reset on wrong finger")
+feed(signal(0), 4)
+feed(signal(0,target:NailTarget(hand:1,finger:1)))
+check(scan.coverage.total == 0, "reset on wrong hand")
+feed(signal(0), 4)
+feed(signal(-0.33), 3)
+time += 3
+feed(signal(0.35), 3)
+check(scan.result == nil && scan.coverage.front == 0, "long gap expires identity")
+scan = NailScan(target:index)
+for i in 0..<10 { feed(signal(0,width:i.isMultiple(of:2) ? 11 : 13)) }
+check(scan.coverage.front < 1, "inconsistent widths never accepted")
+scan = NailScan(target:index)
+feed(signal(0,width:12.12))
+feed(signal(0,width:12.02))
+feed(signal(0,width:11.95))
+feed(signal(0,width:12.3))
+feed(signal(-0.3), 3)
+feed(signal(0.3), 3)
+check(abs((scan.result?.width ?? 0)-12.07) < 0.001, "even median resists outer readings")
+scan = NailScan(target:index)
+feed(signal(0),4)
+feed(signal(-0.3,width:7), 5)
+check(scan.coverage.left == 0, "reject incompatible side geometry")
+feed(.issue(.wrongHand))
+check(scan.coverage.total == 0, "wrong-hand prompt discards old evidence")
+
+let wrist = Point(0.5,0.8)
+check(NailTarget.handSide(index:Point(0.6,0.5),little:Point(0.3,0.5),wrist:wrist) == 0,"left dorsal hand")
+check(NailTarget.handSide(index:Point(0.3,0.5),little:Point(0.6,0.5),wrist:wrist) == 1,"right dorsal hand")
+check(NailTarget.handSide(index:Point(0.3,0.5),little:Point(0.6,0.5),wrist:Point(0.1,0.5)) == nil,
+      "ambiguous wrist rejected")
+var route = ScanRoute(single:nil)
+route.skip()
+check(route.current == index && route.completed.isEmpty,"skip creates no record")
+let id = UUID()
+route.confirm(id,for:middle)
+check(route.saved == nil,"wrong target cannot be committed")
+route.confirm(id,for:index)
+route.skip()
+route.advance(after:UUID())
+check(route.current == index && route.saved == id,"cannot double advance or skip a committed result")
+route.advance(after:id)
+route.advance(after:id)
+check(route.current == middle && route.completed.count == 1,"next target exactly once")
+for _ in 0..<8 { route.skip() }
+check(route.current == nil && route.completed.count == 1,"summary keeps gaps")
+route.revisit(index)
+route.skip()
+check(route.completed[index] == id && route.current == nil,"cancelling retake retains prior result")
+var single = ScanRoute(single:index)
+check(single.next == nil && single.targets == [index],"single measurement mode")
+single.confirm(id,for:index)
+single.advance(after:id)
+check(single.current == nil && single.completed[index] == id,"single target shows result directly")
+var large = [Float](repeating:0,count:128*128)
+for x in 38..<90 { for y in 38..<90 { large[y*128+x] = 0.97 } }
+check(Regions.find(mask:large,side:128,aspect:1,axes:[],closeUp:true).count == 1,"close crop allows large nail")
+for x in 0..<38 { large[60*128+x] = 0.97 }
+check(Regions.find(mask:large,side:128,aspect:1,axes:[],closeUp:true).isEmpty,"reject clipped component")
+
+for fault in [ScanHint.focus, .depth, .glare, .light, .slow, .model] {
+    scan = NailScan(target:index)
+    feed(signal(0),4)
+    feed(signal(-0.3),3)
+    feed(signal(0.3),2)
+    feed(.issue(fault))
+    feed(signal(0.3))
+    check(scan.result == nil && scan.coverage.left == 1 && scan.coverage.right < 1,
+          "recover from \(fault) without completing partial side")
+}
+scan = NailScan(target:index)
+feed(signal(0),4)
+feed(signal(-0.35),3)
+feed(signal(0.35),2)
+feed(signal(0.35,distance:280))
+check(scan.result == nil && scan.hint == .slow, "sudden camera movement on final sample")
+scan = NailScan(target:index)
+feed(signal(0),4)
+feed(signal(-0.3),3)
+feed(signal(-0.3),30)
+check(scan.result == nil && scan.coverage.right == 0,"a repeated side cannot substitute for the missing one")
+scan = NailScan(target:index)
+feed(signal(0),4)
+feed(signal(-0.3),3)
+feed(signal(0.3,pitch:0.37),5)
+check(scan.result == nil && scan.hint == .flat,"pitch cannot masquerade as a transverse roll")
+var endToEnd = NailScan(target:index)
+for (i,rise) in [0.0,0.02,-0.01,0.01,-0.31,-0.32,-0.30,0.29,0.32,0.33].enumerated() {
+    let surface = tilted(rise)
+    let measured = try surface.read(marks)
+    guard let orientation = surface.tilt(at:marks,reading:measured) else { fatalError("synthetic patch") }
+    let sample = NailSample(target:index,reading:measured,center:marks.center,tilt:orientation)
+    endToEnd.ingest(.sample(sample),at:Double(i)*0.15)
+    check((endToEnd.result != nil) == (i == 9), "calibrated multi-angle frame \(i)")
+}
+check(abs((endToEnd.result?.width ?? 0)-12) < 0.01 &&
+      abs((endToEnd.result?.length ?? 0)-14) < 0.01, "end-to-end synthetic straight measurements")

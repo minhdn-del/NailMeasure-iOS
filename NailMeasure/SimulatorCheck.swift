@@ -1,5 +1,6 @@
 #if targetEnvironment(simulator)
 import UIKit
+import SwiftUI
 
 // Synthetic calibration target. Compiled out of the physical iPhone app.
 enum SimulatorCheck {
@@ -35,6 +36,47 @@ enum SimulatorCheck {
         try! Data("Core ML inference and calibrated rectangle OK".utf8).write(to:ok)
         return Capture(image:image,grid:grid,proposals:[Proposal(marks:m,outline:[
             Point(0.42,0.43),Point(0.58,0.43),Point(0.58,0.57),Point(0.42,0.57)],finger:1)])
+    }
+}
+
+// This fixture exercises the production scan state machine and dial with
+// generated observations. It has no camera or history write path.
+struct ScanPreviewTest: View {
+    let step: Int
+    private var simulation: NailScan {
+        var result = NailScan(target:NailTarget.all[1])
+        let r = Reading(width:12,length:14,distance:260,spread:1,samples:24,filtered:false)
+        var slopes = [Double]()
+        if step >= 1 { slopes += [0,0,0,0,-0.28,-0.30,-0.32] }
+        if step >= 2 { slopes += [0.27,0.28,0.29] }
+        for (i,slope) in slopes.enumerated() {
+            let sample = NailSample(target:result.target,reading:r,center:Point(0.5,0.5),
+                                    tilt:NailTilt(roll:slope,pitch:0))
+            result.ingest(.sample(sample),at:Double(i)*0.16)
+        }
+        precondition((result.result != nil) == (step == 2))
+        return result
+    }
+    var body: some View {
+        let scan = simulation
+        ScanScreen(digit:scan.target,position:"2 / 10",hint:scan.hint,coverage:scan.coverage,
+                   saved:scan.result != nil,next:NailTarget.all[2],voice:.constant(true),
+                   close:{},skip:{},help:{}) {
+            GeometryReader { proxy in
+                let size = proxy.size.width
+                ZStack {
+                    Color(white:0.20)
+                    ZStack(alignment:.top) {
+                        Capsule().fill(Color(red:0.78,green:0.54,blue:0.43))
+                            .frame(width:size*0.42,height:size)
+                        RoundedRectangle(cornerRadius:size*0.10)
+                            .fill(Color(red:0.95,green:0.73,blue:0.68))
+                            .frame(width:size*0.3,height:size*0.37)
+                            .offset(x:step == 1 ? -size*0.045 : 0,y:size*0.08)
+                    }.offset(y:step == 0 ? size*0.37 : size*0.23)
+                }.frame(width:size,height:size)
+            }
+        }
     }
 }
 #endif

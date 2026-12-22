@@ -20,6 +20,12 @@ struct LivePreview: UIViewRepresentable {
     func updateUIView(_ view: Viewfinder, context: Context) {}
 }
 
+struct ScanFrame {
+    let signal: ScanSignal
+    let time: Double
+    let received: Double
+}
+
 struct GuideFrame {
     let axes: [FingerAxis]
     let level: Bool
@@ -27,7 +33,18 @@ struct GuideFrame {
 }
 
 final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
-                    AVCaptureDepthDataOutputDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
+                    AVCaptureDepthDataOutputDelegate, AVCaptureVideoDataOutputSampleBufferDelegate,
+                    AVCaptureDataOutputSynchronizerDelegate {
+    @Published private(set) var scanFrame: ScanFrame?
+    private let scanning: Bool
+    private var sync: AVCaptureDataOutputSynchronizer?
+    private var active = false
+    private var lastSampleTime: Double?
+
+    init(scanning: Bool = false) {
+        self.scanning = scanning
+        super.init()
+    }
     @Published var ready = false
     @Published var busy = false
     @Published var error: String?
@@ -61,11 +78,12 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
 
     func open() {
         if shot != nil || busy { return }
+        active = true
         error = nil
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] _ in
-                DispatchQueue.main.async { self?.open() }
+                DispatchQueue.main.async { if self?.active == true { self?.open() } }
             }
         case .authorized:
             blocked = false
@@ -76,9 +94,10 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
                     guard session.isRunning else { throw Problem.config }
                     let tracking = session.outputs.contains(where: { $0 === video })
                     DispatchQueue.main.async {
+                        guard self.active else { return }
                         self.canTrack = tracking
                         self.ready = true
-                        if tracking && self.motion.isAccelerometerAvailable && !self.motion.isAccelerometerActive {
+                        if !self.scanning && tracking && self.motion.isAccelerometerAvailable && !self.motion.isAccelerometerActive {
                             self.motion.accelerometerUpdateInterval = 0.1
                             self.motion.startAccelerometerUpdates()
                         }
@@ -92,7 +111,9 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     }
 
     func stop() {
+        active = false
         ready = false
+        scanFrame = nil
         guideFrame = nil
         motion.stopAccelerometerUpdates()
         distance = nil
@@ -123,7 +144,29 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             device.activeDepthDataFormat = depth
             if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
             device.unlockForConfiguration()
+        } else if scanning {
+            // The scan preview and its square analysis window require a 4:3 source.
+            throw Problem.config
         } else if session.canSetSessionPreset(.photo) { session.sessionPreset = .photo }
+        if scanning {
+            guard session.canAddOutput(video) else { throw Problem.config }
+            session.addOutput(video)
+            video.alwaysDiscardsLateVideoFrames = true
+            video.automaticallyConfiguresOutputBufferDimensions = false
+            video.deliversPreviewSizedOutputBuffers = false
+            guard session.canAddOutput(liveDepth) else { throw Problem.config }
+            session.addOutput(liveDepth)
+            liveDepth.isFilteringEnabled = false
+            liveDepth.alwaysDiscardsLateDepthData = true
+            if let c = video.connection(with:.video), c.isVideoRotationAngleSupported(0) {
+                c.videoRotationAngle = 0
+            }
+            let pair = AVCaptureDataOutputSynchronizer(dataOutputs:[liveDepth,video])
+            pair.setDelegate(self,queue:poseQueue)
+            sync = pair
+            configured = true
+            return
+        }
         guard session.canAddOutput(output) else { throw Problem.config }
         session.addOutput(output)
         if session.canAddOutput(liveDepth) {
@@ -161,13 +204,15 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
                          timestamp: CMTime, connection: AVCaptureConnection) {
         frames += 1
         guard frames % 5 == 0, !pending else { return }
-        let map = data.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32).depthDataMap
-        guard CVPixelBufferLockBaseAddress(map, .readOnly) == kCVReturnSuccess else { return }
-        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+        let map = data.converting(toDepthDataType:kCVPixelFormatType_DepthFloat32).depthDataMap
+        let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map)
+        guard w > 0, h > 0, CVPixelBufferLockBaseAddress(map,.readOnly) == kCVReturnSuccess else { return }
+        defer { CVPixelBufferUnlockBaseAddress(map,.readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(map) else { return }
-        let y = CVPixelBufferGetHeight(map)/2, x = CVPixelBufferGetWidth(map)/2
-        let center = base.advanced(by: y * CVPixelBufferGetBytesPerRow(map)).assumingMemoryBound(to: Float.self)[x]
-        let cm: Int? = center.isFinite && center > 0 && center < 5 ? Int((center*100).rounded()) : nil
+        let cm = DepthGrid.guidanceDistance(width:w,height:h) { x,y in
+            let row = base.advanced(by:y*CVPixelBufferGetBytesPerRow(map))
+            return row.assumingMemoryBound(to:Float.self)[x]
+        }
         let time = ProcessInfo.processInfo.systemUptime
         DispatchQueue.main.async {
             if self.ready {
@@ -215,6 +260,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
         pending = false
         DispatchQueue.main.async {
             self.busy = false
+            guard self.active else { return }
             self.error = problem.localizedDescription
             self.ready = self.session.isRunning
         }
@@ -249,18 +295,29 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
 
     private func decode(_ photo: AVCapturePhoto) throws -> Capture {
         guard let raw = photo.cgImageRepresentation() else { throw Problem.picture }
-        guard let depth = photo.depthData, depth.depthDataAccuracy == .absolute,
+        guard let depth = photo.depthData else { throw Problem.missing }
+        let grid = try Self.grid(depth, imageWidth:raw.width, imageHeight:raw.height)
+        let ci = CIImage(cgImage:raw).oriented(grid.lens.rotated ? .right : .up)
+        guard let upright = context.createCGImage(ci, from:ci.extent) else { throw Problem.picture }
+        let proposals = try? Detection.mask(upright)
+        return Capture(image:UIImage(cgImage:upright),grid:grid,
+                       proposals:proposals ?? [],modelError:proposals == nil)
+    }
+
+    private static func grid(_ depth: AVDepthData, imageWidth: Int, imageHeight: Int) throws -> DepthGrid {
+        guard depth.depthDataAccuracy == .absolute,
               let c = depth.cameraCalibrationData else { throw Problem.missing }
         let map = depth.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32).depthDataMap
         let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map)
         let dims = c.intrinsicMatrixReferenceDimensions, k = c.intrinsicMatrix
-        let ratio = Double(raw.width)/Double(raw.height)
+        let ratio = Double(imageWidth)/Double(imageHeight)
         guard w > 0, h > 0, abs(ratio-Double(w)/Double(h)) < 0.015, dims.height > 0,
+              dims.width.isFinite, dims.height.isFinite, c.lensDistortionCenter.x.isFinite,
+              c.lensDistortionCenter.y.isFinite, k[0][0].isFinite, k[1][1].isFinite,
               abs(ratio-dims.width/dims.height) < 0.015, k[0][0] > 0, k[1][1] > 0 else { throw Problem.alignment }
-        let rot = raw.width > raw.height
-        let ci = CIImage(cgImage: raw).oriented(rot ? .right : .up)
-        guard let upright = context.createCGImage(ci, from: ci.extent) else { throw Problem.picture }
+        let rot = imageWidth > imageHeight
         let table = c.lensDistortionLookupTable?.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } ?? []
+        guard table.allSatisfy({ $0.isFinite }) else { throw Problem.alignment }
         let lens = Calibration(width: dims.width, height: dims.height, fx: Double(k[0][0]), fy: Double(k[1][1]),
                                cx: Double(k[2][0]), cy: Double(k[2][1]),
                                center: Point(c.lensDistortionCenter.x, c.lensDistortionCenter.y),
@@ -275,9 +332,31 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             let row = base.advanced(by: y*stride).assumingMemoryBound(to: Float.self)
             values.append(contentsOf: UnsafeBufferPointer(start: row, count: w))
         }
-        let grid = DepthGrid(width: w, height: h, meters: values, lens: lens, filtered: depth.isDepthDataFiltered)
-        let proposals = try? Detection.mask(upright)
-        return Capture(image: UIImage(cgImage: upright), grid: grid,
-                       proposals: proposals ?? [], modelError: proposals == nil)
+        return DepthGrid(width:w,height:h,meters:values,lens:lens,filtered:depth.isDepthDataFiltered)
+    }
+
+    // poseQueue is serial. Retain no CMSampleBuffer, depth map or color image across calls.
+    func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
+                                didOutput collection: AVCaptureSynchronizedDataCollection) {
+        let received = ProcessInfo.processInfo.systemUptime
+        guard received-lastPose >= 0.115,
+              let color = collection.synchronizedData(for:video) as? AVCaptureSynchronizedSampleBufferData,
+              !color.sampleBufferWasDropped,
+              let depth = collection.synchronizedData(for:liveDepth) as? AVCaptureSynchronizedDepthData,
+              !depth.depthDataWasDropped else { return }
+        let stamp = color.timestamp.seconds
+        guard stamp.isFinite, depth.timestamp.seconds.isFinite, abs(stamp-depth.timestamp.seconds) < 0.045,
+              lastSampleTime != stamp, let pixels = CMSampleBufferGetImageBuffer(color.sampleBuffer) else { return }
+        lastPose = received
+        lastSampleTime = stamp
+        let signal: ScanSignal = autoreleasepool {
+            guard let data = try? Self.grid(depth.depthData,imageWidth:CVPixelBufferGetWidth(pixels),
+                                            imageHeight:CVPixelBufferGetHeight(pixels)) else { return .issue(.depth) }
+            return Detection.inspect(pixels,grid:data,context:context)
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.active, self.ready else { return }
+            self.scanFrame = ScanFrame(signal:signal,time:stamp,received:received)
+        }
     }
 }

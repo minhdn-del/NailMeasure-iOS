@@ -73,6 +73,7 @@ struct DepthGrid {
     // Estimate a robust local scale inside each nail. Never use raw edge depth
     // (mixed nail/skin/background). Width and length are frontal projections.
     func read(_ m: Marks) throws -> Reading {
+        guard isComplete else { throw MeasurementError.coverage }
         guard m.points.allSatisfy(\.inside) else { throw MeasurementError.marks }
         let px = lens.ray(m.right) - lens.ray(m.left)
         let py = lens.ray(m.base) - lens.ray(m.tip)
@@ -112,5 +113,98 @@ struct DepthGrid {
         let w = px.length * z, h = py.length * z
         guard (3...30).contains(w), (2...45).contains(h) else { throw MeasurementError.size }
         return Reading(width: w, length: h, distance: z, spread: spread, samples: depths.count, filtered: filtered)
+    }
+}
+
+// Derive orientation from a small patch inside the mask, not from screen motion.
+// x runs left to right across the nail, y from free edge to cuticle, z away from lens.
+struct NailTilt: Equatable {
+    let roll, pitch: Double  // mm of depth change per mm of projected distance
+}
+
+extension DepthGrid {
+    var isComplete: Bool {
+        width > 0 && height > 0 && width <= Int.max / height && meters.count == width * height
+    }
+
+    // Coarse guidance only. Ignore isolated depth spikes, never use it as a nail measurement.
+    var centerCentimeters: Int? {
+        guard isComplete else { return nil }
+        return Self.guidanceDistance(width:width,height:height) { x,y in meters[y*width+x] }
+    }
+
+    static func guidanceDistance(width: Int, height: Int, get: (Int,Int) -> Float) -> Int? {
+        guard width > 0, height > 0 else { return nil }
+        var near = [Float]()
+        let radius = max(2, min(width,height) / 48)
+        var count = 0
+        for y in max(0,height/2-radius)...min(height-1,height/2+radius) {
+            for x in max(0,width/2-radius)...min(width-1,width/2+radius) {
+                count += 1
+                let z = get(x,y)
+                if z.isFinite && (0.10...0.65).contains(z) { near.append(z) }
+            }
+        }
+        guard near.count >= 5, near.count * 2 > count else { return nil }
+        near.sort()
+        let mid = near[near.count/2]
+        guard near[near.count*3/4] - near[near.count/4] < 0.04 else { return nil }
+        return Int((mid*100).rounded())
+    }
+
+    func tilt(at m: Marks, reading: Reading) -> NailTilt? {
+        guard isComplete, m.points.allSatisfy(\.inside),
+              reading.width > 0, reading.length > 0 else { return nil }
+        let a = m.right - m.left, b = m.base - m.tip
+        let det = a.x*b.y - a.y*b.x
+        guard abs(det) > 1e-8 else { return nil }
+        let mid = (m.center + (m.tip + m.base)*0.5)*0.5
+        let native = lens.native(mid)
+        let radius = Int(ceil(max(a.length,b.length) * Double(max(width,height)) * 0.56)) + 1
+        let sx = Int(native.x*Double(width)), sy = Int(native.y*Double(height))
+        var patch = [(x: Double, y: Double, z: Double)]()
+        var total = 0
+        for j in max(0,sy-radius)...min(height-1,sy+radius) {
+            for i in max(0,sx-radius)...min(width-1,sx+radius) {
+                let q = Point((Double(i)+0.5)/Double(width),(Double(j)+0.5)/Double(height))
+                let p = (lens.rotated ? Point(1-q.y,q.x) : q) - mid
+                let u = (p.x*b.y-p.y*b.x)/det
+                let v = (a.x*p.y-a.y*p.x)/det
+                guard hypot(u/0.39,v/0.34) <= 1 else { continue }
+                total += 1
+                let z = Double(meters[j*width+i])*1000
+                guard z.isFinite, abs(z-reading.distance) < 12 else { continue }
+                patch.append((u*reading.width,v*reading.length,z))
+            }
+        }
+        // Fit both gradients together. Reject missing support and incoherent depths.
+        guard patch.count >= 9, patch.count*4 >= total*3 else { return nil }
+        let n = Double(patch.count)
+        let mx = patch.reduce(0) { $0 + $1.x } / n
+        let my = patch.reduce(0) { $0 + $1.y } / n
+        let mz = patch.reduce(0) { $0 + $1.z } / n
+        var xx = 0.0, xy = 0.0, yy = 0.0, xz = 0.0, yz = 0.0
+        for p in patch {
+            let x = p.x - mx, y = p.y - my, z = p.z - mz
+            xx += x*x
+            xy += x*y
+            yy += y*y
+            xz += x*z
+            yz += y*z
+        }
+        let d = xx*yy-xy*xy
+        guard d > 1e-6, xx/n > 0.012*reading.width*reading.width,
+              yy/n > 0.010*reading.length*reading.length else { return nil }
+        let roll = (xz*yy - yz*xy)/d
+        let pitch = (yz*xx - xz*xy)/d
+        var errors = 0.0
+        for p in patch {
+            let e = p.z-mz - roll*(p.x-mx) - pitch*(p.y-my)
+            errors += e*e
+        }
+        let rms = sqrt(errors/n)
+        let uncertainty = sqrt(errors/(n-3) * yy/d)
+        guard rms < 1.6, uncertainty < 0.105 else { return nil }
+        return NailTilt(roll:roll,pitch:pitch)
     }
 }

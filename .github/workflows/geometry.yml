@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - run: swiftc NailMeasure/Geometry.swift NailMeasure/Regions.swift NailMeasure/Guidance.swift Tests/main.swift -o checks && ./checks
+      - run: swiftc NailMeasure/Geometry.swift NailMeasure/Regions.swift NailMeasure/Guidance.swift NailMeasure/NailScan.swift Tests/main.swift -o checks && ./checks
   camera:
     runs-on: macos-15-intel
     timeout-minutes: 10

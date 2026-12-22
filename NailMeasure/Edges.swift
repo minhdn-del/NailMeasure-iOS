@@ -51,6 +51,53 @@ struct Edges {
         let result = Point(winner.x/Double(w),winner.y/Double(h))
         return result.inside ? result : start
     }
+    var exposureIssue: ScanHint? {
+        let stride = max(1,min(w,h)/50)
+        var values = [UInt8]()
+        for y in Swift.stride(from:h/3,to:2*h/3,by:stride) {
+            for x in Swift.stride(from:w/3,to:2*w/3,by:stride) { values.append(luma[y*w+x]) }
+        }
+        guard !values.isEmpty else { return nil }
+        values.sort()
+        if values[values.count/2] < 35 { return .light }
+        if values[values.count*9/10] > 250 { return .glare }
+        return nil
+    }
+
+    // Evaluate the actual nail and the four local borders. The desk/background
+    // should not decide whether the nail itself is dark, washed out or blurred.
+    func scanIssue(_ marks: Marks) -> ScanHint? {
+        let a = marks.right-marks.left, b = marks.base-marks.tip
+        let center = (marks.center + (marks.tip+marks.base)*0.5)*0.5
+        let shortest = min(a.length,b.length) * Double(min(w,h))
+        guard shortest >= 32 else { return .closer }
+        var brightness = [Double]()
+        for i in -5...5 {
+            for j in -5...5 where i*i+j*j <= 25 {
+                let p = center + a*(0.08*Double(i)) + b*(0.08*Double(j))
+                brightness.append(sample(Point(p.x*Double(w),p.y*Double(h))))
+            }
+        }
+        brightness.sort()
+        guard brightness[brightness.count/2] >= 42 else { return .light }
+        guard brightness[brightness.count*9/10] < 249 else { return .glare }
+        let points = marks.points
+        var sharp = 0
+        for i in points.indices {
+            let p = points[i] * Double(w)
+            let delta = p - points[i ^ 1]*Double(w)
+            let unit = delta*(1/max(1,delta.length))
+            let cross = Point(unit.y,-unit.x)
+            var gradients = [Double]()
+            for j in -3...3 {
+                let q = p+cross*Double(j)
+                gradients.append(abs(sample(q-unit*2)-sample(q+unit*2)))
+            }
+            if gradients.sorted()[3] >= 5 { sharp += 1 }
+        }
+        return sharp >= 3 ? nil : .focus
+    }
+
     func adjust(_ m: Marks) -> Marks {
         Marks(left:snap(m.left,opposing:m.right), right:snap(m.right,opposing:m.left),
               tip:snap(m.tip,opposing:m.base), base:snap(m.base,opposing:m.tip))

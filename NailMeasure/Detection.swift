@@ -20,23 +20,31 @@ enum Detection {
         request.maximumHandCount = 1
         try? handler.perform([request])
         guard let hand = request.results?.first else { return [] }
+        return axes(hand, confidence:0.25)
+    }
+
+    static func axes(_ hand: VNHumanHandPoseObservation, confidence: Float) -> [FingerAxis] {
         typealias Joint = VNHumanHandPoseObservation.JointName
         let pairs: [(Joint,Joint)] = [(.thumbTip,.thumbIP), (.indexTip,.indexDIP),
                                        (.middleTip,.middleDIP), (.ringTip,.ringDIP), (.littleTip,.littleDIP)]
         return pairs.enumerated().compactMap { index, pair in
             guard let a = try? hand.recognizedPoint(pair.0), let b = try? hand.recognizedPoint(pair.1),
-                  a.confidence > 0.25, b.confidence > 0.25 else { return nil }
+                  a.confidence > confidence, b.confidence > confidence else { return nil }
             return FingerAxis(finger: index, tip: Point(a.x, 1-a.y), joint: Point(b.x, 1-b.y))
         }
     }
 
-    static func mask(_ image: CGImage) throws -> [Proposal] {
+    private static let predictor = Result<MLModel, Error> {
         let config = MLModelConfiguration()
         config.computeUnits = .cpuAndGPU
         guard let url = Bundle.main.url(forResource: "NailMask", withExtension: "mlmodelc") else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let model = try MLModel(contentsOf: url, configuration: config)
+        return try MLModel(contentsOf:url,configuration:config)
+    }
+
+    static func regions(_ image: CGImage, axes: [FingerAxis], closeUp: Bool) throws -> [Proposal] {
+        let model = try predictor.get()
         guard let constraint = model.modelDescription.inputDescriptionsByName["photo"]?.imageConstraint else {
             throw CocoaError(.coderInvalidValue)
         }
@@ -49,8 +57,12 @@ enum Detection {
             throw CocoaError(.coderInvalidValue)
         }
         let values = (0..<arr.count).map { arr[$0].floatValue }
-        var result = Regions.find(mask: values, side: side, aspect: Double(image.width)/Double(image.height),
-                                  axes: fingers(image))
+        return Regions.find(mask:values,side:side,aspect:Double(image.width)/Double(image.height),
+                            axes:axes,closeUp:closeUp)
+    }
+
+    static func mask(_ image: CGImage) throws -> [Proposal] {
+        var result = try regions(image,axes:fingers(image),closeUp:false)
         if let edges = Edges(image) {
             for i in result.indices { result[i].marks = edges.adjust(result[i].marks) }
         }

@@ -4,7 +4,7 @@ import AVFoundation
 @main
 struct NailMeasureApp: App {
     var body: some Scene {
-        WindowGroup { Home().tint(Color(red:0.02,green:0.46,blue:0.40)) }
+        WindowGroup { MeasureHome() }
     }
 }
 
@@ -23,7 +23,8 @@ enum ShutterMode: String, CaseIterable {
 
 struct Home: View {
     @StateObject private var camera = Camera()
-    @StateObject private var log = Logbook()
+    @ObservedObject var log: Logbook
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var history = false
     @State private var help = false
@@ -69,6 +70,10 @@ struct Home: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: { Image(systemName:"xmark") }
+                        .accessibilityLabel("Đóng chế độ ảnh").disabled(camera.busy)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { history = true } label: { Image(systemName: "clock.arrow.circlepath") }
                         .accessibilityLabel("Lịch sử đo").disabled(camera.busy)
                 }
@@ -92,6 +97,10 @@ struct Home: View {
             }
             #endif
             camera.open()
+        }
+        .onDisappear {
+            resetCapture()
+            camera.stop()
         }
         .onChange(of: phase) { _, value in
             if previewOnly { return }

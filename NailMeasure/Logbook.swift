@@ -17,8 +17,8 @@ struct Entry: Identifiable, Codable {
     let length: Double
     let initialWidth: Double?
     let initialLength: Double?
-    let refWidth: Double?
-    let refLength: Double?
+    var refWidth: Double?
+    var refLength: Double?
     let distance: Double
     let spread: Double
     let samples: Int
@@ -38,15 +38,23 @@ struct Entry: Identifiable, Codable {
 final class Logbook: ObservableObject {
     @Published private(set) var entries = [Entry]()
     @Published var message: String?
+    private var unreadable = false
     private let file = URL.applicationSupportDirectory.appendingPathComponent("measurements.json")
 
     init() {
         guard FileManager.default.fileExists(atPath: file.path) else { return }
         do { entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file)) }
-        catch { message = "Không đọc được lịch sử đo." }
+        catch {
+            unreadable = true
+            message = "Không đọc được lịch sử đo. Tạm dừng lưu để giữ dữ liệu cũ."
+        }
     }
     @discardableResult
     func save(_ entries: [Entry]) -> Bool {
+        guard !unreadable else {
+            message = "Lịch sử chưa đọc được. Hãy mở lại ứng dụng trước khi lưu."
+            return false
+        }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(entries).write(to: file, options: [.atomic,.completeFileProtection])
@@ -76,7 +84,7 @@ struct History: View {
             List {
                 if log.entries.isEmpty {
                     ContentUnavailableView("Chưa có lần đo", systemImage: "ruler",
-                        description: Text("Chụp rồi lưu một móng để theo dõi sai số."))
+                        description: Text("Quét một móng để lưu kết quả đầu tiên."))
                 } else {
                     let errors = log.entries.compactMap { r in r.refWidth.map { abs(r.width-$0) } }
                     if !errors.isEmpty {

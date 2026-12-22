@@ -54,3 +54,20 @@ for step in 0 1 2 3; do
     fi
   done
 done
+
+# The scan fixture feeds observations through NailScan, without camera access.
+for step in 0 1 2; do
+  xcrun simctl launch --terminate-running-process "$id" "$app" --scan "$step"
+  file="build/scan-$step.png"
+  for attempt in {1..12}; do
+    sleep 2
+    xcrun simctl io "$id" screenshot "$file"
+    if "$RUNNER_TEMP/verify-guide" "$file" "$step" --scan; then break; fi
+    if [ "$attempt" = 12 ]; then
+      echo "::error::Missing scan preview $step"
+      exit 1
+    fi
+  done
+done
+test "$(cat build/scan-2.png.count)" -gt "$(cat build/scan-1.png.count)"
+echo "Scan ring fills only after both sides"

@@ -14,7 +14,7 @@ struct Proposal {
 // Segment probability islands, then measure cross-sections perpendicular to each finger.
 // Metric scale is deliberately absent here: the network proposes edges only.
 enum Regions {
-    static func find(mask: [Float], side: Int, aspect: Double, axes: [FingerAxis]) -> [Proposal] {
+    static func find(mask: [Float], side: Int, aspect: Double, axes: [FingerAxis], closeUp: Bool = false) -> [Proposal] {
         guard side > 0, mask.count == side*side else { return [] }
         var seen = [Bool](repeating: false, count: mask.count)
         var proposed = [Proposal]()
@@ -34,13 +34,21 @@ enum Regions {
                     }
                 }
             }
-            guard queue.count >= max(12, mask.count/6500), queue.count < mask.count/10 else { continue }
-            if let p = fit(queue, side: side, aspect: aspect, axes: axes) { proposed.append(p) }
+            guard queue.count >= max(12, mask.count/6500), queue.count < mask.count/(closeUp ? 2 : 10) else { continue }
+            if closeUp {
+                // A partial mask can measure as a perfectly stable but narrow nail.
+                guard !queue.contains(where: {
+                    $0%side < 2 || $0%side >= side-2 || $0/side < 2 || $0/side >= side-2
+                }) else { continue }
+                let mean = queue.reduce(0.0) { $0 + Double(mask[$1]) } / Double(queue.count)
+                guard mean > 0.72 else { continue }
+            }
+            if let p = fit(queue, side: side, aspect: aspect, axes: axes, tolerance: closeUp ? 0.15 : 0.055) { proposed.append(p) }
         }
         return proposed.sorted { $0.marks.center.x < $1.marks.center.x }
     }
 
-    static func fit(_ indices: [Int], side: Int, aspect: Double, axes: [FingerAxis]) -> Proposal? {
+    static func fit(_ indices: [Int], side: Int, aspect: Double, axes: [FingerAxis], tolerance: Double = 0.055) -> Proposal? {
         let step = 1/Double(side)
         func scale(_ p: Point) -> Point { Point(p.x * aspect, p.y) }
         func normalize(_ p: Point) -> Point { Point(p.x/aspect, p.y) }
@@ -52,7 +60,7 @@ enum Regions {
             let target = axis.tip * 0.7 + axis.joint * 0.3
             return (axis,(scale(target) - center).length)
         }.min { $0.1 < $1.1 }
-        let aligned = nearby.flatMap { $0.1 < 0.055 ? $0.0 : nil }
+        let aligned = nearby.flatMap { $0.1 < tolerance ? $0.0 : nil }
         var down = Point(0,1)
         if let axis = aligned {
             let v = scale(axis.joint - axis.tip)
