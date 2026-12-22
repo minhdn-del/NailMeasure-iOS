@@ -2,7 +2,7 @@ name: iPhone build
 on:
   push:
     branches: [main]
-    paths: ['NailMeasure/**', 'Tools/build.sh', 'Tools/project.sh', 'project.yml', '.github/workflows/ios.yml', 'THIRD_PARTY.md', 'Tests/**']
+    paths: ['NailMeasure/**', 'Tools/build.sh', 'Tools/project.sh', 'project.yml', '.github/workflows/ios.yml', 'THIRD_PARTY.md', 'Tests/**', 'Tools/checks.sh']
   workflow_dispatch:
     inputs:
       recipient:
@@ -22,8 +22,7 @@ jobs:
       - name: Generate project and check measurements
         run: |
           xcodebuild -version
-          swiftc NailMeasure/Geometry.swift NailMeasure/Regions.swift NailMeasure/Guidance.swift NailMeasure/NailScan.swift Tests/main.swift -o checks
-          ./checks
+          bash Tools/checks.sh
           bash Tools/project.sh
       - name: Build iPhone application
         run: bash Tools/build.sh

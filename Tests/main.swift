@@ -322,3 +322,5 @@ for (i,rise) in [0.0,0.02,-0.01,0.01,-0.31,-0.32,-0.30,0.29,0.32,0.33].enumerate
 }
 check(abs((endToEnd.result?.width ?? 0)-12) < 0.01 &&
       abs((endToEnd.result?.length ?? 0)-14) < 0.01, "end-to-end synthetic straight measurements")
+
+try screenChecks()

@@ -12,6 +12,8 @@ plutil -extract CFBundleShortVersionString raw "$app/Info.plist"
 plutil -extract CFBundleVersion raw "$app/Info.plist"
 test -d "$app/NailMask.mlmodelc"
 test -f "$app/Assets.car"
+test -s "$app/device_ppi_db.json"
+test -s "$app/nail_size_charts.json"
 lipo "$app/NailMeasure" -verify_arch arm64
 ditto -c -k --keepParent Payload NailMeasure.ipa
 unzip -tq NailMeasure.ipa

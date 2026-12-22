@@ -1,0 +1,81 @@
+import Foundation
+
+func screenChecks() throws {
+    func data(_ name: String) throws -> Data {
+        try Data(contentsOf: URL(fileURLWithPath: "NailMeasure/"+name+".json"))
+    }
+    let catalog = try JSONDecoder().decode(PPICatalog.self, from: data("device_ppi_db"))
+    check(catalog.models.count == 41 && catalog.models["iPhone14,4"] == 476 && catalog.models["iPhone14,3"] == 458, "device table")
+    let display = catalog.display(model: "iPhone15,4", points: 393, pixels: 1179)
+    let zoom = catalog.display(model: display.model, points: 393/1.15, pixels: 1179)
+    for d in [display,zoom] {
+        for mm in [5.0,10,22,50] {
+            let physical = mm * (d.pointsPerMM ?? 0) * d.pixels / d.points * 25.4 / 460
+            check(equal(physical,mm), "physical width \(mm) at \(d.points) pt")
+        }
+    }
+    check(display.key != zoom.key, "calibration changes with Display Zoom")
+    var unknown = catalog.display(model: "?", points: 390, pixels: 1170)
+    check(unknown.pointsPerMM == nil, "no guessed PPI")
+    unknown.override = 6.1
+    check(unknown.pointsPerMM == 6.1, "local calibration")
+    unknown.override = .nan
+    check(unknown.pointsPerMM == nil, "reject invalid manual calibration")
+    check(catalog.display(model: display.model, points: 390, pixels: 0).pointsPerMM == nil, "invalid native width")
+    let json = try data("nail_size_charts")
+    let engine = try NailSizingEngine.load(json)
+    let broken = String(decoding: json, as: UTF8.self).replacingOccurrences(of: "330", with: "0")
+    check((try? NailSizingEngine.load(Data(broken.utf8))) == nil, "reject invalid rules")
+    for (i,arch) in Arch.allCases.enumerated() {
+        let e = engine.estimate(screen: 11, finger: 1, arch: arch)!
+        check(equal(e.flat,10.633333) && equal(e.arc,[11.5159,12.122,12.84932][i])
+            && e.code == ["5","4","3"][i], "index parallax, arc and size \(arch)")
+    }
+    check(engine.estimate(screen: .nan, finger: 2, arch: .normal) == nil &&
+          engine.estimate(screen: 12, finger: -1, arch: .flat) == nil, "bad input")
+    check(engine.estimate(screen: 22, finger: 4, arch: .high)?.outside == true, "finger limits")
+    check(NailSizingEngine.curvatureFactor(height: 0, chord: 10) == 1, "flat arch")
+    check(equal(NailSizingEngine.curvatureFactor(height: 5, chord: 10)!, .pi/2), "semicircle")
+    check(NailSizingEngine.curvatureFactor(height: 2, chord: 10) == NailSizingEngine.curvatureFactor(height: 4, chord: 20), "scale invariant")
+    check(NailSizingEngine.curvatureFactor(height: 2, chord: 0) == nil, "reject empty chord")
+    check(engine.chart.size(arc: 11.75) == "5" && engine.chart.size(arc: 11.7501) == "4", "threshold without premature rounding")
+    check(engine.chart.size(arc: 16.751) == nil, "no undersized fallback")
+    for (name,codes) in engine.chart.sets {
+        check(engine.chart.set(for: codes) == name, "exact match \(name)")
+    }
+    check(engine.chart.set(for: ["1","5","4","6",nil]) == nil, "incomplete hand")
+    check(NailSizingEngine.review([0:10,2:10,3:9,4:9,5:12.1]) == [0,2,3,4,5], "review inverted and unequal pairs")
+    check(NailSizingEngine.review([0:12,5:14]).isEmpty, "two mm difference allowed")
+    var s = SizingSession(mode: .both, display: display, engine: engine)
+    for i in 0..<10 {
+        let width = [15.0,10.5,11.4,9.5,7.5][i%5]
+        s.record(slot: i, width: width, shift: 0, sideways: false, elapsed: 2, engine: engine)
+    }
+    check(s.valid && s.estimates.count == 10 && s.seconds == 20, "ten finger session")
+    let other = s.estimates[6]?.arc
+    s.choose(.flat, target: 1, engine: engine)
+    check(s.estimates[1]?.arc != other && s.estimates[6]?.arc == other, "individual arch")
+    s.record(slot: 1, width: nil, shift: 0, sideways: false, elapsed: 1, engine: engine)
+    check(s.estimates[1] == nil && s.rows.count == 10 && s.attempts.count == 11, "keep prior attempt and remove stale size")
+    check(s.csv.contains("\"iPhone15,4\"") && s.csv.components(separatedBy: "\r\n").count == 12, "quoted CSV")
+    var trial = SizingSession(mode: .trialA, display: display, engine: engine)
+    trial.record(slot: 0, width: 11, shift: 1, sideways: false, elapsed: 1, engine: engine)
+    check(trial.attempts.isEmpty, "fixed center in trial A")
+    for slot in 0..<9 {
+        trial.record(slot: slot, width: slot == 3 ? nil : 10+Double(slot%3)*0.2, shift: 0, sideways: false, elapsed: 1, engine: engine)
+    }
+    check(trial.valid && trial.estimates.isEmpty && equal(trial.spread(target: 0)!, 0.4) && trial.spread(target: 1) == nil, "blind trial and incomplete groups")
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let store = SizingStore(file: file)
+    try store.save(s)
+    try store.save(s)
+    try store.save(trial)
+    let saved = try store.load()
+    check(saved.count == 2 && saved.last?.csv == s.csv, "separate history and idempotent save")
+    let bad = Data("unreadable".utf8)
+    try bad.write(to: file)
+    let rejected = (try? store.save(s)) == nil
+    let unchanged = try Data(contentsOf: file)
+    check(rejected && unchanged == bad, "never overwrite unreadable file")
+}
