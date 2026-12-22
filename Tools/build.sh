@@ -10,7 +10,7 @@ ditto DD/Build/Products/Release-iphoneos/NailMeasure.app "$app"
 plutil -extract NSCameraUsageDescription raw "$app/Info.plist"
 test -d "$app/NailMask.mlmodelc"
 test -f "$app/Assets.car"
-lipo -verify_arch arm64 "$app/NailMeasure"
+lipo "$app/NailMeasure" -verify_arch arm64
 ditto -c -k --keepParent Payload NailMeasure.ipa
 unzip -tq NailMeasure.ipa
 shasum -a 256 NailMeasure.ipa | tee NailMeasure.ipa.sha256
