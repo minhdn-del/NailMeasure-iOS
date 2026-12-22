@@ -123,7 +123,8 @@ struct SizingSession: Identifiable, Codable {
 }
 
 struct SizingStore {
-    var file = URL.applicationSupportDirectory.appendingPathComponent("screen-sessions.json")
+    var file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("screen-sessions.json")
 
     func load() throws -> [SizingSession] {
         guard FileManager.default.fileExists(atPath: file.path) else { return [] }
