@@ -2,6 +2,7 @@ import SwiftUI
 
 private struct Caliper: View {
     let unit, opening, shift: Double
+    let leaveCameraClear: Bool
     let sideways, fromRight: Bool
 
     var body: some View {
@@ -13,7 +14,9 @@ private struct Caliper: View {
                 ctx.rotate(by: .degrees(-90))
                 if fromRight { ctx.scaleBy(x: 1, y: -1) }
             }
-            let center = w/2 + shift * unit
+            // Offset the entire measuring area away from the front lens. Preserve physical width.
+            let clearance = leaveCameraClear && !sideways ? min(12*unit, max(0, w/2 - 20*unit)) : 0
+            let center = w/2 + (fromRight ? clearance : -clearance) + shift * unit
             let half = opening * unit/2
             let tip = max(12*unit, min(h*0.46, h-35*unit))
             let finger = CGRect(x: center-half-3*unit, y: -18*unit, width: 2*half+6*unit, height: tip+18*unit)
@@ -45,7 +48,11 @@ struct NailSizerScreen: View {
     let previous: Alignment?
     let cancel: () -> Void
     let back: (() -> Void)?
-    let record: (Double?, Double, Bool, Double) -> Void
+    let engine: NailSizingEngine
+    let record: (Double?, Double, Bool, Double, EyeReading) -> Void
+    @StateObject private var eyes = EyeParallaxService()
+    @AppStorage("screen.useEyes") private var useEyes = false
+    private var trackEyes: Bool { useEyes && !mode.trial }
     @Environment(\.scenePhase) private var phase
     @AppStorage("screen.bright") private var bright = true
     @State private var opening = 11.0
@@ -61,9 +68,9 @@ struct NailSizerScreen: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let height = max(39*unit, min(proxy.size.height*0.55, proxy.size.height-326))
+            let height = max(39*unit, min(proxy.size.height*0.55, proxy.size.height-(trackEyes ? 355 : 326)))
             VStack(spacing: 0) {
-                Caliper(unit: unit, opening: opening, shift: shift, sideways: sideways, fromRight: target >= 5)
+                Caliper(unit: unit, opening: opening, shift: shift, leaveCameraClear: trackEyes, sideways: sideways, fromRight: target >= 5)
                     .frame(height: height)
                 ScrollView {
                     VStack(spacing: 10) {
@@ -79,6 +86,7 @@ struct NailSizerScreen: View {
                                 if target%5 == 0 {
                                     Button(sideways ? "Đặt dọc" : "Đặt ngang") { sideways.toggle(); shift = 0 }
                                 }
+                                if !mode.trial { Toggle("Camera trước • Khoảng cách mắt", isOn: $useEyes) }
                                 Toggle("Tăng sáng", isOn: $bright)
                                 Button("Không thấy mép • Bỏ qua") { confirm(nil) }
                                 Button("Thoát lượt đo", role: .destructive, action: cancel)
@@ -91,6 +99,9 @@ struct NailSizerScreen: View {
                                 .foregroundStyle(.yellow).font(.subheadline)
                         } else if service.motionUnavailable {
                             Text("Đặt máy phẳng • Chưa có cảm biến nghiêng").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if trackEyes {
+                            eyeStatus
                         }
                         if mode.trial {
                             Text("Nhấc và đặt lại ngón").font(.title3.bold())
@@ -129,7 +140,8 @@ struct NailSizerScreen: View {
             started = ProcessInfo.processInfo.systemUptime
             updateScreen()
         }
-        .onDisappear { service.stop() }
+        .onDisappear { service.stop(); eyes.stop() }
+        .onChange(of: useEyes) { _,_ in updateScreen() }
         .onChange(of: phase) { _,_ in updateScreen() }
         .onChange(of: bright) { _,_ in updateScreen() }
         .alert("Đặt ngón tay", isPresented: $showHelp) {
@@ -149,10 +161,24 @@ struct NailSizerScreen: View {
     private func nudge(_ delta: Double) {
         opening = min(22,max(5,((opening+delta)*10).rounded()/10))
     }
+    private var eyeStatus: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            let reading = eyes.reading(defaultMM: engine.eyeMM)
+            let valid = reading.origin == .camera || reading.origin == .simulation
+            Label("\(eyes.hint) · \(valid ? "≈" : "dùng") \(Int(reading.mm.rounded())) mm",
+                  systemImage: valid ? "eye" : "eye.slash")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(valid ? Color.nailMint : Color.yellow)
+                .accessibilityIdentifier("eyeStatus")
+        }
+    }
+
     private func confirm(_ value: Double?) {
-        record(value.map { ($0*10).rounded()/10 }, shift, sideways, ProcessInfo.processInfo.systemUptime-started)
+        record(value.map { ($0*10).rounded()/10 }, shift, sideways, ProcessInfo.processInfo.systemUptime-started,
+               eyes.reading(defaultMM: engine.eyeMM))
     }
     private func updateScreen() {
+        if trackEyes && phase == .active { eyes.start(ipd: engine.assumedIPD) } else { eyes.stop() }
         if phase == .active { service.start(bright: bright) } else { service.stop() }
     }
 }

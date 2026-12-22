@@ -32,7 +32,7 @@ struct SizingFlow: View {
                 if let unit = session.display.pointsPerMM, service.display == session.display {
                     NailSizerScreen(service: service, mode: session.mode, slot: slot, unit: unit,
                         initial: engine.fingers[session.mode.targets[slot]%5].start,
-                        previous: session.latest(slot), cancel: close, back: back, record: record)
+                        previous: session.latest(slot), cancel: close, back: back, engine: engine, record: record)
                 } else {
                     VStack {
                         Text("Cấu hình màn hình đã thay đổi. Hãy bắt đầu lại.").multilineTextAlignment(.center)
@@ -87,8 +87,8 @@ struct SizingFlow: View {
         editing = true
         page = .measure
     }
-    private func record(_ width: Double?, _ shift: Double, _ sideways: Bool, _ seconds: Double) {
-        session.record(slot: slot, width: width, shift: shift, sideways: sideways, elapsed: seconds, engine: engine)
+    private func record(_ width: Double?, _ shift: Double, _ sideways: Bool, _ seconds: Double, _ eye: EyeReading) {
+        session.record(slot: slot, width: width, shift: shift, sideways: sideways, elapsed: seconds, engine: engine, eye: eye)
         saved = false
         if editing {
             editing = false

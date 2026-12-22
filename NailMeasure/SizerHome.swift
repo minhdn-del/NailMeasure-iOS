@@ -61,6 +61,7 @@ struct SizerHome: View {
     @State private var calibrate = false
     @State private var options = false
     @State private var pendingTrial: SizingMode?
+    @AppStorage("screen.useEyes") private var useEyes = false
     @AppStorage("screen.bright") private var bright = true
 
     var body: some View {
@@ -93,7 +94,7 @@ struct SizerHome: View {
                             Text("Máy này cần kiểm thước trước khi đo.").foregroundStyle(.orange)
                             Button("Kiểm tra thước") { calibrate = true }.buttonStyle(MintButton())
                         } else { ProgressView() }
-                        Text("Bản thử nghiệm • Size chỉ để tham khảo").font(.footnote).foregroundStyle(.secondary)
+                        Text(useEyes ? "Camera trước khi đo • Size tham khảo" : "Bản thử nghiệm • Size chỉ để tham khảo").font(.footnote).foregroundStyle(.secondary)
                         Button { camera = true } label: {
                             Label("Đo bằng camera và LiDAR", systemImage: "camera").frame(minHeight: 44)
                         }.font(.subheadline)
@@ -127,6 +128,12 @@ struct SizerHome: View {
                             Text("Độ sáng sẽ được khôi phục khi rời màn đo.")
                         }
                         Section {
+                            Toggle("Ước tính khoảng cách mắt", isOn: $useEyes)
+                                .accessibilityIdentifier("useEyes")
+                        } header: { Text("Camera trước • Thử nghiệm") } footer: {
+                            Text("Chỉ bật trong lúc căn móng. Để thoáng ống kính trên cùng, nhìn thẳng xuống. Khi không đủ tín hiệu, ứng dụng dùng 330 mm. Ảnh mặt chỉ xử lý trên máy.")
+                        }
+                        Section {
                             ForEach([SizingMode.trialA,.trialB], id: \.self) { mode in
                                 Button(mode.title) {
                                     pendingTrial = mode
@@ -138,7 +145,7 @@ struct SizerHome: View {
                         }
                     }
                     .navigationTitle("Tùy chọn").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("Xong") { options = false } }
+                    .toolbar { Button("Xong") { options = false }.accessibilityIdentifier("doneSettings") }
                     .sheet(isPresented: $calibrate) { calibration }
                 }
             }
