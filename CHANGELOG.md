@@ -18,6 +18,8 @@ Bản này giúp người chụp biết cần đặt tay ở đâu, dịch máy 
 
 **Đã kiểm tra.** [39 kiểm tra tính toán và hướng dẫn](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51126320849) đạt, gồm nhận đúng hướng, phát hiện thiếu ngón, đổi tay và ngắt tự chụp khi tay lệch. [Kiểm tra giao diện trên giả lập](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51133096548) đã chạy Core ML và tính đúng mẫu 12 × 14 mm từ các mốc nhập sẵn. Đã xem cả bốn khung chụp với vị trí ngón mô phỏng. [Gói iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51126654801) được dựng trên GitHub.
 
+**Giao diện trên iOS 26.5.** [Lần kiểm tra bổ sung](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51137628919) xác nhận có đường viền đúng màu ở cả 4 lượt trên giả lập. Chữ “Bước” ở góc trái bị rút gọn khi dựng bằng bộ công cụ mới. Tên ngón và thanh chọn bốn lượt vẫn hiện rõ. Ảnh trong hướng dẫn lấy từ giả lập iOS 18.5. Chưa kiểm tra cách hiển thị trên iPhone thật.
+
 **Cần thử thực tế.** Đối chiếu vị trí các ô với bàn tay, đặc biệt khi chụp riêng ngón cái. So với thước ở cùng vị trí sau 3 lần đặt lại tay. Dấu tích xanh chỉ xác nhận vị trí ước tính của đầu ngón. Nếu máy khó nhận tay, bấm chụp và chỉnh mốc trên ảnh.
 
 ## [0.1.0 · Bản 4](https://github.com/minhdn-del/NailMeasure-iOS/releases/tag/v0.1.0-beta.1)
