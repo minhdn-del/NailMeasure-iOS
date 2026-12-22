@@ -6,18 +6,37 @@
 
 [So sánh từng phiên bản](CHANGELOG.md) · [Các bản đã công bố](https://github.com/minhdn-del/NailMeasure-iOS/releases)
 
-Ứng dụng thử nghiệm bằng tiếng Việt cho iPhone có **LiDAR mặt sau và iOS 17 trở lên**. Ứng dụng ước tính chiều ngang thẳng và chiều dài phần móng đang lộ ra. Không cần đặt thẻ chuẩn khi chụp.
+**0.4.0 (13) • Bản thử nghiệm cho iPhone chạy iOS 17 trở lên.** Mở ứng dụng để căn độ rộng từng móng bằng hai vạch trên màn hình. Cách đo này không yêu cầu camera hoặc LiDAR. Camera cũ vẫn có trong mục riêng.
+
+## Đo trực tiếp trên kính
+
+| Chọn tay | Căn mép | Chọn vòm | Kiểm tra từng ngón |
+|---|---|---|---|
+| ![Mở lượt đo](docs/0.4.0-13/home.png) | ![Hai vạch đo trên kính](docs/0.4.0-13/sizer-ruler.png) | ![Ba hình vòm](docs/0.4.0-13/sizer-arch.png) | ![Kết quả và cảnh báo sát ranh](docs/0.4.0-13/sizer-results.png) |
+
+Ảnh minh họa từ Simulator. Thời gian và chiều rộng trên ảnh do kiểm thử tự động tạo ra.
+
+1. Chọn **Tay trái**, **Tay phải** hoặc **Đo cả hai tay**. Mỗi tay bắt đầu từ ngón cái. Đặt iPhone nằm phẳng, đưa đệm ngón từ cạnh trên vào vùng tối, móng hướng lên.
+2. Nhìn từ trên xuống. Chỉnh hai vạch trùng mép móng tại chỗ rộng nhất bằng thanh trượt và nút trừ, cộng. Hai mũi tên cùng dịch cặp vạch. Nút ba chấm có hướng dẫn, tùy chọn đặt ngang cho ngón cái và bỏ qua nếu bị che.
+3. Chọn vòm gần giống móng khi nhìn từ đầu ngón. Có thể sửa riêng độ cong hoặc đo lại một ngón ở trang kết quả. Bấm **Lưu hồ sơ** để lưu vào máy. Dùng nút đồng hồ để xem lại.
+4. Mở tùy chọn góc phải để kiểm tra thước, đổi độ sáng hoặc thử căn lặp lại A và B. Khi máy chưa có trong bảng mật độ điểm ảnh, cần căn với thước thật trước khi đo.
+
+**Giới hạn của bản thử**. Số trên kính là độ mở vạch. Ngang thẳng và độ rộng men theo cung là ước tính. Khoảng cách mắt giả định 330 mm. Mã 0–9 và bộ XS–L lấy từ bảng mẫu với mức đệm 0,25 mm. Vui lòng đối chiếu phom của shop và thử móng thật trước khi đặt. [Xem hướng dẫn kiểm thử](docs/0.4.0-13/KIEM-THU.md).
+
+## Chế độ camera và LiDAR
+
+Cần iPhone có LiDAR phía sau khi chọn chụp hoặc quét video.
 
 **Phạm vi.** Hai số đo là hình chiếu gần đúng khi camera song song với móng. Chưa đo chiều dài theo mặt cong, chưa dựng mẫu 3D và chưa có xác nhận sai số trên thiết bị thật. Hai chữ số thập phân để so sánh các lần thử, không thể hiện độ chính xác đến 0,01 mm.
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.3.0-11.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.3.0 (11)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.4.0-13.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.4.0 (13)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
-4. Cho phép camera khi bắt đầu đo. Máy thiếu LiDAR sẽ không có số đo. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
+4. Chỉ cần cho phép camera khi chọn chế độ chụp hoặc quét bằng LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
 
-## Quét từng móng
+## Quét từng móng bằng LiDAR · Giao diện cũ 0.3.0 (11)
 
 | Chọn cách đo | Căn giữa | Lăn theo hướng dẫn | Đã lưu |
 |---|---|---|---|
@@ -60,7 +79,7 @@ Chọn **Đo bằng ảnh** để dùng cách đo của bản 7. Trên bản 11,
 - Ô đối chiếu là số đọc độc lập từ thước. Có thể để trống hoặc nhập bằng dấu phẩy hay dấu chấm. Nhấn **Lưu** cho từng móng. Mỗi lần nhấn tạo một dòng lịch sử riêng.
 - Nút đồng hồ mở lịch sử và nút chia sẻ xuất CSV. Vuốt sang trái để xóa một lần đo. Đừng đưa CSV hoặc ảnh cá nhân lên kho mã nguồn công khai.
 
-## Thử sai số
+## Thử sai số trong chế độ camera
 
 Với cùng một móng, đo bằng thước theo đoạn thẳng giữa hai mép ở chỗ rộng nhất. Đo chiều dài từ đầu tới gốc móng lộ ra. Băng dính uốn theo mặt cong cho đại lượng khác. Đặt tay lại và thử ít nhất ba lần ở mỗi chế độ trên cả móng nhỏ và lớn. Ghi riêng các lần thiếu viền, thiếu độ sâu và cần quét lại vì CSV chỉ có các lần lưu thành công.
 
@@ -75,7 +94,9 @@ CSV lưu cả số tự động ban đầu nếu có (`auto_width_mm`, `auto_len
 
 ## Kiểm tra và đóng gói
 
-Xem trực tiếp các lượt chạy cho **0.3.0 (11)** trên GitHub Actions.
+Các lượt chạy của **0.4.0 (13)** trên GitHub Actions gồm [kiểm tra thuật toán](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51193406785), [dựng ứng dụng iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51193401780) và [thử giao diện](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51193394884). Xem [ghi chú bản thử](docs/0.4.0-13/RELEASE.md).
+
+Lịch sử chạy cho **0.3.0 (11)** trên GitHub Actions.
 
 | Bài kiểm tra | Nội dung |
 |---|---|
