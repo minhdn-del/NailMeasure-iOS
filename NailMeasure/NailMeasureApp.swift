@@ -69,7 +69,7 @@ struct Home: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: camera.shot == nil ? .topBarLeading : .topBarTrailing) {
                     Button { dismiss() } label: { Image(systemName:"xmark") }
                         .accessibilityLabel("Đóng chế độ ảnh").disabled(camera.busy)
                 }
@@ -189,7 +189,7 @@ struct Home: View {
                             }.font(.footnote.weight(item == step ? .bold : .regular)).lineLimit(1).minimumScaleFactor(0.78)
                         }.frame(maxWidth:.infinity,minHeight:44).contentShape(Rectangle())
                     }
-                    .accessibilityLabel("Bước \(item.rawValue+1), \(item.title)")
+                    .accessibilityLabel("Bước \(item.rawValue+1) trên 4, \(item.title)")
                     .accessibilityAddTraits(item == step ? .isSelected : [])
                     .foregroundStyle(item == step || done ? Color.accentColor : .secondary)
                 }
@@ -207,11 +207,6 @@ struct Home: View {
             controls
         }
         .navigationTitle(step.title).navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement:.topBarLeading) {
-                Text("Bước \(step.rawValue+1)/4").font(.subheadline.bold()).foregroundStyle(.secondary)
-            }
-        }
     }
     private var viewfinder: some View {
         ZStack {

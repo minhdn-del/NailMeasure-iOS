@@ -51,6 +51,16 @@ if CommandLine.arguments.contains("--scan") {
     }
     exit(1)
 }
-let visible = count > w*h/1000
-print("Guide \(step): \(count) outline pixels, visible = \(visible)")
+// In photo mode, the leading control is the tinted close button above step 1.
+// A clipped grey progress caption in this slot must fail the screenshot check.
+var closePixels = 0
+for y in h*6/100 ..< h*13/100 {
+    for x in w*2/100 ..< w*17/100 {
+        let i = (y*w+x)*4
+        let r = Int(pixels[i]), g = Int(pixels[i+1]), b = Int(pixels[i+2])
+        if g-r > 45 && b-r > 30 { closePixels += 1 }
+    }
+}
+let visible = count > w*h/1000 && closePixels > w*h/70000
+print("Guide \(step): \(count) outline pixels, \(closePixels) close pixels, visible = \(visible)")
 exit(visible ? 0 : 1)

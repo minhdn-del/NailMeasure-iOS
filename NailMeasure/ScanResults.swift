@@ -20,7 +20,7 @@ struct ScanResults: View {
                     Label("Đã lưu \(count)/\(route.targets.count) móng",
                           systemImage: count == route.targets.count ? "checkmark.circle.fill" : "hand.raised")
                         .font(.headline).foregroundStyle(Color.nailMint)
-                    Text("Ngang thẳng × dài, đơn vị mm. Chưa đo bề ngang theo mặt cong. Hãy thử độ vừa trước khi chọn size móng giả.")
+                    Text("Ngang thẳng × dài (mm). Chưa tính độ cong. Hãy thử độ vừa trước khi chọn móng giả.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 ForEach(0..<2,id:\.self) { side in
@@ -48,8 +48,11 @@ struct ScanResults: View {
                                                 values(entry)
                                             }
                                         }
-                                        .frame(minHeight:44).foregroundStyle(.primary)
+                                        .frame(minHeight:44).foregroundStyle(.white)
                                     }
+                                    .tint(.white)
+                                    .accessibilityLabel(target.title)
+                                    .accessibilityValue("Ngang \(mm(entry.width)) milimét, dài \(mm(entry.length)) milimét")
                                     .accessibilityHint("Quét lại hoặc nhập số đo từ thước")
                                 } else {
                                     Button { retake(target) } label: {
