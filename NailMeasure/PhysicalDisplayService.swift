@@ -122,7 +122,7 @@ struct RulerCalibration: View {
             ScrollView {
                 VStack(spacing: 20) {
                     Text("Đặt thước thật lên kính. Căn tâm hai vạch ngoài với mốc 0 và 50 mm. Kiểm tra lại cả đoạn 10 mm.")
-                        .frame(maxWidth: 360)
+                        .frame(maxWidth: 360).padding(.horizontal, 16)
                     ruler
                     HStack {
                         Button { adjust(-0.5) } label: { Image(systemName: "minus.circle").frame(width: 48, height: 48) }
@@ -138,7 +138,7 @@ struct RulerCalibration: View {
                     Button("Lưu theo thước thật") {
                         service.calibrate(span / 50, for: display.key)
                         dismiss()
-                    }.buttonStyle(MintButton()).accessibilityIdentifier("applyScale").disabled(span == 0 || display.key != service.display?.key)
+                    }.buttonStyle(MintButton()).padding(.horizontal, 20).accessibilityIdentifier("applyScale").disabled(span == 0 || display.key != service.display?.key)
                     if display.override != nil {
                         Button("Xóa hiệu chỉnh") {
                             service.calibrate(nil, for: display.key)

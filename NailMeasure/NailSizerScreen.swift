@@ -135,7 +135,7 @@ struct NailSizerScreen: View {
         .alert("Đặt ngón tay", isPresented: $showHelp) {
             Button("Đã hiểu") {}
         } message: {
-            Text("Đưa ngón từ cạnh trên vào vùng tối, đệm ngón chạm nhẹ mặt kính. Nhìn thẳng từ trên xuống. Căn vạch tại phần rộng nhất của móng. Dùng hai mũi tên để dịch cả cặp vạch nếu cần. Nếu bị che, chọn Bỏ qua.")
+            Text("Đưa ngón từ cạnh trên vào vùng tối, đệm ngón chạm nhẹ mặt kính. Nhìn thẳng từ trên xuống. Căn vạch tại phần rộng nhất của móng. Khi có hai mũi tên, dùng chúng để dịch cả cặp vạch. Với ngón cái đặt ngang, đưa ngón từ cạnh cùng bên tay đo. Nếu bị che, chọn Bỏ qua.")
         }
     }
 

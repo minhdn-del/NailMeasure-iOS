@@ -50,10 +50,14 @@ struct NailSizingEngine: Decodable {
             return sets.first { $0.value == codes.compactMap { $0 } }?.key
         }
     }
+    struct Boundary: Codable {
+        let code: String?
+    }
     struct Estimate: Codable {
         let flat, arc: Double
         let code: String?
         let outside: Bool
+        let boundary: Boundary?
     }
     let revision: String
     let eyeMM: Double
@@ -82,8 +86,14 @@ struct NailSizingEngine: Decodable {
         let f = fingers[finger]
         let flat = screen * (eyeMM - f.height) / eyeMM
         let arc = flat * f.factor * k
-        return Estimate(flat: flat, arc: arc, code: chart.size(arc: arc),
-                        outside: !(f.min...f.max).contains(arc))
+        let code = chart.size(arc: arc)
+        // Check the two reachable one-tick positions without rounding the estimated arc.
+        let alternative = [screen - 0.1, screen + 0.1]
+            .filter { (5...22).contains($0) }
+            .map { Boundary(code: chart.size(arc: arc * $0 / screen)) }
+            .first { $0.code != code }
+        return Estimate(flat: flat, arc: arc, code: code,
+                        outside: !(f.min...f.max).contains(arc), boundary: alternative)
     }
 
     // Circular cross-section model. The flat limit avoids division by zero.

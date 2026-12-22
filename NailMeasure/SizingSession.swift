@@ -99,7 +99,7 @@ struct SizingSession: Identifiable, Codable {
             value.map { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
         }
         func field(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        var lines = ["session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review"]
+        var lines = ["session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review,one_tick_boundary"]
         for (i,row) in attempts.enumerated() {
             let current = attempts.lastIndex { $0.slot == row.slot } == i
             let estimate = current ? estimates[row.target] : nil
@@ -109,7 +109,7 @@ struct SizingSession: Identifiable, Codable {
             fields += [String(i+1), String(row.slot+1), row.target < 5 ? "left" : "right", String(row.target%5)]
             fields += [number(row.elapsed), String(row.sideways), number(row.shift), number(row.screen), String(current)]
             fields += [estimate == nil ? "" : arches[row.target].rawValue, number(estimate?.flat), number(estimate?.arc)]
-            fields += [estimate?.code ?? "", String(current && flags.contains(row.target))]
+            fields += [estimate?.code ?? "", String(current && flags.contains(row.target)), String(estimate?.boundary != nil)]
             lines.append(fields.map(field).joined(separator: ","))
         }
         return lines.joined(separator: "\r\n")

@@ -92,6 +92,11 @@ struct SizingResults: View {
                     } label: { Label(session.arches[item.target].title, systemImage: "chevron.up.chevron.down") }
                         .buttonStyle(.borderless)
                 } else { Text(session.arches[item.target].title).font(.subheadline) }
+                if let boundary = estimate.boundary {
+                    let next = boundary.code.map { "mã " + $0 } ?? "ngoài bảng"
+                    Label("Sát ranh · Chỉnh 0,1 mm có thể sang \(next).", systemImage: "arrow.left.and.right")
+                        .font(.footnote).foregroundStyle(.yellow)
+                }
                 if session.flags.contains(item.target) {
                     Label("Kiểm tra lại mép và vòm móng", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.yellow).font(.footnote)
@@ -128,7 +133,7 @@ struct SizingResults: View {
             if row.target%5 == 0 { lines.append(setLabel(row.target/5)) }
             let title = NailTarget.all[row.target].title
             if let e = session.estimates[row.target] {
-                let flag = session.flags.contains(row.target) ? " • Cần kiểm tra" : ""
+                let flag = session.flags.contains(row.target) || e.boundary != nil ? " • Cần kiểm tra" : ""
                 lines.append("\(title) · \(decimalMM(e.arc)) mm · \(e.code.map { "Mã " + $0 } ?? "Ngoài bảng")\(flag)")
             } else { lines.append(title + " · Chưa đo") }
         }

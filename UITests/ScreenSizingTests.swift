@@ -10,6 +10,12 @@ final class ScreenSizingTests: XCTestCase {
 
     private func tap(_ name: String) {
         let item = app.buttons[name].firstMatch
+        if name == "saveSession" {
+            for _ in 0..<3 {
+                if item.exists && item.isHittable { break }
+                app.swipeUp()
+            }
+        }
         XCTAssertTrue(item.waitForExistence(timeout: 12), name)
         if !item.isHittable { app.swipeUp() }
         item.tap()

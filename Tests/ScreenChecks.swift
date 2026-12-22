@@ -31,6 +31,11 @@ func screenChecks() throws {
         check(equal(e.flat,10.633333) && equal(e.arc,[11.5159,12.122,12.84932][i])
             && e.code == ["5","4","3"][i], "index parallax, arc and size \(arch)")
     }
+    let thumbDefault = engine.estimate(screen: 14, finger: 0, arch: .normal)
+    check(thumbDefault?.code == "1" && thumbDefault?.boundary?.code == "2", "one tick can change nominal thumb size")
+    check(engine.estimate(screen: 11, finger: 1, arch: .normal)?.boundary == nil, "no misleading boundary warning")
+    let edge = engine.estimate(screen: 15.8, finger: 0, arch: .normal)
+    check(edge?.code == "0" && edge?.boundary != nil && edge?.boundary?.code == nil, "one tick beyond chart")
     check(engine.estimate(screen: .nan, finger: 2, arch: .normal) == nil &&
           engine.estimate(screen: 12, finger: -1, arch: .flat) == nil, "bad input")
     check(engine.estimate(screen: 22, finger: 4, arch: .high)?.outside == true, "finger limits")
