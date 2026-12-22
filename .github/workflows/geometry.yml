@@ -1,6 +1,7 @@
 name: Measurement checks
 on:
   push:
+    branches: [main]
     paths: ['NailMeasure/*.swift', 'Tests/**', '.github/workflows/geometry.yml']
   workflow_dispatch:
 permissions:

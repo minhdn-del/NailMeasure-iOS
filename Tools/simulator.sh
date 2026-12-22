@@ -1,6 +1,25 @@
 #!/bin/bash
 set -euo pipefail
-id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS" in k for d in ds if "iPhone" in d["name"] and "Pro" in d["name"]))')
+sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+id=$(python3 - "$sdk" "$RUNNER_TEMP/devices.json" <<'PY'
+import json, sys
+version = tuple(map(int,sys.argv[1].split(".")))[:2]
+devices = json.load(open(sys.argv[2]))["devices"]
+options = []
+for runtime, group in devices.items():
+    if ".iOS-" not in runtime:
+        continue
+    os = tuple(map(int, runtime.split(".iOS-")[1].split("-")))[:2]
+    if os > version:
+        continue
+    for device in group:
+        if "iPhone" in device["name"] and "Pro" in device["name"]:
+            options.append((os, device["udid"]))
+print(max(options)[1])
+PY
+)
+echo "Testing iOS $sdk on $id"
 xcrun simctl boot "$id"
 xcodebuild -quiet -project NailMeasure.xcodeproj -scheme NailMeasure -configuration Debug \
   -destination "id=$id" -derivedDataPath build/DD CODE_SIGNING_ALLOWED=NO build
