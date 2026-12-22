@@ -62,6 +62,52 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "14,4")).firstMatch.waitForExistence(timeout: 8))
     }
 
+    func testPhaseTwo() {
+        app.terminate()
+        app.launchArguments = ["--optics-fixture", "-screen.useEyes", "YES"]
+        app.launch()
+        tap("settings")
+        XCTAssertTrue(app.switches["useEyes"].firstMatch.waitForExistence(timeout: 12))
+        capture("optics")
+        tap("doneSettings")
+        tap("right")
+        XCTAssertTrue(app.buttons["confirmWidth"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "300 mm")).firstMatch.waitForExistence(timeout: 8))
+        capture("eyes")
+        for _ in 0..<5 { tap("confirmWidth") }
+        tap("finishArch")
+        tap("profile0")
+        XCTAssertTrue(app.buttons["loadProfileFixture"].waitForExistence(timeout: 10))
+        capture("photo")
+        tap("loadProfileFixture")
+        tap("markProfile")
+        let frame = app.descendants(matching: .any)["profileImage"].firstMatch
+        XCTAssertTrue(frame.waitForExistence(timeout: 10))
+        for point in [CGVector(dx: 0.16,dy: 0.58), CGVector(dx: 0.84,dy: 0.58), CGVector(dx: 0.5,dy: 0.44)] {
+            frame.coordinate(withNormalizedOffset: point).tap()
+        }
+        XCTAssertTrue(app.buttons["applyProfile"].waitForExistence(timeout: 10))
+        tap("profile-arrow.up")
+        capture("points")
+        tap("applyProfile")
+        tap("reference0")
+        let field = app.textFields["referenceMM"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("14")
+        tap("recordReference")
+        XCTAssertTrue(app.staticTexts["difference0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Theo cách cũ")).firstMatch.exists)
+        capture("comparison")
+        tap("saveSession")
+        XCTAssertFalse(app.buttons["saveSession"].isEnabled)
+        tap("exitSizing")
+        tap("history")
+        tap("openRecord")
+        XCTAssertTrue(app.staticTexts["difference0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Vòm từ ảnh")).firstMatch.exists)
+    }
+
     func testCalibrationAndTrial() {
         tap("settings")
         tap("calibration")

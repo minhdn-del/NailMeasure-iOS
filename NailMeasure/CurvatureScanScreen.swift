@@ -128,7 +128,7 @@ struct CurvatureScanScreen: View {
         ZStack {
             Group {
                 if let photo {
-                    Image(uiImage: photo).resizable().scaledToFit()
+                    Image(uiImage: photo).resizable().scaledToFill()
                 } else {
                     ProfileDiagram()
                 }
@@ -157,8 +157,10 @@ struct CurvatureScanScreen: View {
     }
 
     private func limited(_ offset: CGSize) -> CGSize {
-        let limit = (zoom-1)/2
-        return CGSize(width: min(limit,max(-limit,offset.width)), height: min(limit,max(-limit,offset.height)))
+        let s = photo?.size ?? CGSize(width: 1,height: 1)
+        let base = max(1,min(s.width,s.height))
+        let x = max(0,(s.width/base*zoom-1)/2), y = max(0,(s.height/base*zoom-1)/2)
+        return CGSize(width: min(x,max(-x,offset.width)), height: min(y,max(-y,offset.height)))
     }
 
     private var adjustments: some View {

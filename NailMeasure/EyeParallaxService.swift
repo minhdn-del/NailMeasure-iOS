@@ -18,7 +18,8 @@ final class EyeParallaxService: ObservableObject {
     private var simulated = false
 
     func reading(defaultMM: Double) -> EyeReading {
-        EyeFilter.reading(distance: distance, timestamp: time, now: ProcessInfo.processInfo.systemUptime,
+        let now = ProcessInfo.processInfo.systemUptime
+        return EyeFilter.reading(distance: distance, timestamp: simulated ? now : time, now: now,
                           enabled: enabled, fallback: defaultMM, simulated: simulated)
     }
 
