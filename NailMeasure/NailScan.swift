@@ -19,6 +19,22 @@ struct NailTarget: Hashable, Identifiable {
 // frame goes to hand pose and calibration. Neither uses display coordinates.
 struct NailWindow {
     let aspect, fraction: Double
+
+    // Keep the model's field of view approximately constant as the phone moves.
+    // These values describe the surrounding crop, never a nail dimension.
+    static func square(width: Int, height: Int, lens: Calibration, cm: Int?, finger: Int) -> NailWindow {
+        let aspect = Double(width) / Double(height)
+        let span = (lens.ray(Point(0.55,0.5))-lens.ray(Point(0.45,0.5))).length
+        var fraction = 0.20
+        if let cm, (16...46).contains(cm), span.isFinite, span > 0 {
+            let fieldMM = span * 10 * Double(cm * 10)
+            let contextMM = finger == 0 ? 44.0 : (finger == 4 ? 30.0 : 36.0)
+            fraction = min(0.30,max(0.09,contextMM / fieldMM))
+        }
+        let pixels = (Double(width) * fraction / 2).rounded() * 2
+        return NailWindow(aspect:aspect,fraction:pixels / Double(width))
+    }
+
     func global(_ local: Point) -> Point {
         Point(0.5 + (local.x-0.5)*fraction, 0.5 + (local.y-0.5)*fraction*aspect)
     }
@@ -35,6 +51,7 @@ struct NailSample {
     let reading: Reading
     let center: Point
     let tilt: NailTilt
+    var windowFraction = 0.20
 }
 
 enum ScanSignal {
@@ -43,7 +60,7 @@ enum ScanSignal {
 }
 
 enum ScanHint: Equatable {
-    case seek, upright, showHand, wrongHand, wrongFinger, closer, farther, focus, light, glare
+    case seek, centerNail, upright, showHand, wrongHand, wrongFinger, closer, farther, focus, light, glare
     case still, depth, flat, rollLeft, rollRight, ease, slow, model
 }
 
@@ -73,6 +90,12 @@ struct NailScan {
         AngleCoverage(front:Double(front.count)/Double(frontCount),
                       left:Double(left.count)/Double(sideCount),
                       right:Double(right.count)/Double(sideCount))
+    }
+
+    // Lock zoom after the front measurements and leave room to turn the finger.
+    var previewFraction: Double {
+        guard front.count == frontCount else { return 0.28 }
+        return min(0.28,max(0.12,median(front.map(\.windowFraction))*1.13))
     }
 
     private func median(_ values: [Double]) -> Double {

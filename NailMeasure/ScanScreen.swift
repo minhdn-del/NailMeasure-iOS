@@ -4,6 +4,7 @@ extension ScanHint {
     func message(for digit: NailTarget) -> String {
         switch self {
         case .seek: return "Đưa móng vào vòng"
+        case .centerNail: return "Căn móng vào giữa"
         case .showHand: return "Xòe nhẹ các ngón"
         case .upright: return "Hướng đầu ngón lên trên"
         case .wrongHand: return digit.hand == 0 ? "Đổi sang tay trái" : "Đổi sang tay phải"
@@ -25,6 +26,8 @@ extension ScanHint {
     }
     var assistance: String {
         switch self {
+        case .centerNail:
+            return "Hướng mặt móng về camera và tách nhẹ các ngón."
         case .seek, .wrongFinger, .showHand, .wrongHand, .upright:
             return "Để lộ cả bàn tay, đưa một móng vào giữa."
         case .glare, .light, .focus:

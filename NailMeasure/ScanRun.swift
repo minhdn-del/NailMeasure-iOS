@@ -147,7 +147,7 @@ struct ScanRun: View {
         if camera.ready {
             GeometryReader { proxy in
                 let side = proxy.size.width
-                let zoom = scan.coverage.front == 1 ? 1/0.24 : 1/0.37
+                let zoom = 1/scan.previewFraction
                 LivePreview(session:camera.session)
                     .frame(width:side,height:side/0.75)
                     .scaleEffect(zoom)

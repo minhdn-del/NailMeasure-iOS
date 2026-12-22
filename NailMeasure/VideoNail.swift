@@ -33,20 +33,31 @@ extension Detection {
 
         let full = CIImage(cvPixelBuffer:buffer).oriented(orientation)
         let extent = full.extent
-        let size = (extent.width*0.24/2).rounded()*2
-        let rect = CGRect(x:extent.midX-size/2,y:extent.midY-size/2,width:size,height:size)
-        let crop = NailWindow(aspect:extent.width/extent.height, fraction:size/extent.width)
-        let axes = Self.axes(hand,confidence:0.38).map {
-            FingerAxis(finger:$0.finger,tip:crop.local($0.tip),joint:crop.local($0.joint))
-        }
+        let whole = Self.axes(hand,confidence:0.38)
         let center = Point(0.5,0.5)
         func distance(_ axis: FingerAxis) -> Double {
-            (axis.tip*0.7 + axis.joint*0.3 - center).length
+            let offset = axis.tip*0.7 + axis.joint*0.3 - center
+            return hypot(offset.x,offset.y*extent.height/extent.width)
         }
-        guard let axis = axes.min(by:{ distance($0) < distance($1) }),
-              distance(axis) < 0.32 else { return .issue(.seek) }
+        guard let nearest = whole.min(by:{ distance($0) < distance($1) }) else {
+            return .issue(.showHand)
+        }
+        let cm = grid.centerCentimeters
+        if let cm {
+            if cm < 19 { return .issue(.farther) }
+            if cm > 38 { return .issue(.closer) }
+        }
+        let crop = NailWindow.square(width:Int(extent.width),height:Int(extent.height),
+                                     lens:grid.lens,cm:cm,finger:nearest.finger)
+        guard distance(nearest) < 0.36*crop.fraction else { return .issue(.seek) }
+        let axes = whole.map {
+            FingerAxis(finger:$0.finger,tip:crop.local($0.tip),joint:crop.local($0.joint))
+        }
+        guard let axis = axes.first(where:{ $0.finger == nearest.finger }) else { return .issue(.showHand) }
         let direction = axis.joint - axis.tip
         guard direction.y > direction.length*0.6 else { return .issue(.upright) }
+        let size = (extent.width*crop.fraction).rounded()
+        let rect = CGRect(x:extent.midX-size/2,y:extent.midY-size/2,width:size,height:size)
         guard let image = context.createCGImage(full,from:rect) else { return .issue(.focus) }
         let proposals: [Proposal]
         do { proposals = try regions(image,axes:axes,closeUp:true) }
@@ -55,17 +66,13 @@ extension Detection {
         guard nearby.count <= 1 else { return .issue(.wrongFinger) }
         guard let nail = nearby.first else {
             if let edges = Edges(image), let issue = edges.exposureIssue { return .issue(issue) }
-            if let cm = grid.centerCentimeters {
-                if cm < 19 { return .issue(.farther) }
-                if cm > 38 { return .issue(.closer) }
-            }
-            return .issue(.seek)
+            return .issue(.centerNail)
         }
         guard nail.finger == axis.finger else { return .issue(.showHand) }
         guard let edges = Edges(image) else { return .issue(.focus) }
         let local = edges.adjust(nail.marks)
         guard (local.center-center).length < 0.18,
-              local.points.allSatisfy({ ($0-center).length < 0.445 }) else { return .issue(.seek) }
+              local.points.allSatisfy({ ($0-center).length < 0.445 }) else { return .issue(.centerNail) }
         if let issue = edges.scanIssue(local) { return .issue(issue) }
         let marks = crop.global(local)
         do {
@@ -75,7 +82,8 @@ extension Detection {
                 return .issue(.depth)
             }
             let target = NailTarget(hand:side,finger:axis.finger)
-            return .sample(NailSample(target:target,reading:reading,center:marks.center,tilt:tilt))
+            return .sample(NailSample(target:target,reading:reading,center:marks.center,tilt:tilt,
+                                      windowFraction:crop.fraction))
         } catch MeasurementError.range {
             if let cm = grid.centerCentimeters { return .issue(cm < 19 ? .farther : .closer) }
             return .issue(.depth)

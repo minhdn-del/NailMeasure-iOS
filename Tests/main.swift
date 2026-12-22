@@ -86,6 +86,26 @@ let window = NailWindow(aspect: 0.75, fraction: 0.24)
 check(window.global(Point(0.5,0.5)) == Point(0.5,0.5), "square crop centered")
 check(equal(window.global(Point(1,0)).y,0.41), "portrait crop converted with sensor aspect")
 check((window.local(window.global(marks.tip))-marks.tip).length < 1e-8, "crop round trip")
+func scanWindow(_ cm: Int?, _ finger: Int = 1) -> NailWindow {
+    NailWindow.square(width:1440,height:1920,lens:lens,cm:cm,finger:finger)
+}
+for distance in [19,25,32,38] {
+    let w = scanWindow(distance)
+    check(abs(w.fraction*Double(distance*10)-36) <= 0.3, "calibrated crop at \(distance) cm")
+    let localMarks = Marks(left:w.local(marks.left),right:w.local(marks.right),
+                           tip:w.local(marks.tip),base:w.local(marks.base))
+    let recovered = try grid.read(w.global(localMarks))
+    check(equal(reading.width,recovered.width) && equal(reading.length,recovered.length),
+          "display magnification leaves metric results intact at \(distance) cm")
+}
+check(scanWindow(25,4).fraction < scanWindow(25).fraction &&
+      scanWindow(25).fraction < scanWindow(25,0).fraction, "context fits little finger and thumb")
+check(equal(scanWindow(nil).fraction,0.2) && equal(scanWindow(156).fraction,0.2),
+      "missing guidance cannot suggest an extreme crop")
+let upright = Calibration(width:3000,height:4000,fx:3000,fy:3000,cx:1500,cy:2000,
+                          center:Point(1500,2000),table:[],rotated:false)
+let unrotated = NailWindow.square(width:1440,height:1920,lens:upright,cm:25,finger:1)
+check(equal(unrotated.fraction,scanWindow(25).fraction),"crop follows the sensor orientation")
 
 // Increasing optical depth on the upright right edge corresponds to rolling right.
 // A translated planar patch still has zero slope.
@@ -149,6 +169,8 @@ feed(signal(0,width:.nan))
 check(scan.result == nil && scan.coverage.total == 0, "nonfinite reading")
 feed(signal(0), 4)
 check(scan.coverage.front == 1 && scan.result == nil, "stable front first")
+let acceptedZoom = scan.previewFraction
+check(acceptedZoom < NailScan(target:index).previewFraction,"zoom follows the verified front group")
 for _ in 0..<10 { scan.ingest(signal(-0.33),at:time) }
 check(scan.coverage.left == 0, "reject replayed timestamps")
 feed(signal(0,x:0.51), 15)
@@ -157,6 +179,7 @@ feed(signal(0.32,width:11.4), 3)
 check(scan.coverage.right == 1 && scan.hint == .rollLeft, "right first accepted")
 feed(.issue(.light), 2)
 check(scan.coverage.right == 1 && scan.result == nil, "brief light interruption preserves completed angle")
+check(equal(scan.previewFraction,acceptedZoom),"no zoom hunting while rolling")
 feed(signal(-0.34,width:11.2), 2)
 check(scan.result == nil && scan.coverage.total < 1, "no early success")
 feed(signal(-0.34,width:11.2))
@@ -230,7 +253,7 @@ check(Regions.find(mask:large,side:128,aspect:1,axes:[],closeUp:true).count == 1
 for x in 0..<38 { large[60*128+x] = 0.97 }
 check(Regions.find(mask:large,side:128,aspect:1,axes:[],closeUp:true).isEmpty,"reject clipped component")
 
-for fault in [ScanHint.focus, .depth, .glare, .light, .slow, .model] {
+for fault in [ScanHint.focus, .depth, .glare, .light, .slow, .model, .centerNail] {
     scan = NailScan(target:index)
     feed(signal(0),4)
     feed(signal(-0.3),3)
