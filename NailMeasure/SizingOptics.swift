@@ -5,7 +5,17 @@ struct EyeReading: Codable, Equatable {
     enum Origin: String, Codable { case camera, fallback, manualDefault, simulation }
     let mm: Double
     let origin: Origin
-    var valid: Bool { (200...500).contains(mm) }
+    var customIPD: Bool? = nil
+    var valid: Bool { (200...500).contains(mm) && (customIPD != true || origin == .camera) }
+}
+
+enum PupilDistance {
+    static func parse(_ text: String) -> Double? {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard input.allSatisfy({ $0.isNumber || $0 == "." }),
+              let value = Double(input), (40...85).contains(value) else { return nil }
+        return (value * 10).rounded() / 10
+    }
 }
 
 struct EyeFilter {

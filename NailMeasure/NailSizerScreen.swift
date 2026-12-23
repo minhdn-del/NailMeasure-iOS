@@ -83,6 +83,8 @@ struct NailSizerScreen: View {
     let record: (Double?, Double, Bool, Double, EyeReading) -> Void
     @StateObject private var eyes = EyeParallaxService()
     @AppStorage("screen.useEyes") private var useEyes = false
+    @AppStorage("screen.pd") private var pd = 0.0
+    private var personal: Bool { (40...85).contains(pd) }
     private var trackEyes: Bool { useEyes && !mode.trial }
     @Environment(\.scenePhase) private var phase
     @AppStorage("screen.bright") private var bright = true
@@ -91,6 +93,7 @@ struct NailSizerScreen: View {
     @State private var sideways = false
     @State private var started = ProcessInfo.processInfo.systemUptime
     @State private var showHelp = false
+    @State private var tiltWarning = false
     private var target: Int { mode.targets[slot] }
     @Environment(\.dynamicTypeSize) private var typeSize
     private var direction: String {
@@ -172,6 +175,12 @@ struct NailSizerScreen: View {
         .onChange(of: useEyes) { _,_ in updateScreen() }
         .onChange(of: phase) { _,_ in updateScreen() }
         .onChange(of: bright) { _,_ in updateScreen() }
+        .alert("iPhone đang nghiêng", isPresented: $tiltWarning) {
+            Button("Căn lại", role: .cancel) {}
+            Button("Vẫn ghi nhận") { save(opening) }
+        } message: {
+            Text("Đặt máy nằm phẳng và nhìn thẳng xuống để kiểm tra lại hai mép móng.")
+        }
         .alert("Đặt ngón tay", isPresented: $showHelp) {
             Button("Đã hiểu") {}
         } message: {
@@ -246,11 +255,17 @@ struct NailSizerScreen: View {
     }
 
     private func confirm(_ value: Double?) {
+        if value != nil && service.tilted { tiltWarning = true; return }
+        save(value)
+    }
+    private func save(_ value: Double?) {
+        var reading = eyes.reading(defaultMM: engine.eyeMM)
+        if reading.origin == .camera { reading.customIPD = personal }
         record(value.map { ($0*10).rounded()/10 }, shift, sideways, ProcessInfo.processInfo.systemUptime-started,
-               eyes.reading(defaultMM: engine.eyeMM))
+               reading)
     }
     private func updateScreen() {
-        if trackEyes && phase == .active { eyes.start(ipd: engine.assumedIPD) } else { eyes.stop() }
+        if trackEyes && phase == .active { eyes.start(ipd: personal ? pd : engine.assumedIPD) } else { eyes.stop() }
         if phase == .active { service.start(bright: bright) } else { service.stop() }
     }
 }

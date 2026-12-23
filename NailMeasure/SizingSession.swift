@@ -129,7 +129,7 @@ struct SizingSession: Identifiable, Codable {
             value.map { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
         }
         func field(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        var lines = ["session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review,one_tick_boundary,eye_mm,eye_source,arch_ratio,arch_factor,baseline_arc_mm,reference_arc_mm,error_mm"]
+        var lines = ["session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review,one_tick_boundary,eye_mm,eye_source,arch_ratio,arch_factor,baseline_arc_mm,reference_arc_mm,error_mm,personal_pd"]
         for (i,row) in attempts.enumerated() {
             let current = attempts.lastIndex { $0.slot == row.slot } == i
             let estimate = current ? estimates[row.target] : nil
@@ -144,7 +144,7 @@ struct SizingSession: Identifiable, Codable {
             let error = estimate.flatMap { e in ref.map { e.arc - $0 } }
             fields += [number(row.eye?.mm), row.eye?.origin.rawValue ?? "",
                        number(current ? profiles?[row.target] : nil), number(estimate?.factor),
-                       number(estimate?.baselineArc), number(ref), number(error)]
+                       number(estimate?.baselineArc), number(ref), number(error), row.eye?.customIPD.map { String($0) } ?? ""]
             lines.append(fields.map(field).joined(separator: ","))
         }
         return lines.joined(separator: "\r\n")

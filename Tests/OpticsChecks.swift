@@ -14,6 +14,10 @@ func opticsChecks() throws {
             }
         }
     }
+    check(PupilDistance.parse(" 63,5 ") == 63.5 && PupilDistance.parse("60.5") == 60.5, "local decimal PD")
+    check(["", "nan", "6e1", "-60", "39.9", "86", "3.5.4"].allSatisfy { PupilDistance.parse($0) == nil }, "reject invalid PD")
+    check(EyeFilter.distance(focalPixels: 900, separationPixels: 186, ipd: 65, yaw: 0, pitch: 0) == 900.0*65/186, "personal PD changes distance")
+    check(!EyeReading(mm: 330, origin: .fallback, customIPD: true).valid, "do not attribute PD to fallback")
     func distance(_ pixels: Double, yaw: Double = 0, pitch: Double = 0) -> Double? {
         EyeFilter.distance(focalPixels: 900, separationPixels: pixels, ipd: 62, yaw: yaw, pitch: pitch)
     }
@@ -56,6 +60,14 @@ func opticsChecks() throws {
     check(equal(scanned.arc, normal.flat*2.9*atan(0.4)), "replace both curvature factors")
     check(scanned.arc != normal.arc && scanned.baselineArc == normal.baselineArc, "independent control estimate")
     check(run.estimates[7]?.factor == 1.14, "profile does not cross fingers")
+    run.setReference(scanned.arc + 0.3, target: 6)
+    check(!run.referenceNeedsReview(6), "reference lower boundary inclusive")
+    run.setReference(scanned.arc + 0.31, target: 6)
+    check(run.referenceNeedsReview(6) && run.flags.contains(6), "short estimate merits review")
+    run.setReference(scanned.arc - 0.51, target: 6)
+    check(run.referenceNeedsReview(6), "long estimate merits review")
+    run.setReference(scanned.arc - 0.50, target: 6)
+    check(!run.referenceNeedsReview(6), "reference upper boundary inclusive")
     run.setReference(12, target: 6)
     run.setReference(.infinity, target: 6)
     check(run.references?[6] == 12 && run.csv.contains("\"camera\"") && run.csv.contains("\"0.2000\""), "CSV reference and source")

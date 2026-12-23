@@ -124,20 +124,46 @@ struct CurvatureScanScreen: View {
         }
     }
 
+    private func imageLayer(side: CGFloat) -> some View {
+        Group {
+            if let photo {
+                Image(uiImage: photo).resizable().scaledToFill()
+            } else {
+                ProfileDiagram()
+            }
+        }
+        .frame(width: side, height: side)
+        .scaleEffect(zoom)
+        .offset(x: (pan.width+drag.width)*side, y: (pan.height+drag.height)*side)
+    }
+
+    // Reuse the displayed crop and its exact transforms so picked points and the reticle agree.
+    private func loupe(_ point: CGPoint, side: CGFloat) -> some View {
+        let diameter = min(108, side * 0.32)
+        return imageLayer(side: side)
+            .offset(x: (0.5-point.x)*side, y: (0.5-point.y)*side)
+            .scaleEffect(2.5)
+            .frame(width: diameter, height: diameter)
+            .background(Color.nailInk)
+            .clipShape(Circle())
+            .overlay {
+                Circle().stroke(.white, lineWidth: 2)
+                Image(systemName: "plus").font(.title3.bold()).foregroundStyle(.yellow).shadow(color: .black, radius: 1)
+            }
+            .shadow(color: .black.opacity(0.5), radius: 4)
+            .position(x: point.x < 0.5 ? side-diameter/2-10 : diameter/2+10,
+                      y: point.y < 0.35 ? side-diameter/2-10 : diameter/2+10)
+            .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     private func viewport(side: CGFloat) -> some View {
         ZStack {
-            Group {
-                if let photo {
-                    Image(uiImage: photo).resizable().scaledToFill()
-                } else {
-                    ProfileDiagram()
-                }
-            }
-            .frame(width: side, height: side)
-            .scaleEffect(zoom)
-            .offset(x: (pan.width+drag.width)*side, y: (pan.height+drag.height)*side)
+            imageLayer(side: side)
             if marking {
                 ProfileOverlay(points: $points, selected: $selected, side: side)
+                if let point = points.indices.contains(selected) ? points[selected] : points.last {
+                    loupe(point, side: side)
+                }
             }
         }
         .frame(width: side, height: side)
@@ -187,7 +213,7 @@ struct CurvatureScanScreen: View {
                     .disabled(i > points.count)
             }
         }
-        HStack(spacing: 14) {
+        HStack(spacing: 8) {
             Button("Căn ảnh") { marking = false; points = []; selected = 0 }
             Spacer()
             nudge("arrow.left", -1, 0, side)
@@ -201,7 +227,7 @@ struct CurvatureScanScreen: View {
                 .font(.headline.monospacedDigit())
             Button("Áp dụng cho ngón này") { apply(alpha); dismiss() }
                 .buttonStyle(MintButton()).accessibilityIdentifier("applyProfile")
-            Text("Kéo từng mốc để sửa. Vòm được ước tính theo cung tròn.").font(.footnote).foregroundStyle(.secondary)
+            Text("Kính lúp 2,5× theo mốc đang chọn. Dùng mũi tên để chỉnh từng điểm.").font(.footnote).foregroundStyle(.secondary)
         } else {
             Text(instruction).foregroundStyle(points.count == 3 ? Color.yellow : .white)
                 .multilineTextAlignment(.center)
@@ -221,7 +247,7 @@ struct CurvatureScanScreen: View {
             guard points.indices.contains(selected) else { return }
             let p = points[selected]
             points[selected] = CGPoint(x: min(1,max(0,p.x+x/side)), y: min(1,max(0,p.y+y/side)))
-        } label: { Image(systemName: icon).frame(width: 40,height: 44) }
+        } label: { Image(systemName: icon).frame(width: 44,height: 44) }
             .disabled(!points.indices.contains(selected))
             .accessibilityIdentifier("profile-" + icon)
     }
@@ -253,6 +279,12 @@ private struct ProfileOverlay: View {
                 chord.move(to: pts[0])
                 chord.addLine(to: pts[1])
                 ctx.stroke(chord, with: .color(.white), style: StrokeStyle(lineWidth: 1, dash: [5,4]))
+                let dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y
+                let mid = CGPoint(x: (pts[0].x + pts[1].x)/2, y: (pts[0].y + pts[1].y)/2)
+                var axis = Path()
+                axis.move(to: mid)
+                axis.addLine(to: CGPoint(x: mid.x + dy/2, y: mid.y - dx/2))
+                ctx.stroke(axis, with: .color(.yellow.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3,4]))
                 if let ratio = try? ArchProfile.ratio(points) {
                     let a = pts[0], b = pts[1]
                     let dx = b.x-a.x, dy = b.y-a.y

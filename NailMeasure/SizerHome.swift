@@ -60,6 +60,8 @@ struct SizerHome: View {
     @State private var history = false
     @State private var calibrate = false
     @State private var options = false
+    @State private var editPD = false
+    @AppStorage("screen.pd") private var pd = 0.0
     @State private var pendingTrial: SizingMode?
     @AppStorage("screen.useEyes") private var useEyes = false
     @AppStorage("screen.bright") private var bright = true
@@ -72,7 +74,7 @@ struct SizerHome: View {
                         Spacer(minLength: 0)
                         NailDemo()
                         Text("Đo trên màn hình").font(.largeTitle.bold())
-                        Text("Đặt iPhone nằm phẳng, cạnh dưới gần bạn. Đặt ngón từ dưới lên, móng hướng lên trời. Dùng tay kia căn hai vạch sát mép móng.")
+                        Text("Đặt iPhone nằm phẳng, cạnh dưới gần bạn. Đặt ngón từ dưới lên, mặt móng hướng lên. Dùng tay kia căn hai vạch sát mép móng.")
                             .foregroundStyle(.secondary).frame(maxWidth: 350)
                         Spacer(minLength: 0)
                         if service.engine == nil || service.catalog == nil {
@@ -130,6 +132,11 @@ struct SizerHome: View {
                         Section {
                             Toggle("Ước tính khoảng cách mắt", isOn: $useEyes)
                                 .accessibilityIdentifier("useEyes")
+                            if useEyes, let engine = service.engine {
+                                Button { editPD = true } label: {
+                                    LabeledContent("Khoảng cách đồng tử", value: pd == 0 ? "Mặc định \(Int(engine.assumedIPD)) mm" : "\(decimalMM(pd)) mm")
+                                }.accessibilityIdentifier("editPD")
+                            }
                         } header: { Text("Camera trước • Thử nghiệm") } footer: {
                             Text("Chỉ bật trong lúc căn móng. Để thoáng ống kính trên cùng, nhìn thẳng xuống. Khi không đủ tín hiệu, ứng dụng dùng 330 mm. Ảnh mặt chỉ xử lý trên máy.")
                         }
@@ -146,6 +153,7 @@ struct SizerHome: View {
                     }
                     .navigationTitle("Tùy chọn").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Xong") { options = false }.accessibilityIdentifier("doneSettings") }
+                    .sheet(isPresented: $editPD) { PupilSettings(saved: $pd) }
                     .sheet(isPresented: $calibrate) { calibration }
                 }
             }
