@@ -45,6 +45,66 @@ func opticsChecks() throws {
     check(ratio(left,right,CGPoint(x: 0.5,y: 0.9)) == nil, "inverted arch")
     check(ratio(left,right,CGPoint(x: 0.5,y: 0.1)) == nil, "impossible height")
     check(ratio(left,right,CGPoint(x: 0.25,y: 0.4)) == nil, "off center")
+    // Marks on a round edge of a known height: both ends and a third place along the chord,
+    // in a picture that may be rolled, zoomed and moved.
+    func round(_ rise: Double, at u: Double, roll: Double = 0, zoom: Double = 0.5) -> [CGPoint] {
+        let radius = (0.25 + rise*rise) / (2*rise)
+        let up = (radius*radius - (u-0.5)*(u-0.5)).squareRoot() - radius + rise
+        func place(_ x: Double, _ y: Double) -> CGPoint {
+            let across: Double = x*cos(roll) + y*sin(roll)
+            let down: Double = x*sin(roll) - y*cos(roll)
+            return CGPoint(x: 0.5 + zoom*across, y: 0.55 + zoom*down)
+        }
+        return [place(-0.5, 0), place(0.5, 0), place(u-0.5, up)]
+    }
+    for rise in [0.12, 0.2, 0.23, 0.29] {
+        for u in [0.33, 0.42, 0.5, 0.6, 0.67] {
+            for roll in [-0.3, 0, 0.26] {
+                let found = try? ArchProfile.ratio(round(rise, at: u, roll: roll))
+                check(abs((found ?? -1) - rise) < 1e-9, "one curve from any place on a round edge")
+            }
+        }
+    }
+    // The height of the third mark alone would read this nail 1.7 % short along its curve.
+    let beside = round(0.23, at: 0.65)
+    let plain = Double(beside[0].y - beside[2].y) / Double(beside[1].x - beside[0].x)
+    let short = NailSizingEngine.curvatureFactor(height: plain, chord: 1)! / NailSizingEngine.curvatureFactor(height: 0.23, chord: 1)!
+    check(abs(plain - 0.2127) < 0.0002 && abs(short - 0.9833) < 0.0003, "a mark beside the top lies lower than the top")
+    check(abs((try ArchProfile.ratio(beside)) - 0.23) < 1e-9, "the circle through the marks finds the top again")
+    // A picture rolled by 15 degrees puts its highest point there.
+    let rolled = round(0.23, at: 0.5 + (0.25 + 0.23*0.23)/0.46*sin(15 * Double.pi/180), roll: 15 * Double.pi/180)
+    check(abs((try ArchProfile.ratio(rolled)) - 0.23) < 1e-9 && rolled[2].y < rolled[0].y, "a rolled picture gives the same curve")
+    check(ArchProfile.rise(along: 0.4, above: 0) == 0 && ratio(left, right, CGPoint(x: 0.45, y: 0.5)) == 0, "a mark on the chord is a flat nail")
+    let faint = ArchProfile.rise(along: 0.4, above: 1e-7)
+    check(faint.isFinite && abs(faint - 0.25e-7/0.24) < 1e-12, "a nearly flat nail stays exact")
+    check(ArchProfile.rise(along: 0.5, above: 0.5) == 0.5 && equal(ArchProfile.rise(along: 0.35, above: 0.47), 0.4930), "up to half a circle")
+    check(ratio(CGPoint(x: 0.2,y: 0.6), CGPoint(x: 0.8,y: 0.6), CGPoint(x: 0.41,y: 0.306)) == nil, "more than half a circle beside the middle")
+    for u in [0.0, 0.33, 0.5, 0.8, 1] {
+        let radius = (0.25 + 0.23*0.23) / 0.46
+        check(abs(ArchProfile.height(0.23, at: u) - ((radius*radius - (u-0.5)*(u-0.5)).squareRoot() - radius + 0.23)) < 1e-12,
+              "the drawn curve is the measured circle")
+    }
+    check(ArchProfile.height(0.23, at: 0) < 1e-12 && ArchProfile.height(0.23, at: 0.5) == 0.23 && ArchProfile.height(0, at: 0.3) == 0,
+          "the drawn curve starts at the ends and peaks in the middle")
+    let third = round(0.2, at: 0.61)
+    let along = Double(third[2].x - third[0].x) / Double(third[1].x - third[0].x)
+    check(abs(ArchProfile.height(0.2, at: along) - Double(third[0].y - third[2].y) / Double(third[1].x - third[0].x)) < 1e-9,
+          "the drawn curve passes through the third mark")
+
+    // The camera's lean is the share of gravity along its line of sight, whichever way the phone is turned.
+    check(ArchProfile.lean(gravity: 0) == 0 && equal(ArchProfile.lean(gravity: -sin(15 * Double.pi / 180)), 15)
+          && equal(ArchProfile.lean(gravity: 0.5), 30) && equal(ArchProfile.lean(gravity: -1.2), 90),
+          "lean of the phone from gravity")
+    // A camera that looks down sees the curve lowered by the cosine. This is why the shutter waits past 15 degrees.
+    func shortfall(_ rise: Double, _ degrees: Double) -> Double {
+        let seen: Double = NailSizingEngine.curvatureFactor(height: rise * cos(degrees * Double.pi / 180), chord: 1) ?? 0
+        let real: Double = NailSizingEngine.curvatureFactor(height: rise, chord: 1) ?? 1
+        return 1 - seen / real
+    }
+    check(shortfall(0.23, ArchProfile.steady) > 0.007 && shortfall(0.23, ArchProfile.steady) < 0.008,
+          "a medium curve reads under one percent short at the steady limit")
+    check(shortfall(0.29, ArchProfile.steady) < 0.012, "a high curve stays near one percent at the steady limit")
+    check(shortfall(0.23, 30) > 0.028 && shortfall(0.23, 30) < 0.030, "the same curve reads about three percent short at thirty degrees")
     let json = try Data(contentsOf: URL(fileURLWithPath: "NailMeasure/nail_size_charts.json"))
     let engine = try NailSizingEngine.load(json)
     let screen = PhysicalDisplay(model: "test", points: 390, pixels: 1170, ppi: 460, revision: "1")
@@ -60,6 +120,19 @@ func opticsChecks() throws {
     check(equal(scanned.arc, normal.flat*2.9*atan(0.4)), "replace both curvature factors")
     check(scanned.arc != normal.arc && scanned.baselineArc == normal.baselineArc, "independent control estimate")
     check(run.estimates[7]?.factor == 1.14, "profile does not cross fingers")
+    // A photo of one nail says which drawing fits the hand. It never changes another finger by itself.
+    check(equal(engine.level(alpha: engine.rise(.high, finger: 1), finger: 1)!, 1.06) && engine.level(alpha: 0.2, finger: 7) == nil,
+          "a photographed curve next to the usual one of its finger")
+    check(Arch.allCases.allSatisfy { engine.nearest(engine.curvature[$0.rawValue]!) == $0 }
+          && engine.nearest(0.974) == .flat && engine.nearest(0.976) == .normal && engine.nearest(1.031) == .high,
+          "the closest of the three drawings")
+    check(!engine.unusual(0.9) && engine.unusual(0.89) && !engine.unusual(1.11) && engine.unusual(1.12), "a curve far outside the drawings")
+    check(run.photographed(engine) == .flat && equal(engine.level(alpha: 0.2, finger: 1)!, 0.96795), "one photo names a drawing for the hand")
+    run.applyProfile(engine.rise(.high, finger: 4), target: 9, engine: engine)
+    check(run.photographed(engine) == .normal && run.arches[7] == .normal && run.estimates[7]?.factor == 1.14, "two photos share one hint")
+    run.choose(.normal, target: 9, engine: engine)
+    check(run.photographed(engine) == .flat && SizingSession(mode: .left, display: screen, engine: engine).photographed(engine) == nil,
+          "the hint follows the photos that are left")
     run.setReference(scanned.arc + 0.3, target: 6)
     check(!run.referenceNeedsReview(6), "reference lower boundary inclusive")
     run.setReference(scanned.arc + 0.31, target: 6)

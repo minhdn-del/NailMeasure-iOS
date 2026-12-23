@@ -145,6 +145,27 @@ struct NailSizingEngine: Decodable {
         return (low + high) / 2
     }
 
+    /// How strongly a photographed nail arches next to the usual nail of that finger. The middle drawing is one.
+    func level(alpha: Double, finger: Int) -> Double? {
+        guard fingers.indices.contains(finger),
+              let measured = Self.curvatureFactor(height: alpha, chord: 1) else { return nil }
+        return measured / fingers[finger].factor
+    }
+
+    /// The drawing closest to a level.
+    func nearest(_ level: Double) -> Arch {
+        func gap(_ arch: Arch) -> Double { abs((curvature[arch.rawValue] ?? 1) - level) }
+        return Arch.allCases.min { gap($0) < gap($1) } ?? .normal
+    }
+
+    /// Further outside the three drawings than they lie apart. The marks deserve a second look.
+    func unusual(_ level: Double) -> Bool {
+        let known = Arch.allCases.compactMap { curvature[$0.rawValue] }
+        guard let low = known.min(), let high = known.max(), high > low else { return false }
+        let step = (high - low) / 2
+        return level < low - step || level > high + step
+    }
+
     // Sizes that do not fit the rest of the same person's hands.
     static func doubts(_ values: [Int: Double]) -> [Int: [SizingIssue]] {
         var found = [Int: [SizingIssue]]()

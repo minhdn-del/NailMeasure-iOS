@@ -204,6 +204,14 @@ struct SizingSession: Identifiable, Codable {
         recalculate(engine)
     }
 
+    /// The drawing that the photographed nails point to. A hint for the fingers without a photo.
+    func photographed(_ engine: NailSizingEngine) -> Arch? {
+        let levels = (profiles ?? [:]).sorted { $0.key < $1.key }
+            .compactMap { engine.level(alpha: $0.value, finger: $0.key % 5) }
+        guard !levels.isEmpty else { return nil }
+        return engine.nearest(levels.reduce(0, +) / Double(levels.count))
+    }
+
     mutating func setReference(_ mm: Double?, target: Int) {
         guard estimates[target] != nil, mm.map({ (1...40).contains($0) }) ?? true else { return }
         if references == nil { references = [:] }
