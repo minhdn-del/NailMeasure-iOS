@@ -7,129 +7,161 @@ extension ScanHint {
         case .moveRight: return "Dịch máy sang phải"
         case .moveUp: return "Dịch máy về đầu ngón"
         case .moveDown: return "Dịch máy về cổ tay"
-        case .seek: return "Đưa móng vào vòng"
-        case .centerNail: return "Căn móng vào giữa"
-        case .showHand: return "Xòe nhẹ các ngón"
+        case .seek: return "Đặt móng vào khung"
+        case .centerNail: return "Chưa thấy trọn móng"
+        case .showHand: return "Chỉ để một móng ở giữa"
         case .upright: return "Hướng đầu ngón lên trên"
         case .wrongHand: return digit.hand == 0 ? "Đổi sang tay trái" : "Đổi sang tay phải"
         case .wrongFinger: return "Đổi sang \(digit.title.lowercased())"
         case .closer: return "Đưa máy gần hơn"
         case .farther: return "Đưa máy ra xa"
-        case .focus: return "Giữ yên để lấy nét"
+        case .focus: return "Mép móng chưa rõ"
         case .light: return "Thêm ánh sáng"
-        case .glare: return "Tránh ánh đèn phản chiếu"
-        case .still: return "Giữ yên một chút"
-        case .depth: return "Giữ máy ổn định"
-        case .flat: return "Hướng mặt móng về máy"
-        case .rollLeft: return "Lăn nhẹ sang trái"
-        case .rollRight: return "Lăn nhẹ sang phải"
-        case .ease: return "Nghiêng ít hơn"
-        case .slow: return "Chậm lại một chút"
-        case .model: return "Chưa thể nhận diện móng"
+        case .glare: return "Móng đang bị lóa"
+        case .still: return "Giữ yên như vậy"
+        case .depth: return "Độ sâu chưa ổn định"
+        case .calibration: return "Thiếu dữ liệu LiDAR"
+        case .sparse: return "Thiếu điểm trên móng"
+        case .uneven: return "Khó xác định độ nghiêng"
+        case .outline: return "Chưa xác định được mép"
+        case .flat: return "Móng đang nghiêng"
+        case .slow: return "Ảnh về quá chậm"
+        case .model: return "Chưa chạy được AI"
+        case .unstable: return "Số đo còn dao động"
         }
     }
     var assistance: String {
         switch self {
         case .moveLeft, .moveRight, .moveUp, .moveDown:
-            return "Giữ tay yên, dịch điện thoại theo mũi tên."
-        case .centerNail:
-            return "Hướng mặt móng về camera và tách nhẹ các ngón."
-        case .seek, .wrongFinger, .showHand, .wrongHand, .upright:
-            return "Để lộ cả bàn tay, đưa một móng vào giữa."
+            return "Giữ tay yên, dịch điện thoại một chút để căn giữa."
+        case .showHand, .centerNail, .outline:
+            return "Tách nhẹ các ngón để lộ cả hai mép, đầu và gốc móng."
+        case .wrongHand, .wrongFinger, .upright:
+            return "Úp tay như hình, đưa móng được tô xanh vào giữa."
         case .glare, .light, .focus:
-            return "Thử gần cửa sổ, tránh bóng đèn chiếu thẳng."
-        case .rollLeft, .rollRight, .ease:
-            return "Giữ máy yên, nghiêng nhẹ cả bàn tay."
-        default:
-            return "Thử đặt tay trên bàn, cách máy khoảng 25–35 cm."
-        }
-    }
-
-    var icon: String? {
-        switch self {
-        case .moveLeft: return "arrow.left"
-        case .moveRight: return "arrow.right"
-        case .moveUp: return "arrow.up"
-        case .moveDown: return "arrow.down"
-        case .rollLeft: return "arrow.turn.up.left"
-        case .rollRight: return "arrow.turn.up.right"
-        case .closer: return "arrow.down.right.and.arrow.up.left"
-        case .farther: return "arrow.up.left.and.arrow.down.right"
-        case .light: return "sun.max"
-        case .glare: return "sun.max.fill"
-        case .wrongHand, .showHand: return "hand.raised"
-        case .depth, .focus: return "viewfinder"
-        default: return nil
+            return "Thử gần cửa sổ, tránh đèn chiếu thẳng lên móng."
+        case .flat, .uneven:
+            return "Đặt tay phẳng. Hướng camera vuông góc với mặt móng."
+        case .sparse, .depth:
+            return "Căn vào giữa móng, thử cách khoảng 22–26 cm."
+        case .calibration:
+            return "Ảnh và độ sâu chưa khớp. Mở lại camera để thử lại."
+        case .slow, .model:
+            return "Bấm Chụp móng này để tự kiểm tra bốn mốc."
+        case .still:
+            return "Đã thấy hai mép. Giữ nguyên tay và điện thoại."
+        case .unstable:
+            return "Tựa khuỷu tay lên bàn để máy bớt rung."
+        case .seek, .closer, .farther:
+            return "Úp tay, hướng đầu ngón lên trên. Cách máy khoảng 25 cm."
         }
     }
 }
 
-// Three 120-degree sectors. The front fills from the top, the side sectors
-// from the corresponding edges. Interpolation only runs between observations.
-struct ScanRing: View, Animatable {
-    var coverage: AngleCoverage
-    var animatableData: AnimatablePair<Double,AnimatablePair<Double,Double>> {
-        get { AnimatablePair(coverage.front,AnimatablePair(coverage.left,coverage.right)) }
-        set { coverage = AngleCoverage(front:newValue.first,left:newValue.second.first,right:newValue.second.second) }
+private struct NailOutline: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x:rect.minX+x*rect.width,y:rect.minY+y*rect.height)
+        }
+        var path = Path()
+        path.move(to:p(0.5,0))
+        path.addCurve(to:p(0.99,0.48),control1:p(0.95,0),control2:p(0.98,0.05))
+        path.addCurve(to:p(0.50,1),control1:p(1.01,0.86),control2:p(0.95,1))
+        path.addCurve(to:p(0.01,0.48),control1:p(0.05,1),control2:p(-0.01,0.86))
+        path.addCurve(to:p(0.5,0),control1:p(0.02,0.05),control2:p(0.05,0))
+        path.closeSubpath()
+        return path
     }
+}
+
+// The template is a placement aid. Mint endpoints, unlike the template,
+// come exclusively from the measured frame in the unmirrored camera crop.
+private struct NailGuides: View {
+    let marks: Marks?
+    let finger: Int
+    let side: CGFloat
     var body: some View {
-        Canvas { context, size in
-            let r = min(size.width,size.height)/2
-            let center = CGPoint(x:size.width/2,y:size.height/2)
-            for i in -36..<36 {
-                let angle = (CGFloat(i)+0.5)*CGFloat.pi/36
-                let filled: Bool
-                if abs(i*2+1) < 24 {
-                    filled = Double(abs(i*2+1)) <= coverage.front*24
-                } else {
-                    let amount = i < 0 ? coverage.left : coverage.right
-                    filled = Double(abs(i*2+1)-24) <= amount*48
+        if let marks {
+            Canvas { ctx, size in
+                let window = NailWindow(aspect:0.75,fraction:NailScan.previewFraction)
+                func point(_ p: Point) -> CGPoint {
+                    let q = window.local(p)
+                    return CGPoint(x:q.x*size.width, y:q.y*size.height)
                 }
-                func point(_ distance: CGFloat) -> CGPoint {
-                    CGPoint(x:center.x+distance*sin(angle), y:center.y-distance*cos(angle))
+                var width = Path()
+                width.move(to:point(marks.left))
+                width.addLine(to:point(marks.right))
+                ctx.stroke(width,with:.color(.nailMint),style:StrokeStyle(lineWidth:2,dash:[5,4]))
+                for p in marks.points {
+                    let c = point(p)
+                    let r = p == marks.left || p == marks.right ? 6.0 : 4.0
+                    let dot = Path(ellipseIn:CGRect(x:c.x-r,y:c.y-r,width:r*2,height:r*2))
+                    ctx.fill(dot,with:.color(.nailMint))
+                    ctx.stroke(dot,with:.color(.black.opacity(0.7)),lineWidth:1.5)
                 }
-                var tick = Path()
-                tick.move(to:point(r*0.935))
-                tick.addLine(to:point(r*0.984))
-                let color = filled ? Color.nailMint : Color(white:0.33)
-                context.stroke(tick,with:.color(color),
-                               style:StrokeStyle(lineWidth:max(2,r*0.023),lineCap:.round))
-            }
-        }.accessibilityHidden(true)
+            }.shadow(color:.black.opacity(0.5),radius:2)
+        } else {
+            let w = side * (finger == 0 ? 0.29 : (finger == 4 ? 0.17 : 0.22))
+            NailOutline()
+                .stroke(.white,style:StrokeStyle(lineWidth:2,lineCap:.round,dash:[6,5]))
+                .shadow(color:.black,radius:2)
+                .frame(width:w,height:side*(finger == 4 ? 0.22 : 0.28))
+        }
     }
 }
 
 struct ScanScreen<Feed: View>: View {
-    let digit: NailTarget
+    let scan: NailScan
     let position: String
     let hint: ScanHint
+    let cm: Int?
+    var ready = true
+    var waiting = false
     var longerHint = false
-    let coverage: AngleCoverage
     let saved: Bool
     let next: NailTarget?
     @Binding var voice: Bool
     let close: () -> Void
     let skip: () -> Void
     let help: () -> Void
+    let capture: () -> Void
+    let confirm: () -> Void
+    let retry: () -> Void
     @ViewBuilder let feed: () -> Feed
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var textSize
+    private var digit: NailTarget { scan.target }
+    private var review: Bool { scan.needsConfirmation && !saved }
+    private var title: String {
+        if saved { return "Đã lưu số đo" }
+        if review { return "Đúng \(digit.title.lowercased())?" }
+        if waiting { return "Đang chụp móng…" }
+        if !ready { return "Đang mở camera…" }
+        return hint.message(for:digit)
+    }
+    private var detail: String {
+        if saved && scan.result == nil { return "Bạn có thể xem lại trong lịch sử." }
+        if let result = scan.result {
+            return "Ngang \(mm(result.width)) × dài \(mm(result.length)) mm"
+        }
+        if longerHint && hint != .calibration && scan.count == 0 {
+            return "Nếu chưa đo được, chụp ngay để kiểm tra các mép."
+        }
+        return hint.assistance
+    }
 
     private var top: some View {
         HStack(spacing:8) {
             Button(action:close) { control("xmark") }.accessibilityLabel("Dừng quét")
-            HStack(spacing: 10) {
-                Manicure(hand: digit.hand, fingers: [digit.finger])
-                    .frame(width: 78, height: 92)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(digit.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing:10) {
+                Manicure(hand:digit.hand,fingers:[digit.finger])
+                    .frame(width:56,height:66).accessibilityHidden(true)
+                VStack(alignment:.leading,spacing:4) {
+                    Text(digit.title).font(.system(.title3,design:.serif,weight:.semibold))
+                        .fixedSize(horizontal:false,vertical:true)
                     Text(position).font(.subheadline.weight(.medium)).foregroundStyle(Color.petal).monospacedDigit()
                 }.multilineTextAlignment(.leading)
-            }
-            .frame(maxWidth:.infinity)
-            .accessibilityElement(children:.combine)
-            .accessibilityAddTraits(.isHeader)
+            }.frame(maxWidth:.infinity).accessibilityElement(children:.combine).accessibilityAddTraits(.isHeader)
             Button { voice.toggle() } label: {
                 control(voice ? "speaker.wave.2.fill" : "speaker.slash.fill")
             }.accessibilityLabel(voice ? "Tắt hướng dẫn bằng giọng nói" : "Bật hướng dẫn bằng giọng nói")
@@ -138,92 +170,84 @@ struct ScanScreen<Feed: View>: View {
 
     private func control(_ symbol: String) -> some View {
         Image(systemName:symbol).font(.system(size:18,weight:.medium))
-            .frame(width:46,height:46).background(Color(white:0.13),in:Circle())
+            .frame(width:46,height:46).background(.white.opacity(0.09),in:Circle())
     }
 
-    private func dial(_ side: CGFloat) -> some View {
+    private func viewfinder(_ side: CGFloat) -> some View {
         ZStack {
-            feed().frame(width:side*0.88,height:side*0.88).clipShape(Circle())
-                .accessibilityHidden(true)
-            if coverage.front == 0 && !saved {
-                RoundedRectangle(cornerRadius: side*0.095, style: .continuous)
-                    .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [5, 5]))
-                    .frame(width: side*0.19, height: side*0.26)
-                    .foregroundStyle(.white.opacity(0.85))
-                    .shadow(color:.black.opacity(0.7),radius:1.5)
-                    .accessibilityHidden(true)
+            feed().frame(width:side,height:side).clipped()
+            if ready && (!saved || scan.marks != nil) {
+                NailGuides(marks:scan.marks,finger:digit.finger,side:side)
             }
-            ScanRing(coverage:coverage)
-                .animation(reduced ? nil : .easeOut(duration:0.16),value:coverage)
         }
         .frame(width:side,height:side)
-        .overlay(alignment:.bottom) {
-            if saved {
-                Image(systemName:"checkmark").font(.system(size:21,weight:.bold))
-                    .frame(width:48,height:48).foregroundStyle(.black)
-                    .background(Color.nailMint,in:Circle())
-                    .overlay(Circle().stroke(Color.nailInk,lineWidth:3)).offset(y:15)
-                    .transition(reduced ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
-            }
+        .clipShape(RoundedRectangle(cornerRadius:26,style:.continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius:26,style:.continuous)
+                .strokeBorder(scan.count > 0 ? Color.nailMint : .petal.opacity(0.55),lineWidth:scan.count > 0 ? 2.5 : 1)
         }
-        .animation(reduced ? nil : .spring(response: 0.25, dampingFraction: 0.78), value: saved)
+        .overlay(alignment:.topLeading) {
+            Text(cm.map { "LiDAR · \($0) cm" } ?? "LiDAR · —")
+                .font(.subheadline.weight(.medium)).monospacedDigit()
+                .padding(.horizontal,12).padding(.vertical,7).background(.black.opacity(0.60),in:Capsule()).padding(14)
+        }
+        .animation(reduced ? nil : .easeOut(duration:0.16),value:scan.count > 0)
         .accessibilityElement(children:.ignore)
-        .accessibilityLabel("Tiến độ quét")
-        .accessibilityValue(saved ? "Đã lưu" : "\(Int(coverage.total*100)) phần trăm")
+        .accessibilityLabel(cm.map { "LiDAR, \($0) xăng ti mét" } ?? "Chưa có khoảng cách LiDAR")
     }
 
-    private var instruction: some View {
-        VStack(spacing:9) {
-            Group {
-                if !saved, let icon = hint.icon {
-                    Image(systemName:icon).font(.title2.weight(.semibold))
-                        .foregroundStyle(Color.nailMint).accessibilityHidden(true)
-                } else { Color.clear }
-            }.frame(height:28)
-            Text(saved ? "Đã quét xong" : hint.message(for:digit))
-                .font(.title.bold()).fixedSize(horizontal:false,vertical:true)
-                .contentTransition(.opacity)
-            if saved {
-                Text(next.map { "Tiếp theo là \($0.title.lowercased())" } ?? "Đã lưu kết quả")
-                    .font(.headline).foregroundStyle(Color(white:0.74))
-            } else if longerHint {
-                Text(hint.assistance).font(.body).foregroundStyle(Color(white:0.8))
-            } else {
-                Text(" ").font(.headline).accessibilityHidden(true)
+    private var progress: some View {
+        HStack(spacing:6) {
+            ForEach(0..<NailScan.required,id:\.self) { index in
+                Capsule().fill(index < scan.count ? Color.nailMint : .white.opacity(0.18)).frame(height:6)
             }
+            Text("\(scan.count)/\(NailScan.required) mẫu").font(.subheadline.weight(.medium))
+                .monospacedDigit().padding(.leading,6)
         }
-        .multilineTextAlignment(.center).padding(.horizontal,18)
+        .animation(reduced ? nil : .easeOut(duration:0.14),value:scan.count)
         .accessibilityElement(children:.combine)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if saved {
+            Label(next.map { "Tiếp theo · \($0.title.lowercased())" } ?? "Xem kết quả",systemImage:"checkmark.circle.fill")
+                .font(.headline).foregroundStyle(Color.nailMint).frame(minHeight:56)
+        } else if review {
+            Button(action:confirm) { Label("Đúng ngón, lưu số đo",systemImage:"checkmark") }
+                .buttonStyle(StudioButton())
+            Button("Quét lại",action:retry).frame(minHeight:44)
+        } else {
+            Button(action:hint == .calibration ? retry : capture) {
+                Label(hint == .calibration ? "Mở lại camera" : "Chụp móng này",
+                      systemImage:hint == .calibration ? "arrow.clockwise" : "camera.fill")
+            }.buttonStyle(StudioButton()).disabled(!ready || waiting).opacity(!ready || waiting ? 0.5 : 1)
+            HStack {
+                Button("Bỏ qua",action:skip).frame(minWidth:84,minHeight:46)
+                Spacer()
+                Button(action:help) { Label("Cách quét",systemImage:"questionmark.circle").frame(minHeight:46) }
+            }.foregroundStyle(Color.petal).disabled(waiting)
+        }
     }
 
     var body: some View {
         GeometryReader { area in
-            let factor: CGFloat = textSize.isAccessibilitySize ? 0.34 : 0.51
-            let side = min(area.size.width*0.91,max(165,area.size.height*factor),410)
+            let factor: CGFloat = textSize.isAccessibilitySize ? 0.34 : 0.48
+            let side = min(area.size.width-32,max(165,area.size.height*factor),440)
             ScrollView {
-                VStack(spacing:0) {
-                    top.padding(.top,10)
-                    Spacer(minLength:12)
-                    dial(side)
-                    instruction.padding(.top,25)
-                    Spacer(minLength:12)
-                    ZStack(alignment:.trailing) {
-                        Button(action:skip) {
-                            Text("Bỏ qua").font(.body.weight(.medium))
-                                .frame(minWidth:100,minHeight:48).contentShape(Rectangle())
-                        }.frame(maxWidth:.infinity)
-                        Button(action:help) {
-                            Image(systemName:"questionmark.circle").font(.title3)
-                                .frame(width:48,height:48).contentShape(Rectangle())
-                        }.accessibilityLabel("Cách quét")
-                    }.padding(.horizontal,18).padding(.bottom,10)
-                        .foregroundStyle(Color(white:0.78)).disabled(saved)
-                        .opacity(saved ? 0 : 1).accessibilityHidden(saved)
-                }
-                .frame(maxWidth:.infinity,minHeight:area.size.height)
+                VStack(spacing:12) {
+                    top
+                    viewfinder(side)
+                    if !saved || scan.result != nil { progress.frame(width:side-12) }
+                    VStack(spacing:6) {
+                        Text(title).font(.title2.bold()).fixedSize(horizontal:false,vertical:true)
+                        Text(detail).font(.callout).foregroundStyle(.white.opacity(0.8))
+                            .fixedSize(horizontal:false,vertical:true).frame(minHeight:42)
+                    }.padding(.horizontal,20).accessibilityElement(children:.combine)
+                    VStack(spacing:4) { actions }.frame(maxWidth:440).padding(.horizontal,22)
+                }.padding(.vertical,8).frame(maxWidth:.infinity,minHeight:area.size.height)
             }.scrollBounceBehavior(.basedOnSize)
         }
-        .buttonStyle(.plain).multilineTextAlignment(.center)
-        .foregroundStyle(.white).background(Color.nailInk.ignoresSafeArea()).preferredColorScheme(.dark)
+        .buttonStyle(.plain).multilineTextAlignment(.center).foregroundStyle(.white)
+        .background(StudioBackground()).preferredColorScheme(.dark)
     }
 }

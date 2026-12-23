@@ -60,7 +60,7 @@ struct MeasureHome: View {
                             .accessibilityHidden(true)
                         VStack(spacing: 8) {
                             Text("Đo bằng camera").font(.system(.largeTitle, design: .serif, weight: .semibold))
-                            Text("Chọn móng trên hình bàn tay. Đưa móng được đánh dấu vào vòng rồi lăn nhẹ sang hai bên.")
+                            Text("Chọn ngón, úp tay và căn móng vào khung. Giữ yên để đo cả hai mép.")
                                 .foregroundStyle(.secondary).frame(maxWidth: 340)
                         }
                         Spacer(minLength: 4)

@@ -2,6 +2,7 @@ import AVFoundation
 import CoreImage
 import Vision
 import ImageIO
+import UIKit
 
 extension Detection {
     // Hand identity comes from the uncropped dorsal view. A close-up of one
@@ -21,69 +22,109 @@ extension Detection {
         return NailTarget.handSide(index:p,little:q,wrist:(index+little)*0.5)
     }
 
-    static func inspect(_ buffer: CVPixelBuffer, grid: DepthGrid, context: CIContext,
-                        requested: NailTarget) -> ScanSignal {
-        let request = VNDetectHumanHandPoseRequest()
-        request.maximumHandCount = 2
-        let orientation: CGImagePropertyOrientation = grid.lens.rotated ? .right : .up
-        let handler = VNImageRequestHandler(cvPixelBuffer:buffer,orientation:orientation)
-        do { try handler.perform([request]) }
-        catch { return .issue(.seek) }
-        guard let hands = request.results, let hand = hands.first else { return .issue(.seek) }
-        guard hands.count == 1, let side = Self.side(hand) else { return .issue(.showHand) }
+    // Freeze a matching frame for review. Only this explicit shutter path
+    // renders the whole upright frame; the metric grid remains uncropped.
+    static func snapshot(_ full: CIImage, grid: DepthGrid, context: CIContext,
+                         requested: NailTarget) -> Capture? {
+        guard let image = context.createCGImage(full,from:full.extent) else { return nil }
+        let window = region(full, grid:grid, requested:requested)
+        let candidates = try? nails(full,context:context,window:window,axes:[])
+        var proposals = [Proposal]()
+        if let candidates, candidates.count == 1, let p = candidates.first {
+            proposals.append(Proposal(marks:window.global(p.marks),outline:p.outline.map { window.global($0) },finger:nil))
+        }
+        return Capture(image:UIImage(cgImage:image),grid:grid,proposals:proposals,modelError:candidates == nil)
+    }
 
-        let full = CIImage(cvPixelBuffer:buffer).oriented(orientation)
+    private static func region(_ full: CIImage, grid: DepthGrid, requested: NailTarget) -> NailWindow {
+        NailWindow.square(width:Int(full.extent.width),height:Int(full.extent.height),
+                          lens:grid.lens,cm:grid.centerCentimeters,finger:requested.finger)
+    }
+
+    static func square(_ full: CIImage, context: CIContext, fraction: Double) -> CGImage? {
         let extent = full.extent
-        let whole = Self.axes(hand,confidence:0.38)
-        let center = Point(0.5,0.5)
+        let size = (extent.width*fraction/2).rounded()*2
+        return context.createCGImage(full,from:CGRect(x:extent.midX-size/2,y:extent.midY-size/2,width:size,height:size))
+    }
+
+    private static func nails(_ full: CIImage, context: CIContext, window: NailWindow,
+                              axes: [FingerAxis]) throws -> [Proposal] {
+        guard let image = square(full,context:context,fraction:window.fraction) else { return [] }
+        let regions = try centeredNails(image, axes:axes)
+        guard let edges = Edges(image) else { return [] }
+        return regions.map { p in
+            var refined = p
+            refined.marks = edges.adjust(p.marks)
+            return refined
+        }
+    }
+
+    static func centeredNails(_ image: CGImage, axes: [FingerAxis]) throws -> [Proposal] {
+        try regions(image,axes:axes,closeUp:true).filter { ($0.marks.center-Point(0.5,0.5)).length <= 0.19 }
+    }
+
+    static func inspect(_ buffer: CVPixelBuffer, full: CIImage, grid: DepthGrid, context: CIContext,
+                        requested: NailTarget) -> ScanSignal {
         let cm = grid.centerCentimeters
-        let crop = NailWindow.square(width:Int(extent.width),height:Int(extent.height),
-                                     lens:grid.lens,cm:cm,finger:requested.finger)
-        if let hint = requested.alignment(hand:side,axes:whole,window:crop) { return .issue(hint) }
         if let cm {
             if cm < 19 { return .issue(.farther) }
             if cm > 38 { return .issue(.closer) }
         }
-        let axes = whole.map {
+        let crop = region(full,grid:grid,requested:requested)
+        let request = VNDetectHumanHandPoseRequest()
+        request.maximumHandCount = 2
+        let orientation: CGImagePropertyOrientation = grid.lens.rotated ? .right : .up
+        let handler = VNImageRequestHandler(cvPixelBuffer:buffer,orientation:orientation)
+        try? handler.perform([request])
+        let hands = request.results ?? []
+        guard hands.count <= 1 else { return .issue(.showHand) }
+        let whole = hands.first.map { axes($0,confidence:0.38) } ?? []
+        let side = hands.first.flatMap { Self.side($0) }
+        if let side, side != requested.hand { return .issue(.wrongHand) }
+        // A partial hand can still supply a nail outline. Never treat an
+        // unknown hand as a verified target, or bypass evidence of a mismatch.
+        let hint = requested.alignment(hand:side ?? requested.hand,axes:whole,window:crop)
+        if let hint, hint != .showHand { return .issue(hint) }
+        let localAxes = whole.map {
             FingerAxis(finger:$0.finger,tip:crop.local($0.tip),joint:crop.local($0.joint))
         }
-        let size = (extent.width*crop.fraction).rounded()
-        let rect = CGRect(x:extent.midX-size/2,y:extent.midY-size/2,width:size,height:size)
-        guard let image = context.createCGImage(full,from:rect) else { return .issue(.focus) }
-        let proposals: [Proposal]
-        do { proposals = try regions(image,axes:axes,closeUp:true) }
+        guard let image = square(full,context:context,fraction:crop.fraction),
+              let edges = Edges(image) else { return .issue(.focus) }
+        let nearby: [Proposal]
+        do { nearby = try centeredNails(image,axes:localAxes) }
         catch { return .issue(.model) }
-        let nearby = proposals.filter { ($0.marks.center-center).length <= 0.19 }
-        guard nearby.count <= 1 else { return .issue(.wrongFinger) }
+        guard nearby.count <= 1 else { return .issue(.showHand) }
         guard let nail = nearby.first else {
-            if let edges = Edges(image), let issue = edges.exposureIssue { return .issue(issue) }
-            return .issue(.centerNail)
+            if let issue = edges.exposureIssue { return .issue(issue) }
+            return .issue(hands.isEmpty ? .seek : .centerNail)
         }
-        guard let digit = nail.finger else { return .issue(.showHand) }
-        guard digit == requested.finger else { return .issue(.wrongFinger) }
-        guard let edges = Edges(image) else { return .issue(.focus) }
+        if let digit = nail.finger, digit != requested.finger { return .issue(.wrongFinger) }
+        let verified = side == requested.hand && nail.finger == requested.finger && hint == nil
+        let center = Point(0.5,0.5)
         let local = edges.adjust(nail.marks)
         guard (local.center-center).length < 0.18,
               local.points.allSatisfy({ ($0-center).length < 0.445 }) else { return .issue(.centerNail) }
         if let issue = edges.scanIssue(local) { return .issue(issue) }
-        let marks = crop.global(local)
+        return measure(crop.global(local),grid:grid,requested:requested,verified:verified)
+    }
+
+    static func measure(_ marks: Marks, grid: DepthGrid, requested: NailTarget, verified: Bool) -> ScanSignal {
         do {
             let reading = try grid.read(marks)
             guard let tilt = grid.tilt(at:marks,reading:reading) else {
-                if reading.samples < 12 && reading.distance > 260 { return .issue(.closer) }
-                return .issue(.depth)
+                return .issue(reading.samples < 12 ? .sparse : .uneven)
             }
-            let target = NailTarget(hand:side,finger:digit)
-            return .sample(NailSample(target:target,reading:reading,center:marks.center,tilt:tilt,
-                                      windowFraction:crop.fraction))
+            return .sample(NailSample(target:requested,reading:reading,center:marks.center,tilt:tilt,
+                                      verified:verified,marks:marks))
         } catch MeasurementError.range {
             if let cm = grid.centerCentimeters { return .issue(cm < 19 ? .farther : .closer) }
             return .issue(.depth)
         } catch MeasurementError.coverage {
-            if let cm = grid.centerCentimeters, cm > 26 { return .issue(.closer) }
-            return .issue(.depth)
+            return .issue(.sparse)
+        } catch MeasurementError.uneven {
+            return .issue(.uneven)
         } catch {
-            return .issue(.depth)
+            return .issue(.outline)
         }
     }
 }

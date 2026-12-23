@@ -112,7 +112,7 @@ if [[ "$suite" == full || "$suite" == photo ]]; then
 fi
 if [[ "$suite" == full || "$suite" == scan ]]; then
   # The scan fixture feeds observations through NailScan, without camera access.
-  for step in 0 1 2; do
+  for step in 0 1 2 3 4; do
     xcrun simctl launch --terminate-running-process "$id" "$app" --scan "$step"
     file="build/scan-$step.png"
     for attempt in {1..12}; do
@@ -126,7 +126,8 @@ if [[ "$suite" == full || "$suite" == scan ]]; then
     done
   done
   test "$(cat build/scan-2.png.count)" -gt "$(cat build/scan-1.png.count)"
-  echo "Scan ring fills only after both sides"
+  test "$(cat build/scan-3.png.count)" -gt "$(cat build/scan-1.png.count)"
+  echo "Four stable samples, with a confirmation for uncertain finger identity"
 
   for scene in results large-type; do
     xcrun simctl launch --terminate-running-process "$id" "$app" "--$scene"

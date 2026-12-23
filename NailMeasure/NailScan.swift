@@ -75,7 +75,8 @@ struct NailSample {
     let reading: Reading
     let center: Point
     let tilt: NailTilt
-    var windowFraction = 0.20
+    var verified = true
+    var marks: Marks?
 }
 
 enum ScanSignal {
@@ -86,85 +87,51 @@ enum ScanSignal {
 enum ScanHint: Equatable {
     case moveLeft, moveRight, moveUp, moveDown
     case seek, centerNail, upright, showHand, wrongHand, wrongFinger, closer, farther, focus, light, glare
-    case still, depth, flat, rollLeft, rollRight, ease, slow, model
+    case still, depth, flat, slow, model, calibration, sparse, uneven, unstable, outline
 }
 
-struct AngleCoverage: Equatable {
-    var front = 0.0, left = 0.0, right = 0.0
-    var total: Double { (front+left+right)/3 }
-}
-
-// A new scan is created per digit. No wall-clock based completion, mixing of
-// angled widths or extrapolation of a curved width from a projected chord.
+// The displayed dimensions are frontal projections. Only comparable, fresh,
+// frontal pairs count. Never infer roll, curvature or size from elapsed time.
 struct NailScan {
     let target: NailTarget
+    static let required = 4
+    static let previewFraction = 0.24
     private(set) var hint = ScanHint.seek
     private(set) var result: Reading?
     private var front = [NailSample]()
-    private var left = [Double]()
-    private var right = [Double]()
     private var lastSeen: Double?
-    private var lastAccepted: Double?
-    private var previous: NailSample?
-    private let frontCount = 4
-    private let sideCount = 3
+    var count: Int { front.count }
+    var marks: Marks? { front.last?.marks }
+    // A selected finger is not a detected identity. Close-ups without enough
+    // hand context must be confirmed even if only one frame was uncertain.
+    var needsConfirmation: Bool { result != nil && front.contains { !$0.verified } }
 
     init(target: NailTarget) { self.target = target }
 
-    var coverage: AngleCoverage {
-        AngleCoverage(front:Double(front.count)/Double(frontCount),
-                      left:Double(left.count)/Double(sideCount),
-                      right:Double(right.count)/Double(sideCount))
-    }
-
-    // Lock zoom after the front measurements and leave room to turn the finger.
-    var previewFraction: Double {
-        guard front.count == frontCount else { return 0.28 }
-        return min(0.28,max(0.12,median(front.map(\.windowFraction))*1.13))
-    }
-
-    private func median(_ values: [Double]) -> Double {
-        let s = values.sorted()
+    private func median(_ numbers: [Double]) -> Double {
+        let s = numbers.sorted()
         return (s[(s.count-1)/2]+s[s.count/2])/2
     }
 
-    private func consensus() -> Reading {
-        let values = front.map(\.reading)
-        return Reading(width:median(values.map(\.width)),length:median(values.map(\.length)),
-                       distance:median(values.map(\.distance)),spread:values.map(\.spread).max() ?? 0,
-                       samples:values.map(\.samples).min() ?? 0,filtered:values.contains { $0.filtered })
-    }
-
-    private mutating func discard() {
-        front.removeAll()
-        left.removeAll()
-        right.removeAll()
-        previous = nil
-        lastAccepted = nil
-    }
-
     private mutating func reject(_ reason: ScanHint) {
-        if reason == .wrongHand || reason == .wrongFinger { discard() }
-        if front.count < frontCount { front.removeAll() }
-        if left.count < sideCount { left.removeAll() }
-        if right.count < sideCount { right.removeAll() }
+        front.removeAll(keepingCapacity:true)
         hint = reason
     }
 
     mutating func ingest(_ signal: ScanSignal, at time: Double) {
         guard result == nil, time.isFinite else { return }
-        if let lastSeen, time-lastSeen < 0.075 { return }
+        if let previous = lastSeen {
+            guard time-previous >= 0.075 else { return }
+            if time-previous > 0.75 { reject(.slow) }
+        }
         lastSeen = time
-        if let lastAccepted, time-lastAccepted > 1.8 { discard() }
         switch signal {
-        case .issue(let reason):
-            reject(reason)
-        case .sample(let sample):
-            accept(sample, at:time)
+        case .issue(let reason): reject(reason)
+        case .sample(let sample): accept(sample)
         }
     }
 
-    private mutating func accept(_ sample: NailSample, at time: Double) {
+    private mutating func accept(_ sample: NailSample) {
         guard sample.target.hand == target.hand else { reject(.wrongHand); return }
         guard sample.target.finger == target.finger else { reject(.wrongFinger); return }
         let r = sample.reading, tilt = sample.tilt
@@ -173,65 +140,21 @@ struct NailScan {
               tilt.pitch.isFinite, tilt.roll.isFinite, sample.center.inside else { reject(.depth); return }
         guard r.distance >= 190 else { reject(.farther); return }
         guard r.distance <= 380 else { reject(.closer); return }
-        guard abs(tilt.pitch) <= 0.24 else { reject(.flat); return }
-        let roll = tilt.roll
-        guard abs(roll) <= 0.65 else { reject(.ease); return }
-        if let previous, let lastAccepted, time-lastAccepted < 0.35 {
-            let delta = (sample.center-previous.center).length
-            if delta > 0.035 || abs(r.distance-previous.reading.distance) > 17 {
-                self.previous = nil
-                reject(.slow)
-                return
-            }
+        guard abs(tilt.roll) <= 0.13, abs(tilt.pitch) <= 0.16 else { reject(.flat); return }
+        let changed = front.contains { first in
+            abs(first.reading.width-r.width) > 0.45 ||
+            abs(first.reading.length-r.length) > 0.60 ||
+            abs(first.reading.distance-r.distance) > 9 ||
+            (first.center-sample.center).length > 0.016
         }
-
-        if front.count < frontCount {
-            guard abs(roll) <= 0.13, abs(tilt.pitch) <= 0.16 else { reject(.flat); return }
-            if front.contains(where: { first in
-                abs(first.reading.width-r.width) > 0.45 ||
-                abs(first.reading.length-r.length) > 0.60 ||
-                abs(first.reading.distance-r.distance) > 9 ||
-                (first.center-sample.center).length > 0.016
-            }) { front.removeAll() }
-            front.append(sample)
-            lastAccepted = time
-            previous = sample
-            hint = front.count == frontCount ? .rollLeft : .still
-            return
-        }
-
-        let base = consensus()
-        let relative = roll - median(front.map { $0.tilt.roll })
-        // Compatibility bounds allow foreshortening. Never use these oblique
-        // projections as the reported width or length.
-        guard (0.74...1.09).contains(r.width/base.width),
-              abs(r.length-base.length) <= max(1.1,base.length*0.15),
-              abs(r.distance-base.distance) <= 38 else {
-            discard()
-            reject(.flat)
-            return
-        }
-        lastAccepted = time
-        previous = sample
-        let toLeft = roll <= -0.15 && relative <= -0.22
-        let toRight = roll >= 0.15 && relative >= 0.22
-        if !toLeft && left.count < sideCount { left.removeAll() }
-        if !toRight && right.count < sideCount { right.removeAll() }
-        if toLeft && left.count < sideCount {
-            if left.contains(where:{abs($0-roll) > 0.21}) { left.removeAll() }
-            left.append(roll)
-        }
-        if toRight && right.count < sideCount {
-            if right.contains(where:{abs($0-roll) > 0.21}) { right.removeAll() }
-            right.append(roll)
-        }
-        if left.count == sideCount && right.count == sideCount {
-            result = base
-        } else if (toLeft && left.count < sideCount) || (toRight && right.count < sideCount) {
-            hint = .still
-        } else {
-            hint = left.count < sideCount ? .rollLeft : .rollRight
-        }
+        if changed { front.removeAll(keepingCapacity:true) }
+        front.append(sample)
+        hint = changed ? .unstable : .still
+        guard count == Self.required else { return }
+        let values = front.map(\.reading)
+        result = Reading(width:median(values.map(\.width)),length:median(values.map(\.length)),
+                         distance:median(values.map(\.distance)),spread:values.map(\.spread).max() ?? 0,
+                         samples:values.map(\.samples).min() ?? 0,filtered:values.contains { $0.filtered })
     }
 }
 

@@ -1,5 +1,7 @@
 #if targetEnvironment(simulator)
 import UIKit
+import CoreImage
+import CoreVideo
 import SwiftUI
 
 // Synthetic calibration target. Compiled out of the physical iPhone app.
@@ -63,6 +65,44 @@ enum SimulatorCheck {
         return GuideResult.assess(step,axes: step == .leftFour ? [] : axes,cm:29,level:true)
     }
 
+    // Exercise the real image pipeline, including Vision and Core ML. This
+    // illustration has neither a physical scale nor known ground truth.
+    private static func imageProbe() -> String {
+        guard let art = UIImage(named:"Studio")?.cgImage else { return "Studio unavailable" }
+        let width = 1080, height = 1440
+        let lens = Calibration(width:1080,height:1440,fx:2500,fy:2500,cx:540,cy:720,
+                               center:Point(540,720),table:[],rotated:false)
+        let grid = DepthGrid(width:192,height:256,meters:Array(repeating:0.25,count:192*256),lens:lens,filtered:false)
+        let context = CIContext()
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = true
+        let target = NailTarget.all[1]
+        let renderer = UIGraphicsImageRenderer(size:CGSize(width:width,height:height),format:fmt)
+        let image = renderer.image { c in
+            UIColor.darkGray.setFill()
+            c.fill(CGRect(x:0,y:0,width:width,height:height))
+            c.cgContext.translateBy(x:540,y:720)
+            c.cgContext.rotate(by:CGFloat.pi*0.78)
+            UIImage(cgImage:art).draw(at:CGPoint(x:-426,y:-521))
+        }
+        var buffer: CVPixelBuffer?
+        let attributes: [String:Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String:Any]()]
+        let code = CVPixelBufferCreate(nil,width,height,kCVPixelFormatType_32BGRA,attributes as CFDictionary,&buffer)
+        guard code == kCVReturnSuccess, let buffer, let cg = image.cgImage else { return "Buffer unavailable" }
+        context.render(CIImage(cgImage:cg),to:buffer)
+        let full = CIImage(cvPixelBuffer:buffer)
+        let shot = Detection.snapshot(full,grid:grid,context:context,requested:target)
+        let proposals = shot?.proposals.count ?? 0
+        let signal = Detection.inspect(buffer,full:full,grid:grid,context:context,requested:target)
+        let outcome: String
+        switch signal {
+        case .sample(let sample): outcome = sample.verified ? "identified" : "requires confirmation"
+        case .issue(let hint): outcome = String(describing:hint)
+        }
+        return "Studio illustration + synthetic depth, model proposals \(proposals), scan \(outcome)"
+    }
+
     static func capture() -> Capture {
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
@@ -82,49 +122,73 @@ enum SimulatorCheck {
         let m = Marks(left:Point(0.42,0.5),right:Point(0.58,0.5),tip:Point(0.5,0.43),base:Point(0.5,0.57))
         let reading = try! grid.read(m)
         precondition(abs(reading.width-12)<0.01 && abs(reading.length-14)<0.01)
+        let index = NailTarget.all[1]
+        let still = Detection.snapshot(CIImage(cgImage:image.cgImage!),grid:grid,context:CIContext(),requested:index)
+        precondition(still?.image.size == image.size && (try? still?.grid.read(m)) == reading)
+        var stable = NailScan(target:index)
+        for i in 0..<4 {
+            let signal = Detection.measure(m,grid:grid,requested:index,verified:true)
+            stable.ingest(signal,at:Double(i)*0.15)
+        }
+        precondition(stable.result == reading && !stable.needsConfirmation)
+        var empty = grid.meters
+        for i in empty.indices { empty[i] = .nan }
+        let missing = DepthGrid(width:grid.width,height:grid.height,meters:empty,lens:lens,filtered:false)
+        guard case .issue(.sparse) = Detection.measure(m,grid:missing,requested:index,verified:true)
+        else { fatalError("Missing LiDAR must not yield dimensions") }
         try! testHistory(reading)
         let ok = URL.documentsDirectory.appendingPathComponent("simulator-pass.txt")
-        try! Data("Core ML, rectangle, save, reload, CSV and write protection OK.\n".utf8).write(to:ok)
+        let probe = imageProbe()
+        try! Data("\(probe)\nCore ML, rectangle, shutter pair, four frontal samples, missing LiDAR, save, reload, CSV and write protection OK.\n".utf8).write(to:ok)
         return Capture(image:image,grid:grid,proposals:[Proposal(marks:m,outline:[
             Point(0.42,0.43),Point(0.58,0.43),Point(0.58,0.57),Point(0.42,0.57)],finger:1)])
     }
 }
 
-// This fixture exercises the production scan state machine and dial with
-// generated observations. It has no camera or history write path.
+// No sensor access or log writes. Synthetic marks use the real crop and reducer.
 struct ScanPreviewTest: View {
     let step: Int
     private var simulation: NailScan {
-        var result = NailScan(target:NailTarget.all[1])
-        let r = Reading(width:12,length:14,distance:260,spread:1,samples:24,filtered:false)
-        var slopes = [Double]()
-        if step >= 1 { slopes += [0,0,0,0,-0.28,-0.30,-0.32] }
-        if step >= 2 { slopes += [0.27,0.28,0.29] }
-        for (i,slope) in slopes.enumerated() {
-            let sample = NailSample(target:result.target,reading:r,center:Point(0.5,0.5),
-                                    tilt:NailTilt(roll:slope,pitch:0))
-            result.ingest(.sample(sample),at:Double(i)*0.16)
+        var scan = NailScan(target:NailTarget.all[1])
+        let r = Reading(width:12,length:14,distance:250,spread:1,samples:24,filtered:false)
+        let marks = Marks(left:Point(0.476,0.5),right:Point(0.524,0.5),tip:Point(0.5,0.479),base:Point(0.5,0.521))
+        if step == 4 {
+            scan.ingest(.issue(.sparse),at:1)
+            return scan
         }
-        precondition((result.result != nil) == (step == 2))
-        return result
+        for i in 0..<(step == 0 ? 0 : (step == 1 ? 2 : 4)) {
+            let sample = NailSample(target:scan.target,reading:r,center:marks.center,
+                                    tilt:NailTilt(roll:0,pitch:0),verified:step != 3,marks:marks)
+            scan.ingest(.sample(sample),at:Double(i)*0.16)
+        }
+        precondition((scan.result != nil) == (step >= 2))
+        precondition(scan.needsConfirmation == (step == 3))
+        return scan
     }
     var body: some View {
         let scan = simulation
-        ScanScreen(digit:scan.target,position:"2 / 10",hint:scan.hint,coverage:scan.coverage,
-                   saved:scan.result != nil,next:NailTarget.all[2],voice:.constant(true),
-                   close:{},skip:{},help:{}) {
+        ScanScreen(scan:scan,position:"2 / 10",hint:scan.hint,cm:step == 4 ? nil : 25,
+                   saved:step == 2,next:NailTarget.all[2],voice:.constant(true),
+                   close:{},skip:{},help:{},capture:{},confirm:{},retry:{}) {
             GeometryReader { proxy in
                 let size = proxy.size.width
                 ZStack {
-                    Color(white:0.20)
+                    LinearGradient(colors:[Color(white:0.20),Color(white:0.34)],startPoint:.top,endPoint:.bottomTrailing)
                     ZStack(alignment:.top) {
-                        Capsule().fill(Color(red:0.78,green:0.54,blue:0.43))
-                            .frame(width:size*0.42,height:size)
-                        RoundedRectangle(cornerRadius:size*0.10)
-                            .fill(Color(red:0.95,green:0.73,blue:0.68))
-                            .frame(width:size*0.3,height:size*0.37)
-                            .offset(x:step == 1 ? -size*0.045 : 0,y:size*0.08)
-                    }.offset(y:step == 0 ? size*0.37 : size*0.23)
+                        Capsule().fill(.linearGradient(colors:[Color(red:0.61,green:0.34,blue:0.26),
+                            .peach,Color(red:0.74,green:0.45,blue:0.36)],startPoint:.leading,endPoint:.trailing))
+                            .frame(width:size*0.29,height:size)
+                        RoundedRectangle(cornerRadius:size*0.076,style:.continuous)
+                            .fill(.linearGradient(colors:[.peach,.petal,Color(red:0.86,green:0.46,blue:0.49)],
+                                                  startPoint:.topLeading,endPoint:.bottomTrailing))
+                            .frame(width:size*0.20,height:size*0.233)
+                            .overlay(alignment:.topLeading) {
+                                Capsule().fill(.white.opacity(0.64)).frame(width:size*0.012,height:size*0.083)
+                                    .offset(x:size*0.026,y:size*0.05)
+                            }
+                            .shadow(color:.black.opacity(0.28),radius:3)
+                            .offset(y:size*0.04)
+                    }.offset(x:step == 0 ? -size*0.16 : 0, y:size*(step == 0 ? 0.48 : 0.3435))
                 }.frame(width:size,height:size)
             }
         }

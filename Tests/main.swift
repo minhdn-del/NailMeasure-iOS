@@ -176,66 +176,51 @@ func feed(_ s: ScanSignal, _ n: Int = 1) {
     }
 }
 feed(.issue(.seek), 20)
-check(scan.coverage.total == 0 && scan.result == nil, "elapsed time never fills ring")
+check(scan.count == 0 && scan.result == nil, "elapsed time is never a reading")
 feed(signal(0.35), 5)
-check(scan.coverage.total == 0, "need frontal baseline")
+check(scan.count == 0, "need frontal baseline")
 feed(signal(0,pitch:0.45), 6)
-check(scan.coverage.total == 0, "reject pitched nail")
+check(scan.count == 0, "reject pitched nail")
 feed(signal(0,distance:1350), 5)
-check(scan.hint == .closer && scan.coverage.total == 0, "reject out of range")
+check(scan.hint == .closer && scan.count == 0, "reject out of range")
 feed(signal(0,width:.nan))
-check(scan.result == nil && scan.coverage.total == 0, "nonfinite reading")
-feed(signal(0), 4)
-check(scan.coverage.front == 1 && scan.result == nil, "stable front first")
-let acceptedZoom = scan.previewFraction
-check(acceptedZoom < NailScan(target:index).previewFraction,"zoom follows the verified front group")
-for _ in 0..<10 { scan.ingest(signal(-0.33),at:time) }
-check(scan.coverage.left == 0, "reject replayed timestamps")
-feed(signal(0,x:0.51), 15)
-check(scan.coverage.left == 0 && scan.coverage.right == 0, "moving a flat nail does not imply roll")
-feed(signal(0.32,width:11.4), 3)
-check(scan.coverage.right == 1 && scan.hint == .rollLeft, "right first accepted")
-feed(.issue(.light), 2)
-check(scan.coverage.right == 1 && scan.result == nil, "brief light interruption preserves completed angle")
-check(equal(scan.previewFraction,acceptedZoom),"no zoom hunting while rolling")
-feed(signal(-0.34,width:11.2), 2)
-check(scan.result == nil && scan.coverage.total < 1, "no early success")
-feed(signal(-0.34,width:11.2))
-check(scan.result?.width == 12 && scan.result?.length == 14 && scan.coverage.total == 1,
-      "completed result uses frontal measurements only")
+check(scan.result == nil && scan.count == 0, "nonfinite reading")
+feed(signal(0), 3)
+check(scan.count == 3 && scan.result == nil, "three samples cannot save")
+for _ in 0..<10 { scan.ingest(signal(0),at:time) }
+scan.ingest(signal(0),at:.nan)
+scan.ingest(signal(0),at:time-1)
+check(scan.count == 3 && scan.result == nil, "reject replayed, invalid and older timestamps")
+feed(signal(0))
+check(scan.result?.width == 12 && scan.result?.length == 14 && scan.count == 4 && !scan.needsConfirmation,
+      "stationary verified finger finishes without rolling")
 let sealed = scan.result
 feed(signal(0,width:15), 6)
 check(scan.result == sealed, "one immutable result per target")
 scan = NailScan(target:index)
-feed(signal(0), 4)
-feed(signal(-0.34), 3)
+feed(signal(0), 3)
 feed(signal(0,target:middle))
-check(scan.coverage.total == 0 && scan.result == nil, "reset on wrong finger")
-feed(signal(0), 4)
+check(scan.count == 0 && scan.result == nil, "reset on wrong finger")
+feed(signal(0), 3)
 feed(signal(0,target:NailTarget(hand:1,finger:1)))
-check(scan.coverage.total == 0, "reset on wrong hand")
-feed(signal(0), 4)
-feed(signal(-0.33), 3)
+check(scan.count == 0 && scan.result == nil, "reset on wrong hand")
+feed(signal(0), 3)
 time += 3
-feed(signal(0.35), 3)
-check(scan.result == nil && scan.coverage.front == 0, "long gap expires identity")
+feed(signal(0))
+check(scan.result == nil && scan.count == 1, "long gap expires identity")
 scan = NailScan(target:index)
 for i in 0..<10 { feed(signal(0,width:i.isMultiple(of:2) ? 11 : 13)) }
-check(scan.coverage.front < 1, "inconsistent widths never accepted")
+check(scan.count == 1 && scan.hint == .unstable && scan.result == nil, "width jitter restarts with visible reason")
 scan = NailScan(target:index)
 feed(signal(0,width:12.12))
 feed(signal(0,width:12.02))
 feed(signal(0,width:11.95))
 feed(signal(0,width:12.3))
-feed(signal(-0.3), 3)
-feed(signal(0.3), 3)
 check(abs((scan.result?.width ?? 0)-12.07) < 0.001, "even median resists outer readings")
 scan = NailScan(target:index)
-feed(signal(0),4)
-feed(signal(-0.3,width:7), 5)
-check(scan.coverage.left == 0, "reject incompatible side geometry")
+feed(signal(0),3)
 feed(.issue(.wrongHand))
-check(scan.coverage.total == 0, "wrong-hand prompt discards old evidence")
+check(scan.count == 0, "wrong-hand prompt discards old evidence")
 
 let wrist = Point(0.5,0.8)
 check(NailTarget.handSide(index:Point(0.6,0.5),little:Point(0.3,0.5),wrist:wrist) == 0,"left dorsal hand")
@@ -285,40 +270,45 @@ check(Regions.find(mask:weak,side:128,aspect:1,axes:[],closeUp:true).isEmpty,
 for x in 0..<38 { large[60*128+x] = 0.97 }
 check(Regions.find(mask:large,side:128,aspect:1,axes:[],closeUp:true).isEmpty,"reject clipped component")
 
-for fault in [ScanHint.focus, .depth, .glare, .light, .slow, .model, .centerNail] {
+for fault in [ScanHint.focus, .depth, .glare, .light, .slow, .model, .centerNail, .calibration,
+              .uneven, .sparse, .outline, .showHand, .wrongFinger] {
     scan = NailScan(target:index)
-    feed(signal(0),4)
-    feed(signal(-0.3),3)
-    feed(signal(0.3),2)
+    feed(signal(0),3)
     feed(.issue(fault))
-    feed(signal(0.3))
-    check(scan.result == nil && scan.coverage.left == 1 && scan.coverage.right < 1,
-          "recover from \(fault) without completing partial side")
+    check(scan.result == nil && scan.hint == fault && scan.count == 0, "clear on \(fault)")
+    feed(signal(0))
+    check(scan.result == nil && scan.count == 1, "recover from \(fault) without completing partial hold")
+}
+for movement in [signal(0,distance:280),signal(0,x:0.521),signal(0,length:15)] {
+    scan = NailScan(target:index)
+    feed(signal(0),3)
+    feed(movement)
+    check(scan.result == nil && scan.hint == .unstable, "movement on final sample")
 }
 scan = NailScan(target:index)
-feed(signal(0),4)
-feed(signal(-0.35),3)
-feed(signal(0.35),2)
-feed(signal(0.35,distance:280))
-check(scan.result == nil && scan.hint == .slow, "sudden camera movement on final sample")
-scan = NailScan(target:index)
-feed(signal(0),4)
-feed(signal(-0.3),3)
+feed(signal(0),3)
 feed(signal(-0.3),30)
-check(scan.result == nil && scan.coverage.right == 0,"a repeated side cannot substitute for the missing one")
-scan = NailScan(target:index)
-feed(signal(0),4)
-feed(signal(-0.3),3)
-feed(signal(0.3,pitch:0.37),5)
-check(scan.result == nil && scan.hint == .flat,"pitch cannot masquerade as a transverse roll")
+check(scan.result == nil && scan.count == 0,"a tilted nail cannot count as a stable frontal view")
+feed(signal(0,pitch:0.37),5)
+check(scan.result == nil && scan.hint == .flat,"pitch cannot qualify")
+for uncertain in 0...4 {
+    scan = NailScan(target:index)
+    for i in 0..<4 {
+        let sample = NailSample(target:index,reading:reading,center:marks.center,tilt:NailTilt(roll:0,pitch:0),
+                                verified:i != uncertain,marks:marks)
+        feed(.sample(sample))
+        check(scan.marks == marks && scan.count == i+1, "actual frame endpoints and count \(i)")
+    }
+    check(scan.result != nil && scan.needsConfirmation == (uncertain < 4), "uncertain identity at \(uncertain) blocks automatic saving")
+}
 var endToEnd = NailScan(target:index)
-for (i,rise) in [0.0,0.02,-0.01,0.01,-0.31,-0.32,-0.30,0.29,0.32,0.33].enumerated() {
+for (i,rise) in [0.0,0.02,-0.01,0.01].enumerated() {
     let surface = tilted(rise)
     let measured = try surface.read(marks)
     guard let orientation = surface.tilt(at:marks,reading:measured) else { fatalError("synthetic patch") }
     let sample = NailSample(target:index,reading:measured,center:marks.center,tilt:orientation)
     endToEnd.ingest(.sample(sample),at:Double(i)*0.15)
-    check((endToEnd.result != nil) == (i == 9), "calibrated multi-angle frame \(i)")
+    check((endToEnd.result != nil) == (i == 3), "calibrated frontal frame \(i)")
 }
 check(abs((endToEnd.result?.width ?? 0)-12) < 0.01 &&
       abs((endToEnd.result?.length ?? 0)-14) < 0.01, "end-to-end synthetic straight measurements")

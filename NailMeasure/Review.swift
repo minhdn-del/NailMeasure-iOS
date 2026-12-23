@@ -167,6 +167,7 @@ struct Editor: View {
     let shot: Capture
     let choice: Choice
     let hand: Int
+    var fixedDigit = false
     let onSave: (Entry,Marks) -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var points: [Point?] = Array(repeating:nil,count:4)
@@ -270,7 +271,7 @@ struct Editor: View {
     private func save() {
         guard let marks, let r = result, finger >= 0, !invalidRef else { return }
         let auto = choice.proposal.flatMap { try? shot.grid.read($0.marks) }
-        let method = choice.proposal == nil ? "Thủ công" : (choice.proposal?.marks == marks ? "Tự động" : "Đã chỉnh")
+        let method = fixedDigit ? "Ảnh quét đã xác nhận" : choice.proposal == nil ? "Thủ công" : (choice.proposal?.marks == marks ? "Tự động" : "Đã chỉnh")
         let item = Entry(hand:hand,finger:finger,method:method,width:r.width,length:r.length,
                          initialWidth:auto?.width,initialLength:auto?.length,refWidth:reference(refW),refLength:reference(refL),
                          distance:r.distance,spread:r.spread,samples:r.samples,filtered:r.filtered)
@@ -296,10 +297,14 @@ struct Editor: View {
                         Text(finger < 0 ? "Chọn ngón cần căn" : NailTarget(hand: hand, finger: finger).title)
                             .font(.headline)
                     }
-                    Picker("Chọn ngón",selection:$finger) {
-                        Text("Chọn").tag(-1)
-                        ForEach(0..<5,id:\.self) { i in Text(fingerNames[i]).tag(i) }
-                    }.pickerStyle(.segmented)
+                    if fixedDigit {
+                        Text("Kiểm tra đúng ngón và cả bốn mốc trước khi lưu.").font(.subheadline)
+                    } else {
+                        Picker("Chọn ngón",selection:$finger) {
+                            Text("Chọn").tag(-1)
+                            ForEach(0..<5,id:\.self) { i in Text(fingerNames[i]).tag(i) }
+                        }.pickerStyle(.segmented)
+                    }
                     GeometryReader { proxy in editorSquare(proxy.size.width) }.aspectRatio(1,contentMode:.fit)
                     Picker("Mốc",selection:$active) {
                         ForEach(0..<4,id:\.self) { i in Text(titles[i]).tag(i) }

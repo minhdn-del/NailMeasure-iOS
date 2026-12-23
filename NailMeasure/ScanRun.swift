@@ -19,11 +19,16 @@ private final class ScanVoice: ObservableObject {
     }
 }
 
+private struct ScanPhoto: Identifiable {
+    let id: UUID
+    let target: NailTarget
+    let capture: Capture
+}
+
 struct ScanRun: View {
     @ObservedObject var log: Logbook
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
-    @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("studio.haptics") private var haptics = true
     @AppStorage("scanVoice") private var voice = true
     @StateObject private var audio = ScanVoice()
@@ -37,6 +42,12 @@ struct ScanRun: View {
     @State private var lastFreshFrame = 0.0
     @State private var savingFailed = false
     @State private var longerHint = false
+    @State private var lastHaptic = 0.0
+    @State private var cm: Int?
+    @State private var frozen: CGImage?
+    @State private var pending: UUID?
+    @State private var photo: ScanPhoto?
+    @State private var failedShot = false
 
     init(log: Logbook, single: NailTarget?) {
         self.log = log
@@ -44,18 +55,22 @@ struct ScanRun: View {
         _scan = State(initialValue:NailScan(target:single ?? NailTarget.all[0]))
     }
 
-    private var live: Bool { route.current != nil && phase == .active && !help && !savingFailed }
-    private var receiving: Bool { live && camera.ready && camera.error == nil && route.saved == nil }
-    private var targetProgress: Int {
-        let c = scan.coverage
-        return scan.target.id*10 + (c.front == 1 ? 1 : 0) + (c.left == 1 ? 2 : 0) + (c.right == 1 ? 4 : 0)
+    private var live: Bool {
+        route.current != nil && phase == .active && !help && !savingFailed && photo == nil && !failedShot
+    }
+    private var receiving: Bool {
+        live && camera.ready && camera.error == nil && !stalled && route.saved == nil && scan.result == nil
     }
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     private var speech: String {
-        guard live, camera.error == nil, let target = route.current else { return "" }
-        if route.saved != nil { return "Đã xong" }
-        guard camera.ready else { return "" }
-        return guide == .seek ? "Đưa \(target.title.lowercased()) vào vòng" : guide.message(for:target)
+        guard live, camera.error == nil, !stalled, let target = route.current else { return "" }
+        if route.saved != nil { return "Đã lưu số đo" }
+        if scan.needsConfirmation { return "Kiểm tra đúng \(target.title.lowercased()) trước khi lưu" }
+        guard camera.ready, pending == nil else { return "" }
+        if longerHint && scan.count == 0 && guide != .calibration {
+            return "Bạn có thể bấm Chụp móng này để kiểm tra các mép"
+        }
+        return guide == .seek ? "Đưa móng \(target.title.lowercased()) vào khung" : guide.message(for:target)
     }
 
     var body: some View {
@@ -68,70 +83,82 @@ struct ScanRun: View {
                         Text(log.message ?? "Hãy kiểm tra dung lượng iPhone.").foregroundStyle(.secondary)
                         Button("Thử lưu lại",action:persist).buttonStyle(.borderedProminent)
                             .foregroundStyle(.black).controlSize(.large)
-                        Button("Quét lại") { savingFailed = false; reset() }.frame(minHeight:44)
+                        Button("Quét lại") { savingFailed = false; scan = NailScan(target:target) }.frame(minHeight:44)
                         Button("Đóng",action:close).frame(minHeight:44)
                     }.multilineTextAlignment(.center).padding(24)
                 } else if let error = camera.error {
                     interrupted(error)
-                } else if stalled || guide == .model {
-                    interrupted(guide == .model ? "Không mở được mô hình nhận diện." :
-                                "Camera chưa gửi được ảnh kèm độ sâu. Thử mở lại hoặc dùng chế độ ảnh.")
+                } else if stalled {
+                    interrupted("Không nhận được ảnh mới kèm độ sâu LiDAR. Thử mở lại camera hoặc chọn Đo trên màn hình ở trang chủ.")
                 } else {
-                    ScanScreen(digit:target,position:route.targets.count == 1 ? "1 / 1" : "\(target.id+1) / 10",
-                               hint:guide,longerHint:longerHint,coverage:scan.coverage,saved:route.saved != nil,next:route.next,
-                               voice:$voice,close:close,skip:skip,help:{ help = true }) {
-                        preview
-                    }
+                    ScanScreen(scan:scan,position:route.targets.count == 1 ? "Một móng" : "\(target.id+1) / 10",
+                               hint:guide,cm:cm,ready:camera.ready || frozen != nil,waiting:pending != nil,
+                               longerHint:longerHint,saved:route.saved != nil,next:route.next,
+                               voice:$voice,close:close,skip:skip,help:{ help = true },capture:shutter,
+                               confirm:persist,retry:restart) { preview }
                 }
             } else {
                 ScanResults(log:log,route:route,close:close) { target in
                     route.revisit(target)
-                    reset()
+                    scan = NailScan(target:target)
                 }
             }
         }
         .sheet(isPresented:$help) { ScanHelp() }
+        .sheet(item:$photo) { item in
+            let proposal = item.capture.proposals.first
+            let choice = Choice(anchor:proposal?.marks.center ?? Point(0.5,0.5),proposal:proposal,named:item.target.finger)
+            Editor(shot:item.capture,choice:choice,hand:item.target.hand,fixedDigit:true) { entry,_ in
+                guard route.current == item.target, route.saved == nil, entry.finger == item.target.finger,
+                      entry.hand == item.target.hand, log.save([entry]+log.entries) else { return false }
+                route.confirm(entry.id,for:item.target)
+                if haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                return true
+            }
+        }
+        .alert("Chưa chụp được móng",isPresented:$failedShot) {
+            Button("Thử lại") {}
+        } message: {
+            Text("Chưa nhận đủ ảnh và độ sâu cùng lúc. Đưa móng vào giữa khung rồi thử lại.")
+        }
         .onChange(of:live,initial:true) { _, active in
             if active {
                 if route.saved == nil && scan.result == nil { reset() }
-                camera.open()
             } else {
+                pending = nil
                 audio.stop()
                 camera.stop()
             }
         }
         .onDisappear { audio.stop(); camera.stop() }
-        .onChange(of: targetProgress) { before, after in
-            guard haptics, receiving, before/10 == after/10, after > before, scan.result == nil else { return }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        }
         .onChange(of:camera.scanFrame?.received) { _, _ in process() }
         .task(id:receiving ? lastFreshFrame : nil) {
             guard receiving else { return }
             do { try await Task.sleep(for:.seconds(4)) } catch { return }
             guard receiving, !Task.isCancelled else { return }
             stalled = true
+            pending = nil
             camera.stop()
         }
-        .task(id:receiving ? targetProgress : nil) {
+        .task(id:pending) {
+            guard let id = pending else { return }
+            do { try await Task.sleep(for:.seconds(3)) } catch { return }
+            guard !Task.isCancelled, pending == id else { return }
+            pending = nil
+            camera.requestSnapshot(nil)
+            failedShot = true
+        }
+        .task(id:receiving ? started : nil) {
             longerHint = false
             guard receiving else { return }
-            do { try await Task.sleep(for:.seconds(6)) } catch { return }
+            do { try await Task.sleep(for:.seconds(5)) } catch { return }
             guard !Task.isCancelled, receiving else { return }
             longerHint = true
-        }
-        .task(id:scan.hint) {
-            let proposed = scan.hint
-            do { try await Task.sleep(for:.milliseconds(175)) } catch { return }
-            guard !Task.isCancelled, scan.hint == proposed, route.saved == nil else { return }
-            guide = proposed
         }
         .task(id:speech) {
             let text = speech
             if text.isEmpty { audio.stop(); return }
             if route.saved == nil {
-                // Most short holds finish in a few frames. Avoid starting a
-                // spoken instruction that would be cut off by the next angle.
                 let delay = guide == .still ? 480 : 180
                 do { try await Task.sleep(for:.milliseconds(delay)) } catch { return }
             }
@@ -152,14 +179,16 @@ struct ScanRun: View {
     }
 
     @ViewBuilder private var preview: some View {
-        if camera.ready {
+        if let frozen {
+            Image(decorative:frozen,scale:1).resizable()
+        } else if route.saved != nil {
+            Color.nailInk.overlay(Image(systemName:"checkmark.circle.fill").font(.largeTitle).foregroundStyle(Color.nailMint))
+        } else if camera.ready {
             GeometryReader { proxy in
                 let side = proxy.size.width
-                let zoom = 1/scan.previewFraction
                 LivePreview(session:camera.session)
                     .frame(width:side,height:side/0.75)
-                    .scaleEffect(zoom)
-                    .animation(reduced ? nil : .easeOut(duration:0.24),value:zoom)
+                    .scaleEffect(1/NailScan.previewFraction)
                     .position(x:side/2,y:side/2)
             }
         } else {
@@ -180,26 +209,55 @@ struct ScanRun: View {
                     if camera.blocked {
                         if let url = URL(string:UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     } else {
-                        camera.stop()
-                        reset()
-                        camera.open()
+                        restart()
                     }
                 }.buttonStyle(.borderedProminent).foregroundStyle(.black).controlSize(.large)
-                Button("Về trang chủ",action:close).frame(minHeight:44)
+                Button("Về menu camera",action:close).frame(minHeight:44)
             }.multilineTextAlignment(.center).padding(26).padding(.top,60)
         }.frame(maxWidth:.infinity).background(Color.nailInk.ignoresSafeArea())
     }
 
+    private func shutter() {
+        guard receiving, pending == nil else { return }
+        let id = UUID()
+        pending = id
+        camera.requestSnapshot(id)
+    }
+
     private func process() {
-        guard receiving, !stalled, scan.target == route.current, let frame = camera.scanFrame,
+        guard receiving, scan.target == route.current, let frame = camera.scanFrame,
               frame.received > started else { return }
+        if let id = pending {
+            guard frame.shutter == id else { return }
+            pending = nil
+            guard let shot = frame.capture else { failedShot = true; return }
+            photo = ScanPhoto(id:id,target:scan.target,capture:shot)
+            if haptics { UIImpactFeedbackGenerator(style:.light).impactOccurred() }
+            return
+        }
+        guard frame.shutter == nil else { return }
         guard now-frame.received < 0.75 else {
             scan.ingest(.issue(.slow),at:frame.time)
+            cm = nil
+            guide = .slow
             return
         }
         lastFreshFrame = frame.received
+        cm = frame.cm
+        let previous = scan.count
         scan.ingest(frame.signal,at:frame.time)
-        if scan.result != nil { persist() }
+        guide = scan.hint
+        if scan.result != nil {
+            guard let image = frame.preview else { reset(); return }
+            frozen = image
+            camera.stop()
+            if scan.needsConfirmation {
+                if haptics { UIImpactFeedbackGenerator(style:.medium).impactOccurred() }
+            } else { persist() }
+        } else if haptics && previous == 0 && scan.count == 1 && now-lastHaptic > 1.6 {
+            lastHaptic = now
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
     }
 
     private func persist() {
@@ -213,14 +271,26 @@ struct ScanRun: View {
         if haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     }
 
+    private func restart() {
+        guard route.saved == nil else { return }
+        camera.stop()
+        reset()
+    }
+
     private func reset() {
+        frozen = nil
+        cm = nil
+        pending = nil
         started = now
         lastFreshFrame = started
         stalled = false
         guide = .seek
         longerHint = false
         camera.aim(at:route.current)
-        if let target = route.current { scan = NailScan(target:target) }
+        if let target = route.current {
+            scan = NailScan(target:target)
+            if phase == .active && !camera.ready { camera.open() }
+        }
     }
 
     private func skip() {
@@ -241,16 +311,16 @@ struct ScanHelp: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Đặt tay") {
-                    Text("Úp tay lên nền mờ, đủ sáng. Để lộ cả bàn tay và cổ tay. Đưa móng được gọi tên vào giữa vòng, mặt móng hướng lên.")
-                    Text("Nếu máy khó nhận ngón cái, xòe nhẹ các ngón còn lại và xoay cả bàn tay cho lộ móng cái.")
+                Section("Căn móng") {
+                    Text("Úp tay như hình, đặt trên bàn đủ sáng. Giữ máy cách móng khoảng 25 cm. Đưa móng vào khung nét đứt, đầu ngón hướng lên trên.")
+                    Text("Số cm là khoảng cách ở giữa khung hình. Dấu gạch ngang nghĩa là chưa đọc được khoảng cách.")
                 }
-                Section("Lăn ngón") {
-                    Text("Giữ điện thoại yên. Lăn nhẹ đầu ngón về bên mũi tên, dừng một nhịp rồi lăn sang bên kia. Có thể nghiêng nhẹ cả bàn tay.")
-                    Text("Khi có dấu tích, đưa ngón tiếp theo vào vòng. Chọn Bỏ qua để đo bù ở cuối lượt.")
+                Section("Giữ yên, không lăn ngón") {
+                    Text("Hai chấm xanh đánh dấu bề ngang. Máy lấy 4 mẫu chính diện ổn định. Nếu khung chưa đủ để nhận biết tay và ngón, hãy kiểm tra ảnh dừng rồi xác nhận tên ngón.")
+                    Text("Ngang thẳng và chiều dài chưa tính độ cong. Kiểm tra lại trước khi chọn size.")
                 }
-                Section("Khi vòng chưa đầy") {
-                    Text("Thử cách tay khoảng 25–35 cm. Tránh bóng đèn hắt lên móng. Nếu vẫn chưa được, về trang chủ và chọn Đo bằng ảnh để tự chỉnh mốc.")
+                Section("Nếu chưa đo được") {
+                    Text("Bấm Chụp móng này để kiểm tra ngay. Chạm bốn mốc nếu cần rồi bấm Lưu. Khi thiếu dữ liệu LiDAR, bạn có thể đóng camera và đo trên màn hình.")
                 }
             }
             .navigationTitle("Cách quét").navigationBarTitleDisplayMode(.inline)

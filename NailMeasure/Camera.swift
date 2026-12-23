@@ -24,6 +24,10 @@ struct ScanFrame {
     let signal: ScanSignal
     let time: Double
     let received: Double
+    var cm: Int?
+    var preview: CGImage?
+    var shutter: UUID?
+    var capture: Capture?
 }
 
 struct GuideFrame {
@@ -59,8 +63,16 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     private let poseQueue = DispatchQueue(label: "nails.pose",qos:.userInitiated)
     private var requestedNail: NailTarget?
 
+    private var shutter: UUID?
     func aim(at target: NailTarget?) {
-        poseQueue.async { [weak self] in self?.requestedNail = target }
+        poseQueue.async { [weak self] in
+            self?.requestedNail = target
+            self?.shutter = nil
+        }
+    }
+
+    func requestSnapshot(_ id: UUID?) {
+        poseQueue.async { [weak self] in self?.shutter = id }
     }
 
     private var lastPose = 0.0
@@ -120,6 +132,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
         active = false
         ready = false
         scanFrame = nil
+        if scanning { aim(at:nil) }
         guideFrame = nil
         motion.stopAccelerometerUpdates()
         distance = nil
@@ -141,7 +154,11 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             return !f.supportedDepthDataFormats.isEmpty && d.width*3 == d.height*4 &&
                 f.formatDescription.mediaSubType.rawValue == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
         }
-        if let format = formats.max(by: { $0.formatDescription.dimensions.width < $1.formatDescription.dimensions.width }),
+        // Prefer a full-size 4:3 video stream near 1920px over a stills
+        // resolution when running hand pose and the nail model on every pair.
+        let live = formats.filter { !$0.isVideoBinned && $0.formatDescription.dimensions.width >= 1920 }
+        let stream = live.min { $0.formatDescription.dimensions.width < $1.formatDescription.dimensions.width }
+        if let format = (scanning ? stream : nil) ?? formats.max(by: { $0.formatDescription.dimensions.width < $1.formatDescription.dimensions.width }),
            let depth = format.supportedDepthDataFormats.max(by: {
                $0.formatDescription.dimensions.width < $1.formatDescription.dimensions.width
            }) {
@@ -341,7 +358,8 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
         return DepthGrid(width:w,height:h,meters:values,lens:lens,filtered:depth.isDepthDataFiltered)
     }
 
-    // poseQueue is serial. Retain no CMSampleBuffer, depth map or color image across calls.
+    // Only publish a small crop for accepted observations. A full image is
+    // created on explicit shutter request and never written to the photo library.
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
                                 didOutput collection: AVCaptureSynchronizedDataCollection) {
         let received = ProcessInfo.processInfo.systemUptime
@@ -355,14 +373,32 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
               lastSampleTime != stamp, let pixels = CMSampleBufferGetImageBuffer(color.sampleBuffer) else { return }
         lastPose = received
         lastSampleTime = stamp
-        let signal: ScanSignal = autoreleasepool {
-            guard let data = try? Self.grid(depth.depthData,imageWidth:CVPixelBufferGetWidth(pixels),
-                                            imageHeight:CVPixelBufferGetHeight(pixels)) else { return .issue(.depth) }
-            return Detection.inspect(pixels,grid:data,context:context,requested:requestedNail)
+        let frame: ScanFrame = autoreleasepool {
+            let data: DepthGrid
+            do {
+                data = try Self.grid(depth.depthData,imageWidth:CVPixelBufferGetWidth(pixels),
+                                     imageHeight:CVPixelBufferGetHeight(pixels))
+            } catch {
+                return ScanFrame(signal:.issue(.calibration),time:stamp,received:received)
+            }
+            let full = CIImage(cvPixelBuffer:pixels).oriented(data.lens.rotated ? .right : .up)
+            let cm = data.centerCentimeters
+            if let id = shutter {
+                shutter = nil
+                let capture = Detection.snapshot(full,grid:data,context:context,requested:requestedNail)
+                return ScanFrame(signal:.issue(.focus),time:stamp,received:received,cm:cm,
+                                 shutter:id,capture:capture)
+            }
+            let signal = Detection.inspect(pixels,full:full,grid:data,context:context,requested:requestedNail)
+            var pair = ScanFrame(signal:signal,time:stamp,received:received,cm:cm)
+            if case .sample = signal {
+                pair.preview = Detection.square(full,context:context,fraction:NailScan.previewFraction)
+            }
+            return pair
         }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.active, self.ready else { return }
-            self.scanFrame = ScanFrame(signal:signal,time:stamp,received:received)
+            self.scanFrame = frame
         }
     }
 }
