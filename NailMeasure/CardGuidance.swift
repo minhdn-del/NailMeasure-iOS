@@ -149,7 +149,11 @@ struct NailCrop {
     init?(axis: FingerAxis, image: CGSize, span: Double) {
         guard (1...4).contains(axis.finger), axis.tip.inside, axis.joint.inside,
               axis.tip.y < axis.joint.y, span.isFinite, image.width >= 100, image.height >= 100 else { return nil }
-        let center = axis.tip*0.7 + axis.joint*0.3
+        self.init(center:axis.tip*0.7 + axis.joint*0.3,image:image,span:span)
+    }
+
+    init?(center: Point, image: CGSize, span: Double) {
+        guard center.inside, span.isFinite, span > 0, image.width >= 100, image.height >= 100 else { return nil }
         let size = min(min(image.width,image.height),max(80,span.rounded()))
         let x = min(image.width-size,max(0,(center.x*image.width-size/2).rounded()))
         let y = min(image.height-size,max(0,(center.y*image.height-size/2).rounded()))

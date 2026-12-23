@@ -103,7 +103,7 @@ root = pathlib.Path(sys.argv[1])
 for test in json.loads((root/'manifest.json').read_text()):
     for entry in test['attachments']:
         name = entry.get('suggestedHumanReadableName', '')
-        for scene in ['ruler', 'arch', 'results', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'card-start', 'card-corners', 'card-edges', 'card-color', 'card-four', 'card-five']:
+        for scene in ['ruler', 'arch', 'results', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'card-start', 'card-corners', 'card-edges', 'card-color', 'card-four', 'card-five', 'live-aim', 'live-ready', 'quick-check']:
             if 'sizer-' + scene in name:
                 shutil.copyfile(root/entry['exportedFileName'], 'build/sizer-' + scene + '.png')
 PY

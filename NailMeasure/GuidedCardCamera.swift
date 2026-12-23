@@ -78,6 +78,7 @@ struct GuidedCardCamera: View {
     @State private var task: Task<Void,Never>?
     #if targetEnvironment(simulator)
     @State private var alignedSample = false
+    @State private var replay = CardHold()
     #endif
     private var fixture: Bool {
         #if targetEnvironment(simulator)
@@ -117,6 +118,19 @@ struct GuidedCardCamera: View {
                 }.padding(.bottom,6).frame(maxWidth:.infinity,minHeight:proxy.size.height)
             }.scrollBounceBehavior(.basedOnSize)
         }.background(Color.nailInk.ignoresSafeArea()).preferredColorScheme(.dark).tint(.nailMint)
+        #if targetEnvironment(simulator)
+        .task(id:fixture && alignedSample && automatic && !instructions && phase == .active) {
+            replay = CardHold()
+            guard fixture, alignedSample, automatic, !instructions, phase == .active else { return }
+            for i in 0...6 {
+                try? await Task.sleep(for:.milliseconds(200))
+                guard !Task.isCancelled, visible, let frame = sample else { return }
+                let t = Double(i)*0.2
+                let input = CardObservation.inspect(layout,rectangles:[frame.corners],axes:[],masks:frame.positions,at:t)
+                if replay.update(input,now:t,automatic:automatic) { shutter(); return }
+            }
+        }
+        #endif
         .onAppear { visible = true; start() }
         .onDisappear { visible = false; task?.cancel(); camera.stop() }
         .onChange(of:phase) { _,current in
@@ -164,6 +178,7 @@ struct GuidedCardCamera: View {
             #if targetEnvironment(simulator)
             if fixture {
                 GeometryReader { g in
+                    Color(red:0.10,green:0.13,blue:0.15)
                     CardDiagram(left:left).offset(x:alignedSample ? 0 : -0.095*g.size.width)
                 }
             }
@@ -215,6 +230,13 @@ struct GuidedCardCamera: View {
         }
     }
 
+    private var completion: Double {
+        #if targetEnvironment(simulator)
+        if fixture { return replay.progress }
+        #endif
+        return camera.progress
+    }
+
     private var controls: some View {
         HStack {
             Group {
@@ -230,7 +252,7 @@ struct GuidedCardCamera: View {
                 ZStack {
                     Circle().fill(.white).frame(width:60,height:60)
                     Circle().stroke(.white.opacity(0.55),lineWidth:3)
-                    Circle().trim(from:0,to:camera.progress).stroke(Color.nailMint,style:StrokeStyle(lineWidth:5,lineCap:.round))
+                    Circle().trim(from:0,to:completion).stroke(Color.nailMint,style:StrokeStyle(lineWidth:5,lineCap:.round))
                         .rotationEffect(.degrees(-90))
                 }.frame(width:72,height:72)
             }.accessibilityLabel("Chụp ảnh").accessibilityIdentifier("guideShutter")
@@ -294,7 +316,7 @@ struct GuidedCardCamera: View {
 
     private func shutter() {
         #if targetEnvironment(simulator)
-        if fixture { finish(CardDiagram.fixture(left:left)); return }
+        if fixture { finish(CardDiagram.fixture(left:left,matched:true)); return }
         #endif
         camera.capture()
     }

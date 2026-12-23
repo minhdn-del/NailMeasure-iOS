@@ -82,7 +82,7 @@ struct CardDiagram: View {
     }
 
     #if targetEnvironment(simulator)
-    @MainActor static func fixture(left: Bool) -> CardPhoto? {
+    @MainActor static func fixture(left: Bool, matched: Bool = false) -> CardPhoto? {
         let render = ImageRenderer(content: CardDiagram(left: left).frame(width: 750,height: 1000))
         guard let image = render.uiImage else { return nil }
         let regions = (0..<4).map { i -> Proposal in
@@ -97,7 +97,7 @@ struct CardDiagram: View {
             }
             return Proposal(marks:m,outline:shape,finger:CardPlane.order(left:left)[i])
         }
-        return CardPhoto(image:image,corners:corners,proposals:regions,simulated:true,verified:Set(1...4))
+        return CardPhoto(image:image,corners:corners,proposals:regions,simulated:true,verified:matched ? Set(1...4) : [])
     }
     #endif
 }

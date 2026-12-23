@@ -74,7 +74,13 @@ func cardGuideChecks() {
             check(!CardRefinement.merge(nail(1.45),into:&items,aspect:0.75) && items.count == 1,"hold original on disagreement")
             items = []
             check(!CardRefinement.merge(nail(1),into:&items,aspect:0.75) && items.count == 1,"recover but review missing mask")
+            let closeUp = NailCrop(center:center,image:CGSize(width:1200,height:1600),span:432)!
+            let m = items[0].marks
+            let patch = Proposal(marks:Marks(left:closeUp.local(m.left),right:closeUp.local(m.right),
+                                  tip:closeUp.local(m.tip),base:closeUp.local(m.base)),outline:[],finger:nil)
+            let restored = closeUp.restore(patch)
             items[0].finger = nil
+            check(restored.finger == nil && CardRefinement.matches(items[0],restored,aspect:0.75), "unlabelled crop keeps identity unknown")
             check(!CardRefinement.merge(nail(1),into:&items,aspect:0.75) && items.count == 1,"avoid duplicate recovered nail")
         }
     }

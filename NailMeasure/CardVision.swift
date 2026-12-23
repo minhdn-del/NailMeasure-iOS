@@ -62,6 +62,32 @@ enum CardVision {
                 verified.insert(finger.finger)
             }
         }
+        // A tight crop may hide the palm and prevent Vision from assigning
+        // joints. Refine isolated contours without inventing finger identities.
+        // These nails stay in the manual review queue.
+        if let plane, let edges {
+            let unknown = found.indices.filter { i in
+                let p = found[i]
+                return p.finger == nil && plane.span([p.marks.left,p.marks.right]) != nil
+            }
+            if unknown.count <= 4 {
+                for i in unknown {
+                    let m = found[i].marks
+                    guard let crop = NailCrop(center:m.center,image:size,span:size.width*fraction),
+                          let patch = image.cropping(to:crop.rect),
+                          let masks = try? Detection.regions(patch,axes:[],closeUp:true) else { continue }
+                    let near = masks.filter { ($0.marks.center-crop.local(m.center)).length < 0.10 }
+                    guard near.count == 1, let region = near.first else { continue }
+                    var detail = crop.restore(region)
+                    detail.marks = edges.adjust(detail.marks)
+                    let refined = detail.marks
+                    if CardRefinement.matches(found[i],detail,aspect:aspect),
+                       plane.span([refined.left,refined.right]) != nil, edges.scanIssue(refined) == nil {
+                        found[i] = detail
+                    }
+                }
+            }
+        }
         var warnings = [Int:ScanHint]()
         if let edges {
             for nail in found {

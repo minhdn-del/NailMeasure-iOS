@@ -104,6 +104,41 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(app.buttons["saveSession"].isHittable)
     }
 
+    func testCardCameraAndQuickReview() {
+        app.terminate()
+        app.launchArguments = ["--live-card-fixture"]
+        app.launch()
+        tap("startCard")
+        tap("captureCard")
+        XCTAssertTrue(app.buttons["guideShutter"].waitForExistence(timeout:12))
+        XCTAssertTrue(app.buttons["guideShutter"].isHittable)
+        capture("live-aim")
+        tap("guideAuto")
+        tap("alignSample")
+        capture("live-ready")
+        tap("guideShutter")
+        tap("retakeCard")
+        tap("cancelGuide")
+        XCTAssertTrue(app.buttons["acceptMarks"].waitForExistence(timeout:12))
+        tap("retakeCard")
+        tap("guideAuto")
+        tap("alignSample")
+        XCTAssertTrue(app.buttons["acceptMarks"].waitForExistence(timeout:18))
+        tap("acceptMarks")
+        tap("reviewFinger2")
+        tap("clearMarks")
+        XCTAssertFalse(app.buttons["acceptMarks"].isEnabled)
+        tap("restoreEdges")
+        XCTAssertTrue(app.buttons["acceptMarks"].isEnabled)
+        capture("quick-check")
+        tap("acceptMarks")
+        tap("cardResults")
+        tap("editCardEdges")
+        XCTAssertTrue(app.buttons["reviewFinger3"].waitForExistence(timeout:12))
+        tap("reviewFinger3")
+        XCTAssertTrue(app.buttons["acceptMarks"].isEnabled)
+    }
+
     func testFourWithCard() {
         app.terminate()
         app.launchArguments = ["--card-fixture", "-screen.useEyes", "NO"]
