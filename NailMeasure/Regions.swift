@@ -138,10 +138,84 @@ enum Regions {
     }
 }
 
+// Nudge one end of a measured axis onto a nearby contrast edge. Points are
+// normalized, the search runs in pixels of the analysed image.
+struct EdgeSearch {
+    let width, height: Int
+    let sample: (Point) -> Double
+
+    private func strength(_ q: Point, _ dir: Point, _ length: Double) -> Double {
+        let along = Point(dir.y,-dir.x)
+        var slopes = [Double]()
+        for row in -4...4 {
+            let p = q + along*(Double(row)*max(1,length*0.022))
+            let inner = sample(p-dir*1.5) + sample(p-dir*3)
+            let outer = sample(p+dir*1.5) + sample(p+dir*3)
+            slopes.append((inner-outer)*0.5)
+        }
+        return abs(slopes.sorted()[4])
+    }
+
+    private func pixel(_ p: Point) -> Point { Point(p.x*Double(width),p.y*Double(height)) }
+
+    func snap(_ start: Point, opposing: Point) -> Point {
+        let s = pixel(start), diff = s-pixel(opposing)
+        guard diff.length > 16 else { return start }
+        return strongest(from:s,diff:diff,outward:nil) ?? start
+    }
+
+    // The finger outline against the desk often beats the nail edge. Skin always
+    // separates a real side edge from that outline, so a long outward move needs
+    // another edge beyond it. Otherwise stay close to the segmented nail.
+    func snapInsideFinger(_ start: Point, opposing: Point) -> Point {
+        let s = pixel(start), diff = s-pixel(opposing)
+        guard diff.length > 16 else { return start }
+        let dir = diff*(1/diff.length)
+        let free = snap(start,opposing:opposing)
+        let q = pixel(free)
+        guard (q-s).dot(dir) > diff.length*0.04 else { return free }
+        for gap in stride(from:max(6,diff.length*0.06),through:diff.length*0.36,by:1) {
+            if strength(q+dir*gap,dir,diff.length) >= 14 { return free }
+        }
+        return strongest(from:s,diff:diff,outward:max(1,Int(diff.length*0.04))) ?? start
+    }
+
+    // With an outward bound, accept local peaks only. The rising flank of an
+    // edge that lies beyond the bound is not an edge of its own.
+    private func strongest(from s: Point, diff: Point, outward: Int?) -> Point? {
+        let dir = diff*(1/diff.length)
+        let limit = max(2,min(20,Int(diff.length*0.16)))
+        var best = 6.0
+        var winner = s
+        for offset in -limit...min(limit,outward ?? limit) {
+            let q = s + dir*Double(offset)
+            let value = strength(q,dir,diff.length)
+            if outward != nil, value < strength(q-dir,dir,diff.length) || value < strength(q+dir,dir,diff.length) {
+                continue
+            }
+            let score = value * (1-0.38*Double(abs(offset))/Double(limit))
+            if score > best { best = score; winner = q }
+        }
+        let result = Point(winner.x/Double(width),winner.y/Double(height))
+        return result.inside ? result : nil
+    }
+}
+
 // A bright desk can produce a much stronger edge than the nail fold.
 // Seek a second, continuous ridge inside each silhouette. Require evidence
 // on both sides, a valley between each pair, and never force a width ratio.
 enum NailSidewalls {
+    // Prefer confirmed folds on both sides. Without them, never leave the ends
+    // on the finger outline just because it has the strongest contrast.
+    static func locate(_ m: Marks, search: EdgeSearch) -> Marks {
+        let first = Marks(left:search.snap(m.left,opposing:m.right), right:search.snap(m.right,opposing:m.left),
+                          tip:search.snap(m.tip,opposing:m.base), base:search.snap(m.base,opposing:m.tip))
+        let folds = refine(first,pixels:search.width) { search.sample($0*Double(search.width)) }
+        guard folds == first else { return folds }
+        return Marks(left:search.snapInsideFinger(m.left,opposing:m.right),
+                     right:search.snapInsideFinger(m.right,opposing:m.left),tip:first.tip,base:first.base)
+    }
+
     static func refine(_ marks: Marks, pixels: Int, luma: (Point) -> Double) -> Marks {
         let across = marks.right-marks.left
         let down = marks.base-marks.tip

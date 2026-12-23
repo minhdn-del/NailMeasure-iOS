@@ -47,6 +47,47 @@ let oneFold = NailSidewalls.refine(broad,pixels:250) { p in
 check(oneFold == broad,"do not narrow the nail on a unilateral highlight")
 let noFolds = NailSidewalls.refine(broad,pixels:250) { _ in 179 }
 check(noFolds == broad,"never force a smaller width without edge evidence")
+
+// A finger lying on a desk: nail 96 px wide, then a band of skin, then the desk.
+// Two box blurs mimic the soft edges of a small video crop.
+func finger(nail: Double, skin: Double, desk: Double, bandL: Double = 13, bandR: Double = 13,
+            groove: Double = 0) -> EdgeSearch {
+    let size = 300
+    var row = (0..<size).map { i -> Double in
+        let x = Double(i)+0.5
+        if x < 102-bandL || x > 198+bandR { return desk }
+        let base = x < 102 || x > 198 ? skin : nail
+        return abs(x-102) < 1.2 || abs(x-198) < 1.2 ? base-groove : base
+    }
+    for _ in 0..<2 {
+        let old = row
+        for i in 1..<(size-1) { row[i] = (old[i-1]+old[i]+old[i+1])/3 }
+    }
+    return EdgeSearch(width:size,height:size) { p in row[min(size-1,max(0,Int(p.x)))].rounded(.down) }
+}
+// The segmented nail, `spread` pixels too wide (or narrow) on each side.
+func segmented(_ spread: Double) -> Marks {
+    Marks(left:Point((102-spread)/300,0.5),right:Point((198+spread)/300,0.5),
+          tip:Point(0.5,0.3),base:Point(0.5,0.7))
+}
+func widthError(_ m: Marks) -> Double { (m.right.x-m.left.x)*300/96-1 }
+for (name,desk) in [("bright desk",235.0),("dark desk",45.0)] {
+    let pale = finger(nail:180,skin:160,desk:desk)
+    let start = segmented(3)
+    let dragged = Marks(left:pale.snap(start.left,opposing:start.right),
+                        right:pale.snap(start.right,opposing:start.left),tip:start.tip,base:start.base)
+    check(widthError(dragged) > 0.15,"strongest edge alone is the finger outline, \(name)")
+    check(abs(widthError(NailSidewalls.locate(start,search:pale))) < 0.05,"pale nail keeps its own side edges, \(name)")
+    check(abs(widthError(NailSidewalls.locate(segmented(0),search:finger(nail:160,skin:162,desk:desk)))) < 0.05,
+          "nail close to skin colour stays on the segmented nail, \(name)")
+}
+let lopsided = NailSidewalls.locate(segmented(3),search:finger(nail:180,skin:160,desk:235,bandL:12,bandR:40))
+check(abs(lopsided.left.x*300-102) < 3 && abs(lopsided.right.x*300-198) < 3,
+      "one nearby finger outline cannot drag only its side")
+let polished = NailSidewalls.locate(segmented(-8),search:finger(nail:70,skin:165,desk:235))
+check(abs(widthError(polished)) < 0.05,"a narrow mask still reaches a clear nail edge with skin outside it")
+let grooved = NailSidewalls.locate(segmented(3),search:finger(nail:143,skin:165,desk:235,groove:8))
+check(abs(widthError(grooved)) < 0.05,"bilateral folds still win over the outline")
 var crossed = marks
 crossed.left = marks.right
 check(refusal(crossed, grid.meters) == .marks, "degenerate marks")

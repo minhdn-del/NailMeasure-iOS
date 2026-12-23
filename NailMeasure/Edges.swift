@@ -27,31 +27,8 @@ struct Edges {
         let x = min(w-1,max(0,Int(p.x))), y = min(h-1,max(0,Int(p.y)))
         return Double(luma[y*w+x])
     }
-    private func snap(_ start: Point, opposing: Point) -> Point {
-        let s = Point(start.x * Double(w), start.y * Double(h))
-        let diff = Point((start.x-opposing.x)*Double(w), (start.y-opposing.y)*Double(h))
-        guard diff.length > 16 else { return start }
-        let dir = diff * (1/diff.length)
-        let along = Point(dir.y,-dir.x)
-        let limit = max(2,min(20,Int(diff.length*0.16)))
-        var best = 6.0
-        var winner = s
-        for offset in -limit...limit {
-            let q = s + dir*Double(offset)
-            var slopes = [Double]()
-            for row in -4...4 {
-                let p = q + along*(Double(row)*max(1,diff.length*0.022))
-                let inner = sample(p-dir*1.5) + sample(p-dir*3)
-                let outer = sample(p+dir*1.5) + sample(p+dir*3)
-                slopes.append((inner-outer)*0.5)
-            }
-            let strength = abs(slopes.sorted()[4])
-            let score = strength * (1-0.38*Double(abs(offset))/Double(limit))
-            if score > best { best = score; winner = q }
-        }
-        let result = Point(winner.x/Double(w),winner.y/Double(h))
-        return result.inside ? result : start
-    }
+    private var search: EdgeSearch { EdgeSearch(width:w,height:h,sample:sample) }
+    private func snap(_ start: Point, opposing: Point) -> Point { search.snap(start,opposing:opposing) }
     // Apply a bounded contrast blend only for the segmentation pass. Both
     // the original photo and all coordinates stay unchanged.
     private static let toneContext = CIContext()
@@ -126,9 +103,8 @@ struct Edges {
     }
 
     func nailEdges(_ m: Marks) -> Marks {
-        let first = adjust(m)
-        guard w == h else { return first }
-        return NailSidewalls.refine(first,pixels:w) { point in sample(point*Double(w)) }
+        guard w == h else { return adjust(m) }
+        return NailSidewalls.locate(m,search:search)
     }
 
     func adjust(_ m: Marks) -> Marks {
