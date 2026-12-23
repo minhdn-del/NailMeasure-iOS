@@ -44,6 +44,22 @@ struct CardLayout {
         return Point(r.midX,r.midY)
     }
 
+    // Width and top edge are in portrait frame coordinates. The upper
+    // semicircle has a physical radius of half the guide width on both axes.
+    static let fingerWidth = 0.154
+    func fingerTop(_ i: Int) -> Double {
+        center(i).y - Self.fingerWidth*0.81*aspect
+    }
+
+    func contains(_ p: Point, at i: Int) -> Bool {
+        let target = center(i)
+        let radius = Self.fingerWidth/2
+        let capY = fingerTop(i) + radius*aspect
+        let dy = max(0,capY-p.y)/aspect
+        return hypot(p.x-target.x,dy) <= radius && abs(p.y-target.y) < 0.14 &&
+            p.y > corners[2].y+0.035 && p.y < 0.91
+    }
+
     func cost(_ quad: [Point]) -> Double {
         guard quad.count == 4 else { return .infinity }
         return zip(quad,corners).reduce(0) { $0 + ($1.0-$1.1).length }
@@ -94,15 +110,13 @@ struct CardObservation {
         let sorted = masks.filter(\.inside).sorted { $0.x < $1.x }
         for i in 0..<4 {
             let matches = fingers.filter { $0.finger == order[i] }
-            let target = layout.center(i)
             let p: Point
             if matches.count == 1, let f = matches.first, f.joint.y > f.tip.y {
                 p = f.tip*0.7 + f.joint*0.3
             } else if sorted.count == 4 && matches.isEmpty {
                 p = sorted[i]
             } else { continue }
-            guard abs(p.x-target.x) < 0.099, abs(p.y-target.y) < 0.14,
-                  p.y > layout.corners[2].y+0.035, p.y < 0.91 else { continue }
+            guard layout.contains(p,at:i) else { continue }
             hits[i] = true
             positions.append(p)
         }

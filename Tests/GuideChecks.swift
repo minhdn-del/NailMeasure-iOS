@@ -17,6 +17,12 @@ func cardGuideChecks() {
         let card = layout.corners
         let order = CardPlane.order(left:left)
         let nails = (0..<4).map(layout.center)
+        let offset = nails.map { $0 + Point(-0.095,0) }
+        let outside = CardObservation.inspect(layout,rectangles:[card],axes:[],masks:offset,at:0)
+        check(outside.cue == .hand && outside.positions.isEmpty,"nails outside the visible guides cannot trigger capture")
+        let tip = Point(nails[0].x,layout.fingerTop(0)+0.005)
+        check(layout.contains(tip,at:0) && !layout.contains(tip+Point(0.06,0),at:0),"respect round tips of finger guides")
+        check(!layout.contains(nails[1]+Point(0.08,0),at:1),"reject a center between adjacent guides")
         let axes = (0..<4).map { i in
             FingerAxis(finger:order[i],tip:nails[i]-Point(0,0.03),joint:nails[i]+Point(0,0.07))
         }

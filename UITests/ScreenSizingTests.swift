@@ -170,6 +170,8 @@ final class ScreenSizingTests: XCTestCase {
         tap("card-arrow.right")
         tap("acceptMarks")
         XCTAssertTrue(accept.isEnabled)
+        XCTAssertTrue(app.buttons["reviewFinger1"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval:0.4) // Wait for the changing confirmation label to finish its crossfade.
         capture("card-edges")
         for _ in 0..<3 { tap("acceptMarks") }
         tap("polish-Đỏ rượu")

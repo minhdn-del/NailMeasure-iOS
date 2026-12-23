@@ -19,8 +19,8 @@ private struct CardOverlay: View {
             var digits = [Path]()
             for i in 0..<4 {
                 let center = pixel(layout.center(i))
-                let w = width*0.154
-                let top = center.y - w*0.81
+                let w = width*CardLayout.fingerWidth
+                let top = height*layout.fingerTop(i)
                 let finger = CGRect(x:center.x-w/2,y:top,width:w,height:height-top+w)
                 let path = Path(roundedRect:finger,cornerRadius:w/2)
                 veil.addPath(path)
