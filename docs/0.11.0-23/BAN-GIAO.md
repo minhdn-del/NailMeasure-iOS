@@ -13,24 +13,24 @@
 | Ứng dụng | SwiftUI, Swift 5, iPhone từ iOS 17, dọc, bundle `com.minhdndel.nailmeasure`. XcodeGen tạo project từ `project.yml` |
 | Nơi tra cứu | [Tất cả tệp ở c337aa2](TEP.tsv) · [Hướng dẫn dùng](../../README.md) · [Quy định bàn giao](../../AGENTS.md) · [Lịch sử](../../CHANGELOG.md) |
 
-Bộ tài liệu này được thêm sau `c337aa2`. Khi có commit mới, kiểm tra `git diff --name-status c337aa2 HEAD` và `git status -sb`. Mã dựng, mã đính kèm tài liệu và HEAD có thể khác nhau.
+Bộ tài liệu và công cụ bàn giao trong `handoff/` được thêm sau `c337aa2`. Khi có commit mới, kiểm tra `git diff --name-status c337aa2 HEAD` và `git status -sb`. Mã dựng, mã đính kèm tài liệu và HEAD có thể khác nhau.
 
 Danh mục `TEP.tsv` liệt kê 164 tệp tại `c337aa2`, gồm 85 tệp văn bản, 78 PNG và 1 mô hình. Cột `git_blob_short` là 9 ký tự đầu của mã đối tượng tệp trong Git. Đối chiếu bằng `git ls-tree -r --long c337aa2`. Tệp `README.md` sau mốc này có thêm đường dẫn vào bộ bàn giao.
 
 ## Đọc qua Bridge và GitHub
 
-**CI Bridge** · Dự án `nailmeasure-ios` đọc thư mục làm việc hiện tại, kể cả thay đổi đã lưu trên đĩa. Trên máy đã cấu hình, Claude Code thấy máy chủ `nailmeasure-ci`. Connector CI Bridge dùng chung có các công cụ đọc tương ứng. Tên công cụ có thể có tiền tố MCP.
+**NailMeasure CI Bridge** · Claude Code dùng máy chủ MCP riêng `nailmeasure-ci`, dự án `nailmeasure-ios`. Cổng này đọc bản đã commit và chỉ truy vấn kết quả GitHub Actions công khai khi được yêu cầu. Xem [hướng dẫn kết nối](../../handoff/ci-bridge/README.md) khi đổi máy. Tên công cụ có thể có tiền tố MCP.
 
 | Thứ tự | Công cụ | Tham số mẫu |
 |---|---|---|
 | 1 | `bridge_status` | `{}`. Kiểm tra có `nailmeasure-ios` |
-| 2 | `source_changes` | `{"projectId":"nailmeasure-ios"}`. Ghi lại `branch`, `head` và `status` |
+| 2 | `source_changes` | `{"projectId":"nailmeasure-ios"}`. So `revision` đang đọc với `branch`, `head` và `dirty` của checkout |
 | 3 | `read_source_file` | `{"projectId":"nailmeasure-ios","path":"CLAUDE.md","startLine":1,"maxLines":120}` |
 | 4 | `list_source_files` | `{"projectId":"nailmeasure-ios","path":"NailMeasure","offset":0,"limit":100}` |
 | 5 | `search_source` | `{"projectId":"nailmeasure-ios","query":"hasReviewDepth","pathPrefix":"NailMeasure","limit":20}` |
 | 6 | `read_ci_run` trên máy chủ Claude Code | `{"projectId":"nailmeasure-ios","runId":51278127528}`. Đọc kết quả công khai, kiểm tra `head_sha` và `conclusion`. Các đường dẫn Actions nằm trong [RELEASE.md](RELEASE.md) |
 
-Dùng `nextLine` và `nextOffset` đến khi hết. Nếu bị cắt, giảm số dòng và đọc lại cùng vị trí. Tìm kiếm có giới hạn. Tệp đánh dấu `WITHHELD` đã được lọc. Các ảnh PNG, mô hình Core ML và giấy phép đầy đủ nằm trong repo hoặc ZIP nguồn. Chỉ dùng đường dẫn tương đối trên Bridge. Không dùng quyền điều phối CI, Firebase hay công cụ ghi của dự án khác cho NailMeasure.
+Dùng `nextLine` và `nextOffset` đến khi hết. Nếu bị cắt, giảm số dòng và đọc lại cùng vị trí. Tìm kiếm có giới hạn. Cổng trả văn bản và ảnh PNG, với mô hình Core ML trả kích thước, mã băm và liên kết tệp trong Git. Bản nhị phân gốc nằm trong repo và ZIP. Dùng đường dẫn tương đối trên Bridge. Cổng không đọc nội dung chưa commit, lịch sử trò chuyện hay tài liệu riêng ngoài dự án, không ghi tệp và không khởi chạy workflow.
 
 **GitHub** · Với connector, chỉ rõ `moc-sinh/NailMeasure-iOS` và `ref=feature/nail-journal-0110` hoặc SHA đầy đủ. Nếu giao diện chỉ hiện `main`, chọn đúng nhánh trước khi tìm `CLAUDE.md`. Khi cần bản sao độc lập, từ thư mục cha chưa có thư mục đích, chạy lệnh dưới đây.
 

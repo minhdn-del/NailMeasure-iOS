@@ -6,7 +6,7 @@
 
 - Repo [moc-sinh/NailMeasure-iOS](https://github.com/moc-sinh/NailMeasure-iOS/tree/feature/nail-journal-0110), nhánh `feature/nail-journal-0110`. Tại thời điểm bàn giao, `main` vẫn là **0.3.0 (11)**. Giữ nguyên công việc chưa lưu của người dùng.
 - Mã dựng IPA và ba lượt CI là `fe07c44997d7eeedb45ca0231c393b4d5f8b9151`. Mốc có thêm ghi chú và ảnh là `c337aa2e860160d526c21ec30baff2979372918b`. Các tệp bàn giao được thêm sau đó. Kiểm tra HEAD hiện tại trước khi suy ra phiên bản.
-- Nếu mở qua CI Bridge, gọi `bridge_status` rồi `source_changes` với `projectId=nailmeasure-ios`. Đọc tệp bằng đường dẫn tương đối. Qua GitHub, luôn chỉ định cả repo và ref. Qua Git cục bộ, chạy `git status -sb`, `git rev-parse HEAD`, `git remote -v` và kiểm tra `project.yml`.
+- Qua [NailMeasure CI Bridge](handoff/ci-bridge/README.md) trên Claude Code, gọi `bridge_status` rồi `source_changes` với `projectId=nailmeasure-ios`. Bridge đọc đúng commit bàn giao `revision`. Nếu `head` khác hoặc `dirty=true`, xem thay đổi mới trực tiếp bằng Git. Qua GitHub, chỉ định cả repo và ref. Qua Git cục bộ, chạy `git status -sb`, `git rev-parse HEAD`, `git remote -v` và kiểm tra `project.yml`.
 - Nếu nhánh đã có thay đổi mới, so với mốc bàn giao và giữ lại phần phát triển tiếp theo. Nếu chỉ có ZIP, xem đây là bản chụp tại một thời điểm.
 
 ## Thứ tự đọc

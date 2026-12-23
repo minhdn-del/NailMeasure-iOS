@@ -2,7 +2,7 @@
 
 ## Bằng chứng có sẵn cho bản 23
 
-Cả ba lượt đã hoàn thành với `success` trên `fe07c44997d7eeedb45ca0231c393b4d5f8b9151`. Không dùng lại lượt của bản 22. Mốc `c337aa2` và phần bàn giao sau đó chỉ bổ sung tài liệu và ảnh. Số liệu chi tiết ở [RELEASE.md](RELEASE.md).
+Cả ba lượt đã hoàn thành với `success` trên `fe07c44997d7eeedb45ca0231c393b4d5f8b9151`. Không dùng lại lượt của bản 22. Mốc `c337aa2` và phần bàn giao sau đó chỉ bổ sung tài liệu, ảnh và cổng đọc độc lập trong [handoff/ci-bridge](../../handoff/ci-bridge/README.md). Đầu vào dựng ứng dụng giữ nguyên. Số liệu chi tiết ở [RELEASE.md](RELEASE.md).
 
 | Lượt | Chờ máy | Thực thi | Kết quả được xác nhận |
 |---|---:|---:|---|
