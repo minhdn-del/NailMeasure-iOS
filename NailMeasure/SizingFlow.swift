@@ -31,6 +31,8 @@ struct SizingFlow: View {
     let engine: NailSizingEngine
     // Glass for the width, then a photo of every nail for its arch.
     let combined: Bool
+    // The arch photos follow the glass once. After a finger is measured again they are not reopened.
+    @State private var archPending: Bool
     @State private var session: SizingSession
     @State private var slot: Int
     @State private var kept: Kept
@@ -53,6 +55,7 @@ struct SizingFlow: View {
         self.service = service
         self.engine = engine
         self.combined = combined
+        _archPending = State(initialValue: combined)
         _session = State(initialValue: session)
         _slot = State(initialValue: session.next ?? 0)
         _kept = State(initialValue: session.attempts.isEmpty ? .nothing : .draft)
@@ -81,7 +84,8 @@ struct SizingFlow: View {
             if results {
                 NavigationStack {
                     SizingResults(session: session, engine: engine, kept: kept, asking: archChoice.isEmpty,
-                                  combined: combined && pass == .first && session.complete, focus: focus, close: close, retry: keep, edit: session.mode.trial ? nil : again, check: checkAll,
+                                  combined: archPending && pass == .first && session.complete,
+                                  archOffered: { archPending = false }, focus: focus, close: close, retry: keep, edit: session.mode.trial ? nil : again, check: checkAll,
                                   change: { arch, target in
                                       session.choose(arch, target: target, engine: engine)
                                       if target == nil { archChoice = arch.rawValue }

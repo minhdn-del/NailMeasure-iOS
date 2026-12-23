@@ -59,9 +59,9 @@ struct NailPhotoCamera: View {
     }
     private var detail: String {
         if leaning, let lean = tilt.lean {
-            return "Máy đang nghiêng \(Int(lean))°. Nhìn chếch xuống làm vòm trông thấp hơn thật."
+            return "Máy đang nghiêng \(Int(lean))°. Nhìn chếch làm số đo vòm sai."
         }
-        return "Mặt móng ở trên, nền trơn khác màu ngón. Để ống kính ngang tầm đầu ngón, chỉ thấy mép móng."
+        return "Móng ngửa lên, nền trơn khác màu ngón. Hạ ống kính ngang đầu ngón đến khi không còn thấy mặt móng."
     }
 
     private func viewfinder(_ side: CGFloat) -> some View {
@@ -247,6 +247,9 @@ struct CurvatureScanScreen: View {
 
     // The cut of the photo under the viewport, and the edge found on it between the first two marks.
     @State private var cut: ArchTrace.Pixels?
+    // Counts up whenever the part of the photo under the marks changes.
+    @State private var framing = 0
+    @State private var cutFailed = false
     @State private var trace: ArchTrace?
     @State private var refusal: ArchTrace.Issue?
     // The person places the third mark and the circle through all three is used, as on the practice picture.
@@ -265,7 +268,8 @@ struct CurvatureScanScreen: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let side = min(proxy.size.width-32, max(245, proxy.size.height*0.50))
+            // On a short phone the photo gives way, so the buttons under it stay in view.
+            let side = min(proxy.size.width-32, max(245, min(proxy.size.height*0.50, proxy.size.height-392)))
             ScrollView {
                 VStack(spacing: 12) {
                     top
@@ -304,8 +308,19 @@ struct CurvatureScanScreen: View {
         }
         .onChange(of: points) { _, _ in follow() }
         .onChange(of: manual) { _, _ in follow() }
-        .onChange(of: marking) { _, _ in cut = nil; follow() }
-        .onChange(of: photo) { _, _ in cut = nil; manual = false; follow() }
+        .onChange(of: marking) { _, _ in cut = nil; framing += 1; follow() }
+        .onChange(of: photo) { _, _ in cut = nil; manual = false; framing += 1; follow() }
+        .task(id: framing) {
+            // A full capture takes a moment to scale down. It is done here, away from the touch
+            // that places the second mark.
+            guard marking, let photo else { return }
+            let zoom = zoom, pan = pan
+            let made = await Task.detached(priority: .userInitiated) { Self.cut(photo, zoom: zoom, pan: pan) }.value
+            guard !Task.isCancelled else { return }
+            cut = made
+            cutFailed = made == nil
+            follow()
+        }
         .preferredColorScheme(.dark).tint(.nailMint)
         .sensoryFeedback(.selection, trigger: points.count) { old, new in haptics && new > old }
         .sensoryFeedback(.selection, trigger: ticks) { _, _ in haptics }
@@ -344,7 +359,7 @@ struct CurvatureScanScreen: View {
             Text("Chụp ngang đầu móng").font(.title2.bold())
             VStack(alignment: .leading, spacing: 10) {
                 step("hand.raised", "Đặt bàn tay lên mép bàn, đầu ngón hướng vào camera sau")
-                step("level", "Dựng máy thẳng đứng, ống kính ngang tầm đầu ngón: chỉ thấy mép móng, không thấy mặt móng")
+                step("level", "Dựng máy thẳng đứng, hạ ống kính ngang đầu ngón hoặc thấp hơn một chút: chỉ thấy mép móng, không thấy mặt móng")
                 step("viewfinder", "Căn vòm theo nét đứt và giữ yên, máy tự chụp")
             }.frame(maxWidth: 360, alignment: .leading)
             Button { requestCamera() } label: {
@@ -358,6 +373,7 @@ struct CurvatureScanScreen: View {
             if CommandLine.arguments.contains("--optics-fixture") {
                 Button("Mẫu mô phỏng") { demo = true }.accessibilityIdentifier("loadProfileFixture")
                 Button("Ảnh mô phỏng") { photo = Self.drawnPhoto() }.accessibilityIdentifier("loadProfilePhoto")
+                Button("Ảnh thấy mặt móng") { photo = Self.drawnPhoto(face: true) }.accessibilityIdentifier("loadProfileFace")
             }
             #endif
             if let next {
@@ -570,20 +586,24 @@ struct CurvatureScanScreen: View {
 
     private var hint: String {
         if doubtful { return "Khác xa cả ba hình vòm · Xem lại \(traced ? "hai" : "ba") mốc hoặc bấm lần nữa" }
-        return traced ? "Máy dò theo mép móng · Đường xanh phải trùng mép trên, lệch thì kéo mốc 1, 2"
+        return traced ? "Máy dò theo mép móng · Đường xanh phải trùng mép trước của móng, lệch thì kéo mốc 1, 2"
             : "Kéo từng mốc đến khi đường xanh trùng mép trên của móng"
     }
 
     /// Finds the upper edge between the first two marks on the part of the photo in view.
     private func follow() {
-        guard traced, marking, points.count >= 2, let photo else {
+        guard traced, marking, points.count >= 2, photo != nil else {
             trace = nil
             refusal = nil
             return
         }
-        if cut == nil { cut = Self.cut(photo, zoom: zoom, pan: pan) }
+        guard let cut else {
+            // Still being prepared. The task that makes it calls back here.
+            trace = nil
+            refusal = cutFailed ? .faint : nil
+            return
+        }
         do {
-            guard let cut else { throw ArchTrace.Issue.faint }
             trace = try ArchTrace.follow(cut, left: points[0], right: points[1])
             refusal = nil
         } catch {
@@ -608,7 +628,7 @@ struct CurvatureScanScreen: View {
     }
 
     /// The square of the photo that the viewport shows, as plain colour values for the edge follower.
-    private static func cut(_ photo: UIImage, zoom: Double, pan: CGSize) -> ArchTrace.Pixels? {
+    nonisolated private static func cut(_ photo: UIImage, zoom: Double, pan: CGSize) -> ArchTrace.Pixels? {
         let n = 320
         var bytes = [UInt8](repeating: 0, count: n*n*4)
         let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
@@ -630,9 +650,11 @@ struct CurvatureScanScreen: View {
     }
 
     #if targetEnvironment(simulator)
-    /// A drawn fingertip on a plain ground, so the edge follower runs end to end without a camera.
-    /// The nail arches a fifth of its width, a medium thumb.
-    private static func drawnPhoto() -> UIImage {
+    /// A drawn fingertip, so the edge follower runs end to end without a camera. The nail arches a
+    /// fifth of its width, a medium thumb. The far edge of a table crosses behind it just above the
+    /// marks, where a tracer that took the first change of colour was led astray. With `face`, the
+    /// face of the nail shows over its front edge, and the photo has to be refused.
+    private static func drawnPhoto(face: Bool = false) -> UIImage {
         let size = CGSize(width: 900, height: 900)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -640,18 +662,31 @@ struct CurvatureScanScreen: View {
         return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             UIColor(red: 0.13, green: 0.15, blue: 0.19, alpha: 1).setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor(red: 0.47, green: 0.38, blue: 0.27, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 0, y: 540, width: size.width, height: size.height-540))
             let left = CGPoint(x: 180, y: 558), right = CGPoint(x: 720, y: 558)
-            let rise = 0.19*(right.x-left.x), radius = (0.25+0.19*0.19)/(2*0.19)*(right.x-left.x)
-            let centre = CGPoint(x: 450, y: left.y-rise+radius)
-            let finger = UIBezierPath()
-            finger.move(to: left)
-            finger.addArc(withCenter: centre, radius: radius, startAngle: atan2(left.y-centre.y,left.x-centre.x),
-                          endAngle: atan2(right.y-centre.y,right.x-centre.x), clockwise: true)
+            func arch(_ share: CGFloat) -> UIBezierPath {
+                let rise = share*(right.x-left.x), radius = (0.25+share*share)/(2*share)*(right.x-left.x)
+                let centre = CGPoint(x: 450, y: left.y-rise+radius)
+                let path = UIBezierPath()
+                path.move(to: left)
+                path.addArc(withCenter: centre, radius: radius, startAngle: atan2(left.y-centre.y,left.x-centre.x),
+                            endAngle: atan2(right.y-centre.y,right.x-centre.x), clockwise: true)
+                return path
+            }
+            let finger = arch(0.19)
             finger.addLine(to: CGPoint(x: 770, y: 900))
             finger.addLine(to: CGPoint(x: 130, y: 900))
             finger.close()
             UIColor(red: 0.89, green: 0.67, blue: 0.59, alpha: 1).setFill()
             finger.fill()
+            if face {
+                let plate = arch(0.19)
+                plate.append(arch(0.11).reversing())
+                plate.close()
+                UIColor(red: 0.94, green: 0.55, blue: 0.59, alpha: 1).setFill()
+                plate.fill()
+            }
         }
     }
     #endif
@@ -659,7 +694,7 @@ struct CurvatureScanScreen: View {
     private var instruction: String {
         if traced {
             if points.count < 2 { return ["Chạm mép trái, chỗ móng gặp da.", "Chạm mép phải, chỗ móng gặp da."][points.count] }
-            return refusal?.rawValue ?? "Kiểm tra lại hai mốc."
+            return refusal?.rawValue ?? (cut == nil ? "Đang dò mép móng…" : "Kiểm tra lại hai mốc.")
         }
         if points.count < 3 {
             return ["Chạm mép trái, chỗ móng gặp da.", "Chạm mép phải, chỗ móng gặp da.",
@@ -825,11 +860,14 @@ struct ArchRun: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        let target = targets[min(index,targets.count-1)]
-        CurvatureScanScreen(target: target, flat: flats[target] ?? 0, engine: engine,
-                            step: (index+1,targets.count), next: advance) { apply(target,$0) }
-            .id(target)
-            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
+        if let target = targets.indices.contains(index) ? targets[index] : targets.last {
+            CurvatureScanScreen(target: target, flat: flats[target] ?? 0, engine: engine,
+                                step: (index+1,targets.count), next: advance) { apply(target,$0) }
+                .id(target)
+                .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
+        } else {
+            Color.clear.onAppear { dismiss() }
+        }
     }
 
     private func advance() {

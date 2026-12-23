@@ -46,6 +46,7 @@ struct SizingResults: View {
     var asking = false
     // The combined option goes straight on to the arch photos once the glass is done.
     var combined = false
+    var archOffered: (() -> Void)?
     // The finger just measured again opens at once.
     var focus: Int?
     var close: (() -> Void)?
@@ -152,6 +153,7 @@ struct SizingResults: View {
         .onAppear {
             if combined, !offered, profile != nil, !unphotographed.isEmpty {
                 offered = true
+                archOffered?()
                 archRun = ArchQueue(targets:unphotographed)
             }
             prepareExport()

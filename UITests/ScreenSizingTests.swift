@@ -220,6 +220,15 @@ final class ScreenSizingTests: XCTestCase {
         let rest = app.buttons["archRun"]
         XCTAssertTrue(rest.waitForExistence(timeout: 10))
         XCTAssertTrue(rest.label.contains("9 móng"))
+        // Measuring one finger again leads back to the numbers, not into the photos a second time.
+        tap("finger0")
+        tap("redo0")
+        tap("confirmWidth")
+        XCTAssertTrue(app.buttons["redo0"].waitForExistence(timeout: 10))
+        settle()
+        settle()
+        XCTAssertFalse(app.buttons["skipProfile"].exists)
+        XCTAssertFalse(text("Vòm · 1/").exists)
     }
 
     func testPersonalFit() {
@@ -397,7 +406,8 @@ final class ScreenSizingTests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["applyProfile"].waitForExistence(timeout: 10))
         XCTAssertTrue(text("Máy dò theo mép").exists)
-        XCTAssertTrue(text("gần hình Vừa").exists)
+        // The drawn nail arches 0,19 of its width. The table edge behind it must not change that.
+        XCTAssertTrue(text("Vòm 0,19 · gần hình Vừa").exists)
         capture("trace")
         // The third mark is the way out, and the traced edge the way back.
         tap("profileMode")
@@ -405,6 +415,22 @@ final class ScreenSizingTests: XCTestCase {
         tap("profileMode")
         XCTAssertTrue(text("Máy dò theo mép").waitForExistence(timeout: 5))
         tap("applyProfile")
+        tap("profile0")
+        // A photo that shows the face of the nail has two edges from mark to mark. It is refused
+        // with the reason, and the three marks take over.
+        tap("loadProfileFace")
+        tap("markProfile")
+        let facing = app.descendants(matching: .any)["profileImage"].firstMatch
+        XCTAssertTrue(facing.waitForExistence(timeout: 10))
+        for point in [CGVector(dx: 0.20,dy: 0.62), CGVector(dx: 0.80,dy: 0.62)] {
+            facing.coordinate(withNormalizedOffset: point).tap()
+        }
+        XCTAssertTrue(text("hai đường mép").waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["applyProfile"].exists)
+        capture("double")
+        tap("profileMode")
+        XCTAssertTrue(app.buttons["applyProfile"].waitForExistence(timeout: 5))
+        tap("closeProfile")
         tap("profile0")
         XCTAssertTrue(app.buttons["loadProfileFixture"].waitForExistence(timeout: 10))
         tap("loadProfileFixture")
