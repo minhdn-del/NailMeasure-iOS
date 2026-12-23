@@ -163,3 +163,185 @@ func opticsChecks() throws {
     run.record(slot: 1, width: nil, shift: 0, sideways: false, elapsed: 2, engine: engine)
     check(run.profiles?[6] == nil && run.references?[6] == nil && run.estimates[6] == nil, "skip clears scan and reference")
 }
+
+/// A nail seen end-on, drawn from a known curve, to compare the traced edge with the truth.
+struct ArchPicture {
+    var side = 320
+    var left = (x: 0.20, y: 0.62)
+    var right = (x: 0.80, y: 0.62)
+    var nail = (r: 226.0, g: 170.0, b: 150.0)
+    var ground = (r: 40.0, g: 44.0, b: 52.0)
+    var blur = 1
+    var noise = 0.0
+    var shade = 0.0
+    /// A dark line across the ground above the nail, as a table edge would leave.
+    var stripe = false
+    let height: (Double) -> Double
+
+    /// Length of the curve over its chord, from the curve itself.
+    var truth: Double {
+        var length = 0.0, last = (0.0, height(0))
+        for i in 1...20000 {
+            let u = Double(i)/20000, p = (u, height(u))
+            length += ((p.0-last.0)*(p.0-last.0) + (p.1-last.1)*(p.1-last.1)).squareRoot()
+            last = p
+        }
+        return length
+    }
+
+    var pixels: ArchTrace.Pixels {
+        let n = side, s = Double(side)
+        let ax = left.x*s, ay = left.y*s, bx = right.x*s, by = right.y*s
+        let chord = ((bx-ax)*(bx-ax) + (by-ay)*(by-ay)).squareRoot()
+        let ex = (bx-ax)/chord, ey = (by-ay)/chord
+        func covered(_ x: Double, _ y: Double) -> Bool {
+            let u = ((x-ax)*ex + (y-ay)*ey)/chord
+            let v = ((x-ax)*ey - (y-ay)*ex)/chord
+            guard v > -0.9 else { return false }
+            // Beside the nail the finger falls away steeply, as the folds of skin do.
+            if u < 0 { return v < 4*u }
+            if u > 1 { return v < 4*(1-u) }
+            return v < height(u)
+        }
+        var cover = [Double](repeating: 0, count: n*n)
+        for y in 0..<n {
+            for x in 0..<n {
+                var inside = 0
+                for sy in 0..<4 { for sx in 0..<4 where covered(Double(x)+(Double(sx)+0.5)/4, Double(y)+(Double(sy)+0.5)/4) { inside += 1 } }
+                cover[y*n+x] = Double(inside)/16
+            }
+        }
+        for _ in 0..<blur {
+            var next = cover
+            for y in 1..<n-1 { for x in 1..<n-1 {
+                var sum = 0.0
+                for dy in -1...1 { for dx in -1...1 { sum += cover[(y+dy)*n+x+dx] } }
+                next[y*n+x] = sum/9
+            } }
+            cover = next
+        }
+        var seed: UInt64 = 0x9E3779B97F4A7C15
+        func random() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11)/Double(1 << 53)
+        }
+        var bytes = [UInt8](repeating: 255, count: n*n*4)
+        for y in 0..<n {
+            for x in 0..<n {
+                let k = cover[y*n+x]
+                let light = 1 + shade*(Double(x)/s - 0.5)
+                let dark = stripe && abs(y - Int(0.12*s)) < 2 ? 0.25 : 1.0
+                let base = [ground.r*dark*(1-k) + nail.r*k, ground.g*dark*(1-k) + nail.g*k, ground.b*dark*(1-k) + nail.b*k]
+                for c in 0..<3 {
+                    // Twelve uniform draws stand in for sensor grain.
+                    var grain = 0.0
+                    if noise > 0 { for _ in 0..<12 { grain += random() }; grain = (grain-6)*noise }
+                    bytes[(y*n+x)*4+c] = UInt8(min(255,max(0,(base[c]*light + grain).rounded())))
+                }
+            }
+        }
+        return ArchTrace.Pixels(side: n, bytes: bytes)
+    }
+
+    func trace(nudgeLeft: Double = 0, nudgeRight: Double = 0) throws -> ArchTrace {
+        // A positive nudge lifts a mark off the edge into the ground. Negative pushes it into the finger.
+        try ArchTrace.follow(pixels, left: CGPoint(x: left.x, y: left.y - nudgeLeft),
+                             right: CGPoint(x: right.x, y: right.y - nudgeRight))
+    }
+}
+
+func traceChecks() throws {
+    func circle(_ rise: Double) -> (Double) -> Double { { ArchProfile.height(rise, at: $0) } }
+    func off(_ picture: ArchPicture, _ trace: ArchTrace) -> Double { trace.factor/picture.truth - 1 }
+    func issue(_ picture: ArchPicture) -> ArchTrace.Issue? {
+        do { _ = try picture.trace(); return nil } catch { return error as? ArchTrace.Issue }
+    }
+
+    for rise in [0.12, 0.23, 0.30, 0.38] {
+        let picture = ArchPicture(height: circle(rise))
+        let trace = try picture.trace()
+        let wanted = NailSizingEngine.curvatureFactor(height: rise, chord: 1)!
+        check(abs(picture.truth/wanted - 1) < 1e-6, "picture of a circle \(rise) has the circle's length")
+        check(abs(off(picture,trace)) < 0.003, "traced circle \(rise) within 0.3 % (\(off(picture,trace)*100))")
+        check(abs(trace.alpha - rise) < 0.004 && abs(trace.rise - rise) < 0.006, "traced circle \(rise) keeps its rise")
+        check(trace.coverage > 0.95 && trace.scatter < 0.003, "traced circle \(rise) is clean")
+        check(trace.outline.count == 129 && abs(Double(trace.outline[0].x) - 0.20) < 0.01 &&
+              abs(Double(trace.peak.x) - 0.5) < 0.03, "outline runs from the left mark over the middle")
+    }
+    check(equal(ArchProfile.rise(factor: NailSizingEngine.curvatureFactor(height: 0.23, chord: 1)!), 0.23) &&
+          ArchProfile.rise(factor: 1) == 0 && equal(ArchProfile.rise(factor: 1.9), 0.5), "rise of a factor undoes the factor of a rise")
+
+    // Curves that are not circles: the edge is measured, where three marks assume a circle.
+    func power(_ rise: Double, _ p: Double) -> (Double) -> Double { { rise*(1 - pow(abs(2*$0-1), p)) } }
+    for (name, curve, rise) in [("squarer", power(0.24, 3.0), 0.24), ("pointed", power(0.24, 1.6), 0.24), ("parabola", power(0.30, 2.0), 0.30)] {
+        let picture = ArchPicture(height: curve)
+        let trace = try picture.trace()
+        let assumed = NailSizingEngine.curvatureFactor(height: rise, chord: 1)!/picture.truth - 1
+        check(abs(off(picture,trace)) < 0.005, "traced \(name) nail within 0.5 % (\(off(picture,trace)*100))")
+        check(abs(off(picture,trace)) < abs(assumed) || abs(assumed) < 0.003,
+              "tracing the \(name) nail beats a circle through its top (\(assumed*100) %)")
+    }
+    var lopsided = ArchPicture { u in 0.22*(1 - pow(abs(2*u-1), 2.4)) * (1 + 0.25*(u-0.5)) }
+    check(abs(off(lopsided, try lopsided.trace())) < 0.005, "traced lopsided nail within 0.5 %")
+
+    // The photo itself: rolled, soft, grainy, unevenly lit, either way round in brightness.
+    var rolled = ArchPicture(height: circle(0.23))
+    rolled.left = (0.22, 0.56); rolled.right = (0.80, 0.68)
+    check(abs(off(rolled, try rolled.trace())) < 0.003, "rolled photo traces the same")
+    var soft = ArchPicture(height: circle(0.23))
+    soft.blur = 4; soft.noise = 6; soft.shade = 0.3
+    check(abs(off(soft, try soft.trace())) < 0.006, "soft, grainy and unevenly lit photo within 0.6 % (\(off(soft, try soft.trace())*100))")
+    var pale = ArchPicture(height: circle(0.23))
+    pale.ground = (238, 236, 230); pale.nail = (150, 104, 92)
+    check(abs(off(pale, try pale.trace())) < 0.003, "dark finger on a light ground traces the same")
+    var small = ArchPicture(height: circle(0.23))
+    small.left = (0.34, 0.60); small.right = (0.66, 0.60)
+    check(abs(off(small, try small.trace())) < 0.006, "a nail a third of the picture wide still traces")
+    lopsided.blur = 3; lopsided.noise = 5
+    check(abs(off(lopsided, try lopsided.trace())) < 0.008, "soft lopsided nail within 0.8 %")
+
+    // End marks beside the edge move the ends of the trace along it. Three marks would also lower or
+    // raise the whole curve, so the same slip costs them about twice as much.
+    let plain = ArchPicture(height: circle(0.23))
+    func threeMarks(_ nudge: Double) -> Double {
+        let marks = [CGPoint(x: 0.20, y: 0.62-nudge), CGPoint(x: 0.80, y: 0.62-nudge), CGPoint(x: 0.5, y: 0.62-0.23*0.6)]
+        let rise = (try? ArchProfile.ratio(marks)) ?? 0
+        return NailSizingEngine.curvatureFactor(height: rise, chord: 1)!/plain.truth - 1
+    }
+    for nudge in [0.012, -0.012, 0.006, -0.006] {
+        let slip = off(plain, try plain.trace(nudgeLeft: nudge, nudgeRight: nudge))
+        check(abs(slip) < 0.014 && abs(slip) < 0.7*abs(threeMarks(nudge)),
+              "end marks \(nudge) off the edge cost the trace \(slip*100) %, three marks \(threeMarks(nudge)*100) %")
+    }
+    check(abs(off(plain, try plain.trace(nudgeLeft: 0.012, nudgeRight: -0.010))) < 0.004,
+          "end marks off the edge in opposite ways cost under 0.4 %")
+
+    // Photos that cannot be trusted are refused, so the three marks take over.
+    var dim = ArchPicture(height: circle(0.23))
+    dim.nail = (52, 54, 60)
+    check(issue(dim) == .faint, "finger the colour of the ground is refused")
+    var striped = ArchPicture(height: circle(0.23))
+    striped.stripe = true
+    if let trace = try? striped.trace() {
+        check(abs(off(striped,trace)) < 0.006, "a line behind the nail does not bend the trace")
+    } else {
+        check(true, "a line behind the nail is refused")
+    }
+    var noisy = ArchPicture(height: circle(0.23))
+    noisy.noise = 40
+    if let trace = try? noisy.trace() {
+        check(abs(off(noisy,trace)) < 0.015, "heavy grain stays within 1.5 % when it is accepted")
+    } else {
+        check(true, "heavy grain is refused")
+    }
+    let image = plain.pixels
+    func refused(_ a: CGPoint, _ b: CGPoint) -> ArchTrace.Issue? {
+        do { _ = try ArchTrace.follow(image, left: a, right: b); return nil } catch { return error as? ArchTrace.Issue }
+    }
+    check(refused(CGPoint(x: 0.8, y: 0.62), CGPoint(x: 0.2, y: 0.62)) == .order, "trace needs the left mark first")
+    check(refused(CGPoint(x: 0.45, y: 0.62), CGPoint(x: 0.55, y: 0.62)) == .narrow, "trace needs marks apart")
+    check(refused(CGPoint(x: 0.20, y: 0.20), CGPoint(x: 0.80, y: 0.20)) != nil, "marks in the open ground find no nail")
+    check(refused(CGPoint(x: 0.25, y: 0.90), CGPoint(x: 0.75, y: 0.90)) != nil, "marks inside the finger find no nail")
+    check((try? ArchTrace.follow(ArchTrace.Pixels(side: 320, bytes: []), left: CGPoint(x: 0.2, y: 0.6), right: CGPoint(x: 0.8, y: 0.6))) == nil,
+          "an empty picture is refused")
+}

@@ -464,3 +464,4 @@ check(ArchContour.find(w:100,h:100) { x,y in y >= 16+(x-50)*(x-50)/43 ? 180 : 45
       "off-center silhouette cannot trigger arch")
 try screenChecks()
 try opticsChecks()
+try traceChecks()
