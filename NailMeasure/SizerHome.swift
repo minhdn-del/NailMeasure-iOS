@@ -224,10 +224,14 @@ struct SizerHome: View {
     private func resume(_ run: SizingSession) -> some View {
         HStack(spacing: 10) {
             Button { open(run) } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "play.fill").font(.subheadline)
-                    Text("Đo tiếp · \(run.mode.title)")
-                    Text("\(run.rows.count)/\(run.mode.targets.count)").monospacedDigit().opacity(0.66)
+                VStack(spacing: 1) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.fill").font(.subheadline)
+                        Text("Đo tiếp · \(run.mode.title)")
+                        Text("\(run.rows.count)/\(run.mode.targets.count)").monospacedDigit()
+                    }
+                    // The hour tells whose hand it was when several people are measured in a row.
+                    Text("Bắt đầu \(Paper.time(run.date)) · \(Paper.date(run.date))").font(.caption.monospacedDigit())
                 }.lineLimit(1).minimumScaleFactor(0.7)
             }.buttonStyle(StudioButton()).accessibilityIdentifier("resumeDraft")
             Button {

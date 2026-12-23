@@ -157,8 +157,9 @@ struct SizingFlow: View {
     /// A finished session belongs in the records, an unfinished one waits as a draft.
     private func keep() {
         guard session.measured > 0 else {
-            // The only measured finger was skipped again.
+            // The only measured finger was skipped again, so its old width must not stay behind.
             if kept == .draft { SizingDraft().clear() }
+            if kept == .record { try? SizingStore().delete(session.id) }
             kept = .nothing
             return
         }

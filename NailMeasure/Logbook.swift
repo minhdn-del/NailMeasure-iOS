@@ -136,7 +136,8 @@ struct History: View {
         let list = errors
         if !list.isEmpty {
             let mean = list.reduce(0,+)/Double(list.count)
-            Section("Lệch ngang so với thước · mm") {
+            // Each entry shows a signed difference. These two are sizes without the sign.
+            Section("Độ lớn lệch ngang so với thước · mm") {
                 LabeledContent("Số lần đối chứng", value: "\(list.count)")
                 LabeledContent("Trung bình", value: mm(mean))
                 LabeledContent("Nhiều nhất", value: mm(list.max() ?? 0))
