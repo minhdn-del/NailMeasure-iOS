@@ -17,4 +17,28 @@ struct Placement {
         // Reserve room for a fingertip on compact screens, without ever scaling the ruler.
         tip = max(0, min(depth - 18 * unit, max(35 * unit, depth - 30 * unit)))
     }
+
+    // The contact pad suggests a centre only. Never infer nail width from skin contact.
+    func suggestedShift(at point: CGPoint) -> Double? {
+        let across = entry == .bottom ? point.x : point.y
+        let along = entry == .bottom ? point.y : (entry == .left ? depth - point.x : point.x)
+        let mm = (across - breadth / 2) / unit
+        guard along >= tip - 3 * unit, along <= depth, abs(mm) <= 8 else { return nil }
+        return (mm * (entry == .bottom ? 10 : -10)).rounded() / 10
+    }
+}
+
+struct EdgeFit: Equatable {
+    let width, shift: Double
+
+    // Positive travel is right/down. Keep the other edge fixed even at a limit.
+    func moving(first: Bool, sideways: Bool, travelMM: Double) -> EdgeFit {
+        let direction = first ? -1.0 : 1.0
+        let axis = sideways ? -1.0 : 1.0
+        let wanted = (travelMM * 10).rounded() / 10
+        let travel = min(16 - 2 * shift * axis, max(-16 - 2 * shift * axis, wanted))
+        let next = min(22, max(5, ((width + travel * direction) * 10).rounded() / 10))
+        let midpoint = shift + (next - width) * direction * axis / 2
+        return EdgeFit(width: next, shift: (midpoint * 20).rounded() / 20)
+    }
 }

@@ -75,7 +75,7 @@ struct SizerHome: View {
                         Spacer(minLength: 0)
                         NailDemo()
                         Text("Đo trên màn hình").font(.largeTitle.bold())
-                        Text("Đặt iPhone nằm phẳng, cạnh dưới gần bạn. Đặt ngón từ dưới lên, mặt móng hướng lên. Dùng tay kia căn hai vạch sát mép móng.")
+                        Text("Đặt iPhone nằm phẳng. Giữ đệm ngón trên hình móng để căn tâm, mặt móng hướng lên. Dùng tay kia kéo từng vạch sát mép móng.")
                             .foregroundStyle(.secondary).frame(maxWidth: 350)
                         Spacer(minLength: 0)
                         if service.engine == nil || service.catalog == nil {

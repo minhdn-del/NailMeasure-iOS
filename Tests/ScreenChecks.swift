@@ -1,6 +1,29 @@
 import Foundation
 
 func screenChecks() throws {
+    for target in [0, 5, 1] {
+        let sideways = target != 1
+        let guide = Placement(size: CGSize(width: 390, height: 450), unit: 6,
+                              widthMM: 11, shiftMM: 0, target: target, sideways: sideways)
+        let contact = [0: CGPoint(x: 110, y: 213), 5: CGPoint(x: 280, y: 213),
+                       1: CGPoint(x: 207, y: 350)][target]!
+        check(guide.suggestedShift(at: contact) == 2, "2 mm contact in each orientation")
+        check(guide.suggestedShift(at: .zero) == nil, "ignore corner contact")
+        check(guide.suggestedShift(at: CGPoint(x: target == 0 ? 310 : 80, y: 225)) == nil, "ignore contact outside fingertip")
+        for first in [true, false] {
+            let sign = first ? 1.0 : -1.0
+            for travel in [-120.0, -0.12, 0.31, 120.0] {
+                let fit = EdgeFit(width: 11, shift: 7.95).moving(first: first, sideways: sideways, travelMM: travel)
+                let after = Placement(size: CGSize(width: 390, height: 450), unit: 6,
+                                      widthMM: fit.width, shiftMM: fit.shift, target: target, sideways: sideways)
+                let before = guide.center + 7.95 * (sideways ? -6 : 6) + sign * guide.half
+                check(equal(after.center + sign * after.half, before), "opposite edge stays fixed")
+                check((5...22).contains(fit.width) && abs(fit.shift) <= 8, "fit remains recordable")
+            }
+        }
+    }
+    check(EdgeFit(width: 11, shift: 0).moving(first: true, sideways: false, travelMM: 0.11)
+        == EdgeFit(width: 10.9, shift: 0.05), "one fine step")
     func data(_ name: String) throws -> Data {
         try Data(contentsOf: URL(fileURLWithPath: "NailMeasure/"+name+".json"))
     }

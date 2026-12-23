@@ -42,6 +42,18 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertFalse(app.buttons["turnThumb"].exists)
         XCTAssertTrue(confirm.label.contains("giữa"))
         capture("ruler")
+        let center = app.buttons["centerGuide"]
+        XCTAssertFalse(center.isEnabled)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.86)).press(forDuration: 0.75)
+        XCTAssertTrue(center.isEnabled)
+        XCTAssertTrue(app.staticTexts["11,0 mm"].exists || app.staticTexts["Độ mở 11,0 mi li mét"].exists)
+        capture("centered")
+        let edge = app.descendants(matching: .any)["edgeFirst"].firstMatch
+        XCTAssertTrue(edge.waitForExistence(timeout: 3))
+        let start = edge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 0)))
+        XCTAssertFalse(app.staticTexts["11,0 mm"].exists || app.staticTexts["Độ mở 11,0 mi li mét"].exists)
+        capture("adjusted")
         for _ in 1...4 { tap("confirmWidth") }
         XCTAssertTrue(app.buttons["finishArch"].waitForExistence(timeout: 10))
         capture("arch")

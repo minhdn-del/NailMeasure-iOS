@@ -4,6 +4,8 @@ private struct Caliper: View {
     let unit, opening, shift: Double
     let target: Int
     let sideways: Bool
+    let activeEdge: Int?
+    let fixed: Bool
 
     var body: some View {
         Canvas { ctx, size in
@@ -28,7 +30,13 @@ private struct Caliper: View {
                      startPoint: CGPoint(x: center, y: tip), endPoint: CGPoint(x: center, y: h)))
             ctx.stroke(silhouette, with: .color(.white.opacity(0.14)), lineWidth: 1)
             let plate = Path(roundedRect: nail, cornerRadius: min(half, 4*unit))
-            ctx.fill(plate, with: .color(Color(red: 1, green: 0.68, blue: 0.62).opacity(0.22)))
+            ctx.fill(plate, with: .linearGradient(Gradient(colors: [
+                Color(red: 1, green: 0.82, blue: 0.78).opacity(0.78),
+                Color(red: 0.94, green: 0.45, blue: 0.53).opacity(0.52),
+                Color(red: 0.63, green: 0.26, blue: 0.4).opacity(0.5)]),
+                startPoint: CGPoint(x: nail.minX, y: nail.minY), endPoint: CGPoint(x: nail.maxX, y: nail.maxY)))
+            let shine = CGRect(x: nail.minX + half * 0.32, y: nail.minY + 3*unit, width: 3, height: 4*unit)
+            ctx.fill(Path(roundedRect: shine, cornerRadius: 1.5), with: .color(.white.opacity(0.55)))
             ctx.stroke(plate, with: .color(.white.opacity(0.24)), lineWidth: 1)
             let shaft = min(h - 20, tip + 22*unit)
             var arrow = Path()
@@ -45,7 +53,13 @@ private struct Caliper: View {
                 ctx.fill(Path(CGRect(x: x-0.35, y: 0, width: 0.7, height: long ? 16 : 8)),
                          with: .color(.white.opacity(long ? 0.42 : 0.2)))
             }
-            for x in [center-half, center+half] {
+            for (index, x) in [center-half, center+half].enumerated() {
+                if activeEdge == index || fixed {
+                    let glow = activeEdge == index ? 0.26 : 0.08
+                    ctx.fill(Path(CGRect(x: x-10, y: 0, width: 20, height: h)),
+                             with: .linearGradient(Gradient(colors: [.clear, Color.nailMint.opacity(glow), .clear]),
+                             startPoint: CGPoint(x: x-10, y: 0), endPoint: CGPoint(x: x+10, y: 0)))
+                }
                 ctx.fill(Path(CGRect(x: x-0.5, y: 0, width: 1, height: h)), with: .color(.nailMint))
                 ctx.fill(Path(ellipseIn: CGRect(x: x-3, y: 21, width: 6, height: 6)), with: .color(.nailMint))
             }
@@ -92,10 +106,19 @@ struct NailSizerScreen: View {
     @State private var opening = 11.0
     @State private var shift = 0.0
     @State private var sideways = false
+    @State private var fixed = false
+    @State private var activeEdge: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var started = ProcessInfo.processInfo.systemUptime
     @State private var showHelp = false
     @State private var tiltWarning = false
     private var target: Int { mode.targets[slot] }
+    private var hint: String {
+        if mode.trial { return "Căn hai mép móng tại chỗ rộng nhất" }
+        if activeEdge != nil { return "Kéo chậm để chỉnh từng 0,1 mm" }
+        if fixed { return "Kéo từng mép sát chỗ rộng nhất của móng" }
+        return "Giữ trên hình móng để căn tâm · Kéo từng mép"
+    }
     @Environment(\.dynamicTypeSize) private var typeSize
     private var direction: String {
         if sideways { return target < 5 ? "Đặt ngón từ bên trái" : "Đặt ngón từ bên phải" }
@@ -132,6 +155,8 @@ struct NailSizerScreen: View {
                                 Button {
                                     sideways.toggle()
                                     shift = 0
+                                    fixed = false
+                                    activeEdge = nil
                                 } label: {
                                     Label(sideways ? "Đặt dọc" : "Đặt ngang", systemImage: sideways ? "arrow.up" : (target < 5 ? "arrow.right" : "arrow.left"))
                                         .font(.subheadline.bold()).padding(.horizontal, 12).frame(minHeight: 44)
@@ -154,8 +179,9 @@ struct NailSizerScreen: View {
                             Label(direction, systemImage: sideways ? (target < 5 ? "arrow.right" : "arrow.left") : "arrow.up")
                                 .font(.subheadline.weight(.medium)).padding(.top, 5)
                                 .accessibilityIdentifier("entryDirection")
-                            Text(service.motionUnavailable ? "Căn mép móng · Máy cần nằm phẳng" : "Căn hai mép móng tại chỗ rộng nhất")
-                                .font(.footnote).foregroundStyle(.secondary)
+                            Text(hint)
+                                .font(.footnote).foregroundStyle(fixed ? Color.nailMint : Color.secondary)
+                                .accessibilityIdentifier("fitHint")
                         }
                     }
                     .multilineTextAlignment(.center)
@@ -165,7 +191,18 @@ struct NailSizerScreen: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: panel)
                 Divider()
-                Caliper(unit: unit, opening: opening, shift: shift, target: target, sideways: sideways)
+                Caliper(unit: unit, opening: opening, shift: shift, target: target, sideways: sideways,
+                        activeEdge: activeEdge, fixed: fixed && !mode.trial)
+                    .overlay {
+                        if !mode.trial {
+                            GeometryReader { proxy in
+                                GlassControls(guide: Placement(size: proxy.size, unit: unit, widthMM: opening,
+                                    shiftMM: shift, target: target, sideways: sideways),
+                                    opening: $opening, shift: $shift, fixed: $fixed, activeEdge: $activeEdge)
+                                    .id(slot * 2 + (sideways ? 1 : 0))
+                            }
+                        }
+                    }
             }
         }
         .ignoresSafeArea(.container, edges: .bottom)
@@ -174,6 +211,8 @@ struct NailSizerScreen: View {
             opening = mode.trial ? Double(Int.random(in: 80...160))/10 : previous?.screen ?? initial
             shift = previous?.shift ?? 0
             sideways = previous?.sideways ?? false
+            fixed = previous != nil
+            activeEdge = nil
             started = ProcessInfo.processInfo.systemUptime
             updateScreen()
         }
@@ -190,7 +229,7 @@ struct NailSizerScreen: View {
         .alert("Đặt ngón tay", isPresented: $showHelp) {
             Button("Đã hiểu") {}
         } message: {
-            Text("Để iPhone nằm phẳng, cạnh dưới gần người. Đặt nhẹ đệm ngón lên hình mờ, móng hướng lên, không vuốt từ mép máy. Nhìn thẳng xuống và dùng tay kia căn hai vạch theo phần rộng nhất của móng. Mũi tên dịch cả hai vạch. Với ngón cái, bấm Đặt ngang để đưa ngón từ bên tay đang đo.")
+            Text(mode.trial ? "Đặt máy nằm phẳng và căn hai vạch ở nơi rộng nhất của móng." : "Đặt iPhone nằm phẳng. Giữ đệm ngón trên hình móng đến khi vòng sáng khép lại. Điểm chạm chỉ gợi ý tâm. Nhìn thẳng xuống, dùng tay kia kéo các ô Mép để căn phần rộng nhất. Nút +/− đổi độ mở, mũi tên dịch cả hai vạch. Đặt lại tâm để thử lại.")
         }
     }
 
@@ -201,6 +240,7 @@ struct NailSizerScreen: View {
             }.accessibilityLabel(back == nil ? "Đóng" : "Quay lại").accessibilityIdentifier("previousFinger")
             Spacer(minLength: 0)
             FingerCue(target: target)
+                .animation(reduced ? nil : .easeOut(duration: 0.2), value: target)
             VStack(spacing: 1) {
                 Text(NailTarget.all[target].title).font(.headline)
                 Text(singleThumb ? "Bổ sung cho ảnh" : mode.trial ? "Lần \(slot%3+1)/3 · \(mode.title)" : "Ngón \(slot+1) / \(mode.targets.count)")
@@ -222,19 +262,24 @@ struct NailSizerScreen: View {
     @ViewBuilder private var adjust: some View {
         HStack(spacing: 14) {
             control("minus", "Thu 0,2 mm", disabled: opening <= 5) { nudge(-0.2) }
-            Slider(value: $opening, in: 5...22, step: 0.1)
+            Slider(value: Binding(get: { opening }, set: { fixed = true; opening = $0 }), in: 5...22, step: 0.1)
                 .accessibilityLabel("Độ mở hai vạch")
                 .accessibilityValue(mode.trial ? "Ẩn số đo" : decimalMM(opening))
             control("plus", "Mở 0,2 mm", disabled: opening >= 22) { nudge(0.2) }
         }.sensoryFeedback(.selection, trigger: opening)
         if mode != .trialA {
             HStack(spacing: 12) {
-                control(sideways ? "arrow.up" : "arrow.left", sideways ? "Dịch lên" : "Dịch trái", disabled: sideways ? shift >= 8 : shift <= -8) { shift += sideways ? 0.5 : -0.5 }
-                Button("Đặt lại tâm") { shift = 0 }.frame(maxWidth: .infinity, minHeight: 44)
-                    .font(.subheadline).foregroundStyle(.secondary).disabled(shift == 0)
+                control(sideways ? "arrow.up" : "arrow.left", sideways ? "Dịch lên" : "Dịch trái", disabled: sideways ? shift >= 8 : shift <= -8) { offsetCenter(sideways ? 0.5 : -0.5) }
+                Button {
+                    shift = 0
+                    fixed = false
+                } label: {
+                    Label("Đặt lại tâm", systemImage: fixed && !mode.trial ? "lock.fill" : "scope")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }.font(.subheadline).disabled(shift == 0 && (!fixed || mode.trial))
                     .accessibilityIdentifier("centerGuide")
-                control(sideways ? "arrow.down" : "arrow.right", sideways ? "Dịch xuống" : "Dịch phải", disabled: sideways ? shift <= -8 : shift >= 8) { shift += sideways ? -0.5 : 0.5 }
-            }.sensoryFeedback(.selection, trigger: shift)
+                control(sideways ? "arrow.down" : "arrow.right", sideways ? "Dịch xuống" : "Dịch phải", disabled: sideways ? shift <= -8 : shift >= 8) { offsetCenter(sideways ? -0.5 : 0.5) }
+            }
         }
     }
 
@@ -246,7 +291,12 @@ struct NailSizerScreen: View {
     }
 
     private func nudge(_ delta: Double) {
+        fixed = true
         opening = min(22,max(5,((opening+delta)*10).rounded()/10))
+    }
+    private func offsetCenter(_ delta: Double) {
+        fixed = true
+        shift = min(8, max(-8, shift + delta))
     }
     private var eyeStatus: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { _ in
@@ -265,6 +315,7 @@ struct NailSizerScreen: View {
         save(value)
     }
     private func save(_ value: Double?) {
+        if value != nil { UISelectionFeedbackGenerator().selectionChanged() }
         var reading = eyes.reading(defaultMM: engine.eyeMM)
         if reading.origin == .camera { reading.customIPD = personal }
         record(value.map { ($0*10).rounded()/10 }, shift, sideways, ProcessInfo.processInfo.systemUptime-started,
