@@ -45,7 +45,7 @@ struct NailPhotoCamera: View {
         phase == .active && camera.ready && !camera.busy && camera.error == nil && camera.archImage == nil
     }
     // Looking down on the nail lowers its curve, so the shutter waits for an upright phone.
-    private var leaning: Bool { (tilt.lean ?? 0) > ArchProfile.steady }
+    @State private var leaning = false
     private var symbol: String {
         if camera.busy { return "camera.aperture" }
         if leaning { return "level" }
@@ -147,6 +147,7 @@ struct NailPhotoCamera: View {
             if state == .active { camera.open(); tilt.start() } else { camera.stop(); tilt.stop() }
         }
         .onDisappear { camera.stop(); tilt.stop() }
+        .onChange(of:tilt.lean) { _,lean in leaning = ArchProfile.leaning(lean,was:leaning) }
         .onChange(of:leaning) { _,_ in hold = CaptureHold(); fraction = 0 }
         .onChange(of:automatic) { _,_ in hold = CaptureHold(); fraction = 0 }
         .onChange(of:camera.archImage) { _,image in if let image { finish(image) } }
@@ -228,11 +229,21 @@ struct CurvatureScanScreen: View {
     @State private var alarm = 0
     @AppStorage("studio.haptics") private var haptics = true
 
-    private var alpha: Double? { try? ArchProfile.ratio(points) }
+    // The cut of the photo under the viewport, and the edge found on it between the first two marks.
+    @State private var cut: ArchTrace.Pixels?
+    @State private var trace: ArchTrace?
+    @State private var refusal: ArchTrace.Issue?
+    // The person places the third mark and the circle through all three is used, as on the practice picture.
+    @State private var manual = false
+
+    /// On a photo the edge is followed between two marks. The third mark is the way out when that fails.
+    private var traced: Bool { photo != nil && !manual }
+    private var wanted: Int { traced ? 2 : 3 }
+    private var alpha: Double? { traced ? trace?.alpha : (try? ArchProfile.ratio(points)) }
     private var level: Double? { alpha.flatMap { engine?.level(alpha: $0, finger: target % 5) } }
-    private var unusual: Bool { level.map { engine?.unusual($0) ?? false } ?? false }
+    private var unusual: Bool { alpha.map { engine?.unusual(alpha: $0, finger: target % 5) ?? false } ?? false }
     private var doubtful: Bool {
-        guard let doubt, let alpha else { return false }
+        guard unusual, let doubt, let alpha else { return false }
         return abs(doubt - alpha) < 0.004
     }
 
@@ -271,6 +282,10 @@ struct CurvatureScanScreen: View {
             }
             if !Task.isCancelled { photo = image }
         }
+        .onChange(of: points) { _, _ in follow() }
+        .onChange(of: manual) { _, _ in follow() }
+        .onChange(of: marking) { _, _ in cut = nil; follow() }
+        .onChange(of: photo) { _, _ in cut = nil; manual = false; follow() }
         .preferredColorScheme(.dark).tint(.nailMint)
         .sensoryFeedback(.selection, trigger: points.count) { old, new in haptics && new > old }
         .sensoryFeedback(.selection, trigger: ticks) { _, _ in haptics }
@@ -318,11 +333,12 @@ struct CurvatureScanScreen: View {
             #if targetEnvironment(simulator)
             if CommandLine.arguments.contains("--optics-fixture") {
                 Button("Mẫu mô phỏng") { demo = true }.accessibilityIdentifier("loadProfileFixture")
+                Button("Ảnh mô phỏng") { photo = Self.drawnPhoto() }.accessibilityIdentifier("loadProfilePhoto")
             }
             #endif
             if loading { ProgressView() }
             if let message { Text(message).foregroundStyle(.yellow) }
-            Text("Chỉ lưu tỉ lệ vòm, không lưu ảnh. Không rõ ba mốc thì dùng ba hình vòm có sẵn.")
+            Text("Chỉ lưu tỉ lệ vòm, không lưu ảnh. Không rõ mép móng thì dùng ba hình vòm có sẵn.")
                 .font(.footnote).foregroundStyle(.secondary)
         }.multilineTextAlignment(.center).disabled(loading)
     }
@@ -385,7 +401,8 @@ struct CurvatureScanScreen: View {
         ZStack {
             imageLayer(side: side)
             if marking {
-                ProfileOverlay(points: $points, selected: $selected, side: side)
+                ProfileOverlay(points: $points, selected: $selected, side: side, limit: wanted,
+                               outline: traced ? trace?.outline ?? [] : [])
                 if let point = points.indices.contains(selected) ? points[selected] : points.last {
                     loupe(point, side: side)
                 }
@@ -422,15 +439,15 @@ struct CurvatureScanScreen: View {
                 Slider(value: $zoom, in: 1...8).accessibilityLabel("Phóng ảnh")
                 Image(systemName: "plus.magnifyingglass")
             }.onChange(of: zoom) { _,_ in pan = limited(pan) }
-            Button("Đặt ba mốc") { marking = true }.buttonStyle(StudioButton())
+            Button("Đặt mốc") { marking = true }.buttonStyle(StudioButton())
                 .accessibilityIdentifier("markProfile")
         }
     }
 
     @ViewBuilder private func markers(side: CGFloat) -> some View {
         // The numbers are those beside the marks. Choose one, then step it with the arrows.
-        HStack(spacing: 6) {
-            ForEach(0..<3, id: \.self) { i in
+        HStack(spacing: 4) {
+            ForEach(0..<wanted, id: \.self) { i in
                 Button { selected = i } label: {
                     Text("\(i+1)").font(.subheadline.bold()).frame(width: 44, height: 44)
                         .background((i == selected ? Color.nailMint : .white).opacity(i == selected ? 0.24 : 0.07),
@@ -440,7 +457,7 @@ struct CurvatureScanScreen: View {
                 .accessibilityLabel(["Mốc trái","Mốc phải","Mốc trên"][i])
                 .accessibilityAddTraits(i == selected ? .isSelected : [])
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
             nudge("arrow.left", "Sang trái", -1, 0, side)
             nudge("arrow.up", "Lên", 0, -1, side)
             nudge("arrow.down", "Xuống", 0, 1, side)
@@ -458,13 +475,16 @@ struct CurvatureScanScreen: View {
                 .transaction { $0.animation = nil }
                 .id(doubtful)
             }.buttonStyle(StudioButton()).accessibilityIdentifier("applyProfile")
-            Text(doubtful ? "Khác xa cả ba hình vòm · Xem lại ba mốc hoặc bấm lần nữa"
-                 : "Kéo từng mốc đến khi đường xanh trùng mép trên của móng")
-                .font(.footnote).foregroundStyle(doubtful ? Color.orange : Color.secondary)
+            Text(hint).font(.footnote).foregroundStyle(doubtful ? Color.orange : Color.secondary)
                 .multilineTextAlignment(.center).accessibilityIdentifier("profileHint")
         } else {
-            Text(instruction).foregroundStyle(points.count == 3 ? Color.yellow : .white)
+            Text(instruction).foregroundStyle(points.count == wanted ? Color.yellow : .white)
                 .multilineTextAlignment(.center)
+        }
+        if photo != nil, points.count >= 2 {
+            // The way out when the line misses the edge, and the way back.
+            Button(manual ? "Để máy dò lại mép móng" : "Đường xanh lệch? Tự đặt mốc 3") { takeOver(!manual) }
+                .font(.footnote.weight(.semibold)).frame(minHeight: 44).accessibilityIdentifier("profileMode")
         }
     }
 
@@ -502,6 +522,7 @@ struct CurvatureScanScreen: View {
 
     private func reframe() {
         marking = false
+        manual = false
         points = []
         selected = 0
         doubt = nil
@@ -519,7 +540,99 @@ struct CurvatureScanScreen: View {
         dismiss()
     }
 
+    private var hint: String {
+        if doubtful { return "Khác xa cả ba hình vòm · Xem lại \(traced ? "hai" : "ba") mốc hoặc bấm lần nữa" }
+        return traced ? "Máy dò theo mép móng · Đường xanh phải trùng mép trên, lệch thì kéo mốc 1, 2"
+            : "Kéo từng mốc đến khi đường xanh trùng mép trên của móng"
+    }
+
+    /// Finds the upper edge between the first two marks on the part of the photo in view.
+    private func follow() {
+        guard traced, marking, points.count >= 2, let photo else {
+            trace = nil
+            refusal = nil
+            return
+        }
+        if cut == nil { cut = Self.cut(photo, zoom: zoom, pan: pan) }
+        do {
+            guard let cut else { throw ArchTrace.Issue.faint }
+            trace = try ArchTrace.follow(cut, left: points[0], right: points[1])
+            refusal = nil
+        } catch {
+            trace = nil
+            refusal = error as? ArchTrace.Issue ?? .faint
+        }
+    }
+
+    private func takeOver(_ own: Bool) {
+        doubt = nil
+        if own, points.count == 2 {
+            // The third mark starts on the traced edge, or a fifth of the chord above its middle.
+            let a = points[0], b = points[1]
+            let start = trace?.peak ?? CGPoint(x: (a.x+b.x)/2 + (b.y-a.y)*0.2, y: (a.y+b.y)/2 - (b.x-a.x)*0.2)
+            points.append(CGPoint(x: min(1,max(0,start.x)), y: min(1,max(0,start.y))))
+            selected = 2
+        } else if !own {
+            if points.count > 2 { points.removeLast(points.count-2) }
+            selected = min(selected,1)
+        }
+        manual = own
+    }
+
+    /// The square of the photo that the viewport shows, as plain colour values for the edge follower.
+    private static func cut(_ photo: UIImage, zoom: Double, pan: CGSize) -> ArchTrace.Pixels? {
+        let n = 320
+        var bytes = [UInt8](repeating: 0, count: n*n*4)
+        let drawn = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let ctx = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n*4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .high
+            // UIKit draws from the top, like the rows of the buffer.
+            ctx.translateBy(x: 0, y: CGFloat(n))
+            ctx.scaleBy(x: 1, y: -1)
+            UIGraphicsPushContext(ctx)
+            let s = photo.size, base = max(1,min(s.width,s.height))
+            let w = s.width/base*zoom*CGFloat(n), h = s.height/base*zoom*CGFloat(n)
+            photo.draw(in: CGRect(x: (0.5+pan.width)*CGFloat(n)-w/2, y: (0.5+pan.height)*CGFloat(n)-h/2, width: w, height: h))
+            UIGraphicsPopContext()
+            return true
+        }
+        return drawn ? ArchTrace.Pixels(side: n, bytes: bytes) : nil
+    }
+
+    #if targetEnvironment(simulator)
+    /// A drawn fingertip on a plain ground, so the edge follower runs end to end without a camera.
+    /// The nail arches a fifth of its width, a medium thumb.
+    private static func drawnPhoto() -> UIImage {
+        let size = CGSize(width: 900, height: 900)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor(red: 0.13, green: 0.15, blue: 0.19, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            let left = CGPoint(x: 180, y: 558), right = CGPoint(x: 720, y: 558)
+            let rise = 0.19*(right.x-left.x), radius = (0.25+0.19*0.19)/(2*0.19)*(right.x-left.x)
+            let centre = CGPoint(x: 450, y: left.y-rise+radius)
+            let finger = UIBezierPath()
+            finger.move(to: left)
+            finger.addArc(withCenter: centre, radius: radius, startAngle: atan2(left.y-centre.y,left.x-centre.x),
+                          endAngle: atan2(right.y-centre.y,right.x-centre.x), clockwise: true)
+            finger.addLine(to: CGPoint(x: 770, y: 900))
+            finger.addLine(to: CGPoint(x: 130, y: 900))
+            finger.close()
+            UIColor(red: 0.89, green: 0.67, blue: 0.59, alpha: 1).setFill()
+            finger.fill()
+        }
+    }
+    #endif
+
     private var instruction: String {
+        if traced {
+            if points.count < 2 { return ["Chạm mép trái, chỗ móng gặp da.", "Chạm mép phải, chỗ móng gặp da."][points.count] }
+            return refusal?.rawValue ?? "Kiểm tra lại hai mốc."
+        }
         if points.count < 3 {
             return ["Chạm mép trái, chỗ móng gặp da.", "Chạm mép phải, chỗ móng gặp da.",
                     "Chạm mép trên của móng, gần chính giữa."][points.count]
@@ -562,11 +675,20 @@ private struct ProfileOverlay: View {
     @Binding var points: [CGPoint]
     @Binding var selected: Int
     let side: CGFloat
+    // How many marks this picture takes, and the edge the app found between the first two.
+    var limit = 3
+    var outline: [CGPoint] = []
     @State private var moving: Int?
 
     var body: some View {
         Canvas { ctx, size in
             let pts = points.map { CGPoint(x: $0.x*size.width, y: $0.y*size.height) }
+            if outline.count > 1 {
+                var edge = Path()
+                edge.addLines(outline.map { CGPoint(x: $0.x*size.width, y: $0.y*size.height) })
+                ctx.stroke(edge, with: .color(.black.opacity(0.45)), lineWidth: 4)
+                ctx.stroke(edge, with: .color(.nailMint), lineWidth: 2)
+            }
             if pts.count >= 2 {
                 var chord = Path()
                 chord.move(to: pts[0])
@@ -577,7 +699,10 @@ private struct ProfileOverlay: View {
                 var axis = Path()
                 axis.move(to: mid)
                 axis.addLine(to: CGPoint(x: mid.x + dy/2, y: mid.y - dx/2))
-                ctx.stroke(axis, with: .color(.yellow.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3,4]))
+                // The middle line helps to place a third mark. A traced edge needs none.
+                if outline.isEmpty {
+                    ctx.stroke(axis, with: .color(.yellow.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [3,4]))
+                }
                 if let ratio = try? ArchProfile.ratio(points) {
                     let a = pts[0], b = pts[1]
                     let dx = b.x-a.x, dy = b.y-a.y
@@ -614,16 +739,16 @@ private struct ProfileOverlay: View {
                     let near = points.indices.filter { i in
                         hypot(points[i].x*side-start.x, points[i].y*side-start.y) < 18
                     }
-                    moving = points.count == 3 ? near.first ?? selected : selected
+                    moving = points.count >= limit ? near.first ?? min(selected,limit-1) : selected
                 }
                 guard let i = moving else { return }
                 let p = CGPoint(x: min(1,max(0,value.location.x/side)), y: min(1,max(0,value.location.y/side)))
                 if points.indices.contains(i) { points[i] = p }
-                else if i == points.count { points.append(p) }
+                else if i == points.count, i < limit { points.append(p) }
                 selected = i
             }.onEnded { _ in
                 moving = nil
-                if points.count < 3 { selected = points.count }
+                if points.count < limit { selected = points.count }
             })
     }
 }

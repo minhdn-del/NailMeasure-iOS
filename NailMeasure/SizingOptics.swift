@@ -114,6 +114,13 @@ struct ArchProfile {
     static func lean(gravity z: Double) -> Double {
         asin(min(1,max(0,abs(z)))) * 180 / .pi
     }
+
+    /// Whether the shutter waits for the phone to stand up. Two degrees of slack keep a hand that
+    /// hovers at the limit from stopping and starting the countdown.
+    static func leaning(_ lean: Double?, was: Bool) -> Bool {
+        guard let lean else { return false }
+        return lean > (was ? steady - 2 : steady)
+    }
 }
 
 extension ArchProfile {

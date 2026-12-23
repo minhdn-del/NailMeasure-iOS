@@ -166,6 +166,14 @@ struct NailSizingEngine: Decodable {
         return level < low - step || level > high + step
     }
 
+    /// A photographed curve that deserves a second look: far outside the three drawings, or less than
+    /// half as high as the flattest drawing for that finger. The second rule reaches the thumb, whose
+    /// flattest possible nail still lies within one step of the drawings.
+    func unusual(alpha: Double, finger: Int) -> Bool {
+        guard let level = level(alpha: alpha, finger: finger) else { return false }
+        return unusual(level) || alpha < rise(.flat, finger: finger)/2
+    }
+
     // Sizes that do not fit the rest of the same person's hands.
     static func doubts(_ values: [Int: Double]) -> [Int: [SizingIssue]] {
         var found = [Int: [SizingIssue]]()
