@@ -11,7 +11,7 @@ Dùng các lệnh sau từ thư mục dự án trên nhánh đã đẩy lên Git
 | Khung tay trên ảnh | `python Tools/simulator_ci.py photo` | Bốn khung chụp, màu viền và nút đóng |
 | Quét video | `python Tools/simulator_ci.py scan` | Năm trạng thái gồm căn móng, nhận mẫu, đã lưu, xác nhận ngón, thiếu độ sâu. Kiểm tra thêm kết quả và cỡ chữ lớn |
 | Giao diện và chọn ngón | `python Tools/simulator_ci.py studio` | Trang chủ, chọn từng móng trên hình hai bàn tay và phản hồi rung |
-| Thước và hướng đặt tay | `python Tools/simulator_ci.py ruler` | Ba bài đo, lưu, mở lại, hướng hai tay và gợi ý AI bằng tín hiệu chạm mô phỏng |
+| Thước và hướng đặt tay | `python Tools/simulator_ci.py ruler` | Ba bài đo, sổ móng, bảng mã tip, lưu, mở lại, hướng hai tay và gợi ý AI bằng tín hiệu chạm mô phỏng |
 | Hiệu chuẩn và đối chiếu | `python Tools/simulator_ci.py optics` | Hai bài về hiệu chuẩn, độ mở, khoảng cách mắt, ảnh nghiêng và đối chiếu |
 | Bàn giao hoặc thay đổi liên quan nhiều phần | `python Tools/simulator_ci.py full` | Toàn bộ ảnh kiểm tra và tất cả bài thao tác giao diện |
 
