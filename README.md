@@ -6,7 +6,7 @@
 
 [So sánh từng phiên bản](CHANGELOG.md) · [Các bản đã công bố](https://github.com/minhdn-del/NailMeasure-iOS/releases)
 
-**0.6.0 (16) · Phase 3 · iPhone từ iOS 17.** Chọn **Chụp 4 ngón với thẻ** để thử đo bốn móng từ một ảnh và xem màu sơn trên tay. Cả chế độ này và cách căn trên kính đều dùng được trên iPhone không có LiDAR.
+**[0.8.0 (18) · Đo trên màn hình](docs/0.8.0-18/RELEASE.md) · iPhone từ iOS 17.** Chọn tay, đặt máy nằm phẳng và giữ đệm ngón trên hình móng hồng. Khi vòng sáng khép lại, dùng tay kia kéo từng ô Mép. Điểm chạm chỉ gợi ý tâm. Hãy nhìn thẳng xuống và xác nhận phần rộng nhất của móng. Cách đo này không cần camera hay LiDAR.
 
 ## Một ảnh cho bốn ngón
 
@@ -32,7 +32,7 @@
 
 1. Chọn **Tay trái**, **Tay phải** hoặc **Đo cả hai tay**. Nhìn sơ đồ ngón ở đầu màn hình. Đặt nhẹ đệm ngón lên bóng mờ phía dưới, đầu ngón hướng lên trên màn hình. Tránh vuốt từ sát cạnh dưới vì iOS có cử chỉ về màn hình chính.
 2. Với ngón cái, có thể chạm **Đặt ngang** để đưa ngón từ bên cùng tay. Chạm **Đặt dọc** để trở lại. Mỗi ngón tiếp theo bắt đầu từ dưới.
-3. Nhìn thẳng xuống móng. Dùng tay còn lại kéo thanh trượt hoặc bấm − và + để căn hai vạch theo hai mép móng tại chỗ rộng nhất. Mũi tên dịch cả cặp vạch. Chạm nút xanh để ghi nhận. Nếu không rõ mép, vào **… → Bỏ qua**.
+3. Giữ khoảng 0,38 giây để lấy tâm. Kéo từng ô **Mép** để chỉnh riêng một vạch. Khi đặt ngang, kéo lên xuống. Thanh trượt và nút −/+ vẫn chỉnh cả hai vạch. Mũi tên dịch cả cặp. Bấm **Đặt lại tâm** nếu muốn đặt lại ngón. Chạm nút xanh để ghi nhận hoặc vào **… → Bỏ qua** nếu không rõ mép.
 4. Chọn vòm chung, rồi mở từng ngón để đo lại, chụp vòm hoặc nhập số đối chứng. Bấm **Lưu hồ sơ** ở thanh dưới. Nút đồng hồ tại màn hình chính mở lại hồ sơ.
 5. Trong **Tùy chọn**, có thể kiểm tra thước, thay đổi độ sáng và thử độ lặp lại A hoặc B. Máy chưa có trong bảng mật độ điểm ảnh cần kiểm thước thật trước.
 
