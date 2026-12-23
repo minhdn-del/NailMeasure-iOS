@@ -7,6 +7,9 @@ struct CardPhoto {
     let corners: [Point]
     let proposals: [Proposal]
     let simulated: Bool
+    var verified = Set<Int>()
+    var warnings = [Int:ScanHint]()
+    var multiple = false
     var aspect: Double { image.size.width/image.size.height }
 
     static func fromLibrary(_ data: Data) -> CardPhoto? {
@@ -37,39 +40,16 @@ struct CardPhoto {
     static func analyze(_ cg: CGImage) -> CardPhoto? {
         let aspect = Double(cg.width)/Double(cg.height)
         guard (0.35...2.5).contains(aspect), min(cg.width,cg.height) >= 480 else { return nil }
-        let request = VNDetectRectanglesRequest()
-        request.minimumAspectRatio = 0.55
-        request.maximumAspectRatio = 0.72
-        request.minimumSize = 0.12
-        request.maximumObservations = 8
-        request.minimumConfidence = 0.6
-        request.quadratureTolerance = 12
-        let handler = VNImageRequestHandler(cgImage: cg, orientation: .up)
-        try? handler.perform([request])
-        let candidates = (request.results ?? []).compactMap { r -> [Point]? in
-            let pts = [r.topLeft,r.topRight,r.bottomRight,r.bottomLeft].map { Point($0.x, 1-$0.y) }
-            guard max(pts[2].y,pts[3].y) < 0.72, CardPlane(pts,aspect: aspect) != nil else { return nil }
-            return pts
-        }
-        let corners = candidates.max { ($0[1]-$0[0]).length < ($1[1]-$1[0]).length } ?? []
-        // Detection and segmentation are independent. Either can be replaced by manual marks.
-        let proposals = (try? Detection.mask(cg)) ?? []
-        return CardPhoto(image: UIImage(cgImage: cg), corners: corners, proposals: proposals, simulated: false)
+        return CardVision.still(cg,aspect:aspect)
     }
 }
 
 // The layout diagram and the synthetic UI test use the same geometry.
 struct CardDiagram: View {
     let left: Bool
-    static let corners = [Point(0.1576,0.07),Point(0.8424,0.07),Point(0.8424,0.39388),Point(0.1576,0.39388)]
+    static let corners = CardLayout(left:true).corners
 
-    static func plate(_ i: Int, left: Bool) -> CGRect {
-        let j = left ? i : 3-i
-        let x = 0.20 + 0.20*Double(i)
-        let y = [0.685,0.583,0.53,0.59][j]
-        let w = [0.075,0.088,0.096,0.092][j]
-        return CGRect(x: x-w/2, y: y, width: w, height: w*0.98)
-    }
+    static func plate(_ i: Int, left: Bool) -> CGRect { CardLayout(left:left).plate(i) }
 
     var body: some View {
         Canvas { c,size in
@@ -117,7 +97,7 @@ struct CardDiagram: View {
             }
             return Proposal(marks:m,outline:shape,finger:CardPlane.order(left:left)[i])
         }
-        return CardPhoto(image:image,corners:corners,proposals:regions,simulated:true)
+        return CardPhoto(image:image,corners:corners,proposals:regions,simulated:true,verified:Set(1...4))
     }
     #endif
 }
