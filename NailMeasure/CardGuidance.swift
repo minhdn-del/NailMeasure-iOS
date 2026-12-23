@@ -13,10 +13,22 @@ struct CardLayout {
         self.aspect = aspect
     }
 
+    private static let cardFraction = 0.6848
+
+    // Fit the real 85.6 mm reference without asking the user to move inside
+    // the lens' minimum focus distance. Only used to configure framing once.
+    static func framingZoom(fieldOfView: Double, aspect: Double, minimumFocusMM: Int) -> Double {
+        guard (15...125).contains(fieldOfView), (0.5...1).contains(aspect) else { return 1 }
+        let distance = max(170,Double(minimumFocusMM)*1.15)
+        let portraitWidth = 2*distance*tan(fieldOfView * .pi/360)*aspect
+        return min(2.25,max(1,portraitWidth*cardFraction/CardPlane.width))
+    }
+
     var corners: [Point] {
-        let h = 0.6848 * aspect * CardPlane.height / CardPlane.width
-        return [Point(0.1576,0.07), Point(0.8424,0.07),
-                Point(0.8424,0.07+h), Point(0.1576,0.07+h)]
+        let h = Self.cardFraction * aspect * CardPlane.height / CardPlane.width
+        let x = (1-Self.cardFraction)/2
+        return [Point(x,0.07), Point(1-x,0.07),
+                Point(1-x,0.07+h), Point(x,0.07+h)]
     }
 
     func plate(_ i: Int) -> CGRect {

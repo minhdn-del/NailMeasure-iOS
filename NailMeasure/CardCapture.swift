@@ -24,6 +24,7 @@ final class CardCapture: NSObject, ObservableObject, AVCapturePhotoCaptureDelega
     private let context = CIContext(options:[.cacheIntermediates:false])
     // Camera queue
     private var device: AVCaptureDevice?
+    private var previousZoom: CGFloat?
     private var captureID: Int64?
     // Frame analysis queue
     private var lastFrame = 0.0
@@ -43,6 +44,7 @@ final class CardCapture: NSObject, ObservableObject, AVCapturePhotoCaptureDelega
         cameraQueue.async { [self] in
             if device == nil { configure() }
             guard let device else { fail("Không mở được camera sau. Hãy chọn ảnh có sẵn."); return }
+            setFraming(device)
             analysis.async { [self] in tracking = (run,left,device); lastFrame = 0 }
             if !session.isRunning { session.startRunning() }
             guard session.isRunning else { fail("Camera đang bận. Thử mở lại."); return }
@@ -66,6 +68,11 @@ final class CardCapture: NSObject, ObservableObject, AVCapturePhotoCaptureDelega
             analysis.async { [self] in tracking = nil }
             if let device, device.isTorchActive {
                 try? setTorch(device,on:false)
+            }
+            if let device, let previousZoom, (try? device.lockForConfiguration()) != nil {
+                device.videoZoomFactor = min(device.maxAvailableVideoZoomFactor,max(device.minAvailableVideoZoomFactor,previousZoom))
+                device.unlockForConfiguration()
+                self.previousZoom = nil
             }
             if session.isRunning { session.stopRunning() }
         }
@@ -111,13 +118,22 @@ final class CardCapture: NSObject, ObservableObject, AVCapturePhotoCaptureDelega
                 video.setSampleBufferDelegate(self,queue:analysis)
             } else { session.removeOutput(video) }
         }
-        if (try? sensor.lockForConfiguration()) != nil {
-            if sensor.isFocusModeSupported(.continuousAutoFocus) { sensor.focusMode = .continuousAutoFocus }
-            if sensor.isExposureModeSupported(.continuousAutoExposure) { sensor.exposureMode = .continuousAutoExposure }
-            if sensor.isFocusPointOfInterestSupported { sensor.focusPointOfInterest = CGPoint(x:0.61,y:0.5) }
-            sensor.unlockForConfiguration()
-        }
         device = sensor
+    }
+
+    private func setFraming(_ sensor: AVCaptureDevice) {
+        guard (try? sensor.lockForConfiguration()) != nil else { return }
+        defer { sensor.unlockForConfiguration() }
+        let format = sensor.activeFormat
+        let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        let aspect = Double(min(dims.width,dims.height))/Double(max(1,max(dims.width,dims.height)))
+        let zoom = CardLayout.framingZoom(fieldOfView:Double(format.videoFieldOfView),aspect:aspect,
+                                          minimumFocusMM:sensor.minimumFocusDistance)
+        previousZoom = sensor.videoZoomFactor
+        sensor.videoZoomFactor = min(sensor.maxAvailableVideoZoomFactor,max(sensor.minAvailableVideoZoomFactor,CGFloat(zoom)))
+        if sensor.isFocusPointOfInterestSupported { sensor.focusPointOfInterest = CGPoint(x:0.61,y:0.5) }
+        if sensor.isFocusModeSupported(.continuousAutoFocus) { sensor.focusMode = .continuousAutoFocus }
+        if sensor.isExposureModeSupported(.continuousAutoExposure) { sensor.exposureMode = .continuousAutoExposure }
     }
 
     func setAutomatic(_ value: Bool) {

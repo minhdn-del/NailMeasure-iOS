@@ -4,6 +4,14 @@ import CoreGraphics
 #endif
 
 func cardGuideChecks() {
+    let normal = CardLayout.framingZoom(fieldOfView:70,aspect:0.75,minimumFocusMM:70)
+    let nearLimit = CardLayout.framingZoom(fieldOfView:70,aspect:0.75,minimumFocusMM:200)
+    let distance = 125*nearLimit/(2*0.75*tan(70*Double.pi/360))
+    check(abs(distance-230) < 0.01 && normal < nearLimit,"fit card beyond the lens focus limit")
+    check(CardLayout.framingZoom(fieldOfView:70,aspect:0.75,minimumFocusMM:-1) == normal,"unknown focus distance fallback")
+    check(CardLayout.framingZoom(fieldOfView:0,aspect:0.75,minimumFocusMM:150) == 1,"no magnification with unknown optics")
+    check(CardLayout.framingZoom(fieldOfView:70,aspect:0.75,minimumFocusMM:500) == 2.25,"cap digital magnification")
+    check(CardLayout.framingZoom(fieldOfView:30,aspect:0.75,minimumFocusMM:80) == 1,"avoid invalid sub-unit zoom")
     for left in [false,true] {
         let layout = CardLayout(left:left)
         let card = layout.corners
