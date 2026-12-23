@@ -2,6 +2,8 @@
 
 **Trạng thái** · Đã dựng trên CI từ `c30c039` bằng Xcode 26.6 và có IPA chưa ký. Measurement checks, Simulator full và gói iPhone đều đạt trên cùng mã đó. Chưa thử trên iPhone thật. Phần dò mép mới được kiểm trên ảnh vẽ, chưa có ảnh móng thật.
 
+**Lỗi đã biết của IPA bản 27** · Tìm thấy sau khi bàn giao, sửa ở bản 28. Lượt chụp vòm tự mở lại sau mỗi lần **Đo lại**. Đường mép bàn hoặc bóng đổ phía sau ngón có thể kéo lệch đường dò: trên ảnh vẽ, cung thiếu 2,6 đến 4,0 % hoặc thừa tới 17,8 %, không báo. Ảnh thấy cả mặt móng làm đường dò bám viền sau, cung thừa 3 % trở lên, không báo. Trên iPhone màn 4,7 inch, nút **Đường xanh lệch? Tự đặt mốc 3** nằm dưới mép màn hình. Khi dùng bản 27, hãy so đường xanh với mép trước của móng trước khi áp dụng.
+
 **Cách dùng** · Trang chủ có thêm **Đo kết hợp**. Đo bề ngang mười ngón trên kính như cũ. Xong ngón cuối, app tự chuyển sang chụp vòm từng ngón: đặt tay lên mép bàn, đầu ngón hướng vào camera sau, dựng máy thẳng đứng và giữ yên để máy tự chụp. Trên ảnh, chạm **hai mép móng**, chỗ móng gặp da. Máy tự vẽ đường xanh theo mép trên. Đường xanh trùng mép thì bấm **Áp dụng cho ngón này**, app sang ngón kế. Đầu trang ghi **Vòm · 2/10**.
 
 | Trang chủ | Lượt chụp vòm nối tiếp | Đường dò mép |
