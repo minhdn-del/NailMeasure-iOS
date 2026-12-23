@@ -18,7 +18,7 @@
 
 ## Sổ móng
 
-[![Hồ sơ bản 25 và bản 26](docs/0.14.0-26/ban-ve-ho-so.jpg)](docs/0.14.0-26/RELEASE.md)
+[![Hồ sơ bản 25 và bản 26](docs/0.14.0-26/ban-ve-ho-so.png)](docs/0.14.0-26/RELEASE.md)
 
 *Ảnh bản 25 lấy từ Simulator. Hình bản 26 là bản vẽ bố cục theo mã nguồn với số liệu minh họa, chưa phải ảnh chụp ứng dụng. Xem riêng [danh sách sổ](docs/0.11.0-23/sizer-journal.png), [trang kết quả](docs/0.11.0-23/sizer-results.png) và [bảng mã](docs/0.11.0-23/sizer-tipchart.png) của bản trước.*
 
@@ -58,10 +58,10 @@ Trong **Tùy chọn**, tắt **Rung khi thao tác** nếu muốn. Chạm biểu 
 | ![Cài đặt](docs/0.5.1-15/sizer-optics.png) | ![Kính lúp khi đặt mốc](docs/0.5.1-15/sizer-points.png) | ![Kiểm tra độ chênh](docs/0.5.1-15/sizer-comparison.png) |
 
 - **Tùy chọn → Ước tính khoảng cách mắt** mặc định tắt. Khi bật, camera trước dùng khoảng cách hai đồng tử (PD) mặc định 62 mm. Nếu đã biết PD hai mắt của mình, có thể nhập riêng. Hãy chờ tín hiệu ổn định. Khi thiếu tín hiệu, ứng dụng dùng 330 mm và ghi rõ ở chi tiết từng ngón.
-- **Kết quả → Tên ngón → Đo vòm** dùng ảnh đầu ngón. Hướng đầu ngón vào camera, đặt vòm theo nét đứt trên nền tương phản và giữ yên để tự chụp. Có thể bấm **Chụp ngay** hoặc chọn ảnh có sẵn. Căn ảnh rồi chạm mép trái, mép phải và đỉnh vòm. Kính lúp 2,5× theo mốc đang chỉnh. Kiểm tra cung xanh trước khi áp dụng.
+- **Kết quả → Tên ngón → Đo vòm** dùng ảnh đầu ngón. Đặt bàn tay lên mép bàn, dựng máy thẳng đứng ngang tầm đầu ngón, đặt vòm theo nét đứt trên nền tương phản và giữ yên để tự chụp. Thẻ **Nghiêng** báo khi máy chúi quá 15°, lúc đó máy không tự chụp. Có thể bấm **Chụp ngay** hoặc chọn ảnh có sẵn. Chạm mép trái, mép phải rồi một điểm trên mép trên của móng, gần giữa. App tính vòng tròn đi qua cả ba mốc. Kính lúp 2,5× theo mốc đang chỉnh, mũi tên dịch mốc từng nửa điểm. Kéo mốc cho đường xanh trùng mép móng rồi áp dụng. Vòm khác xa ba hình có sẵn thì app hỏi lại một lần.
 - **Đối chứng** nhận độ dài băng đã đánh dấu dọc theo vòm. [Hướng dẫn thử trên iPhone](docs/0.5.1-15/KIEM-THU.md) có cách kiểm tra cả tư thế và số đo.
 
-Các hình trên lấy từ Simulator, số liệu là minh họa. Độ mở trên kính, bề ngang ước tính và chiều rộng theo cung là ba đại lượng khác nhau. Vòm được xấp xỉ bằng cung tròn. Mã 0–9 và bộ XS–L theo bảng mẫu với mức đệm 0,25 mm. Hãy thử với phom móng của shop. Chưa xác nhận sai số trên iPhone thật.
+Các hình trên lấy từ Simulator, số liệu là minh họa. Độ mở trên kính, bề ngang ước tính và chiều rộng theo cung là ba đại lượng khác nhau. Vòm được xấp xỉ bằng cung tròn, nên móng vuông hơn có cung thật dài hơn số ước tính. Mã 0–9 và bộ XS–L theo bảng mẫu với mức đệm 0,25 mm. Hãy thử với phom móng của shop. Chưa xác nhận sai số trên iPhone thật.
 
 Xem lại [giao diện và ghi chú bản 14](docs/0.5.0-14/RELEASE.md) và [bản 13](docs/0.4.0-13/RELEASE.md).
 

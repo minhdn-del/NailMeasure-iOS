@@ -1,6 +1,6 @@
 # Theo dõi các bản Đo móng
 
-## 0.14.0 · Bản 26 · Tự lưu từng ngón, đo kiểm ngón sát ranh, hồ sơ thành dòng số
+## 0.14.0 · Bản 26 · Tự lưu từng ngón, đo kiểm ngón sát ranh, hồ sơ thành dòng số, đo vòm qua ba mốc
 
 **Trạng thái** · Bản thử ở dạng mã nguồn. Chưa dịch bằng Xcode, chưa chạy Simulator, chưa thử trên iPhone thật và **chưa có IPA**. Bản cài được mới nhất vẫn là 0.13.0 (25).
 
@@ -9,6 +9,8 @@
 **Khi có dấu cảnh báo** · Bấm **Đo kiểm**. App chỉ mời lại những ngón đó, mở vạch lệch khỏi số cũ và ẩn số. Căn lại bằng mắt rồi bấm **Ghi lượt kiểm**. Hai lượt cách nhau không quá 0,5 mm được lấy trung bình. Có thể bỏ qua bước này.
 
 **Khi phải dừng giữa chừng** · Cứ thoát. Lần sau bấm **Đo tiếp** ở trang chủ.
+
+**Đo vòm bằng ảnh** · Mở một ngón trên hồ sơ, bấm **Đo vòm**. Đặt bàn tay lên mép bàn, dựng máy thẳng đứng ngang tầm đầu ngón. Thẻ **Nghiêng** phải nằm trong dải sáng thì máy mới tự chụp. Chụp xong, chạm lần lượt mép trái, mép phải rồi một điểm trên mép trên của móng, gần giữa. Kéo mốc cho đường xanh trùng mép móng rồi bấm **Áp dụng cho ngón này**.
 
 | Hạng mục | Cách dùng 0.13.0 (25) | Thay đổi ở 0.14.0 (26) | Lợi ích cụ thể |
 |---|---|---|---|
@@ -27,8 +29,17 @@
 | Hồ sơ đã lưu | Chỉ xem | Đổi vòm, thêm đối chứng, xóa từng hồ sơ sau khi hỏi lại | Chọn nhầm vòm thì sửa tại chỗ, không phải đo lại |
 | Lịch sử và kết quả quét camera | Câu dạng **Ngang … · Dài …** hoặc **rộng × dài** | Cột **Ngang · Dài**, lịch sử gom theo ngày. Có đối chứng thì thêm dòng **Thước** và **Lệch** có dấu | Biết camera đo rộng hơn hay hẹp hơn thước |
 | CSV đo trên kính | 36 cột | Thêm `check` và `readings` ở cuối | Lọc được lượt đo kiểm và số lượt đã lấy trung bình |
+| Đo vòm bằng ảnh: cách tính | Lấy chiều cao của mốc 3 so với đường nối hai mép. Mốc 3 phải đúng đỉnh và ảnh phải thẳng | Tính vòng tròn đi qua cả ba mốc. Mốc 3 chỉ cần nằm trên mép trên, gần giữa | Theo phép tính với vòm 0,23 và cung 12 mm: ảnh xoay 15° hoặc mốc 3 lệch tới 0,65 làm cách cũ hụt khoảng 2% (0,2 đến 0,26 mm), cách mới không hụt. Chưa có số đo đối chứng |
+| Đường xanh trên ảnh | Cung có đỉnh ở chính giữa, có thể không đi qua mốc 3 | Đúng vòng tròn dùng để tính, đi qua cả ba mốc | Đường xanh trùng mép móng nghĩa là số khớp với ảnh |
+| Máy chúi khi chụp vòm | Không báo | Thẻ **Nghiêng** hiện số độ. Quá 15° thì dừng tự chụp và nhắc **Dựng máy thẳng đứng**. Vẫn bấm **Chụp ngay** được | Nhìn chếch xuống làm vòm thấp đi theo cos của góc: với vòm 0,23, nghiêng 15° hụt 0,8%, nghiêng 30° hụt 2,9% |
+| Sau khi chụp vòm | Qua bước phóng ảnh rồi mới đặt mốc | Ảnh từ camera vào thẳng bước đặt mốc với đúng khung lúc ngắm. Ảnh từ thư viện vẫn có bước phóng | Bớt một màn và một lần chạm |
+| Chỉnh mốc | Mũi tên mỗi lần 1 điểm. Trên ảnh, ba mốc không có số | Mỗi lần 0,5 điểm, giữ để chạy liên tục. Số 1 · 2 · 3 nằm cạnh từng mốc trên ảnh, khớp với ba nút chọn mốc | Mốc 3 lệch 1 điểm làm cung đổi khoảng 0,5% khi hai mép cách nhau 200 điểm, nên bước nhỏ hơn giúp căn sát hơn |
+| Số đo lúc đặt mốc | Một dòng chữ nhỏ | Số cung lớn như trên màn đo kính, kèm tỉ lệ vòm và thanh so với ba hình **Phẳng · Vừa · Cao** | Thấy ngay vòm vừa đo nằm ở đâu so với ba hình |
+| Vòm khác xa ba hình | Áp dụng ngay | Lần bấm đầu báo cam và rung cảnh báo, bấm lần nữa mới ghi, giống màn đo kính | Chặn mốc đặt nhầm trước khi đổi mã |
+| Ba hình vòm trên hồ sơ | Không liên hệ với ảnh đã chụp | Hình gần ảnh nhất có dấu máy ảnh. Nếu khác hình đang chọn thì có một dòng nhắc | Một ngón có ảnh giúp soát lại lựa chọn bằng mắt cho các ngón còn lại. App không tự đổi |
+| Đầu trang, khung ngắm, thẻ số | Mỗi màn một kiểu | Đo trên kính, quét LiDAR, chụp vòm và đặt mốc dùng chung nút tròn kính, hình bàn tay kèm tên ngón, khung sáng xanh khi đủ tín hiệu và thẻ số có vạch | Quen một màn là dùng được các màn còn lại |
 
-Hồ sơ cũ mở được như trước, không bị ghi lại khi xem. Chọn ngón bằng hình, tùy chọn rung, bảng mã tip, đo vòm bằng ảnh và cách đo bằng LiDAR giữ nguyên. **Ngang ước tính** và **cung ước tính** vẫn là hai cột riêng.
+Hồ sơ cũ mở được như trước, không bị ghi lại khi xem. Tỉ lệ vòm đã lưu từ ảnh ở bản trước được giữ nguyên, không tính lại. Chọn ngón bằng hình, tùy chọn rung, bảng mã tip và phép đo bằng LiDAR giữ nguyên. Màn quét LiDAR chỉ đổi sang dùng chung đầu trang, khung ngắm và thẻ khoảng cách. **Ngang ước tính** và **cung ước tính** vẫn là hai cột riêng.
 
 **Giới hạn**
 
@@ -37,13 +48,17 @@ Hồ sơ cũ mở được như trước, không bị ghi lại khi xem. Chọn 
 - App chỉ giữ một lượt dở. Bắt đầu lượt khác thì lượt dở cũ bị thay sau ngón đầu tiên được ghi.
 - Hồ sơ cũ chỉ đổi được vòm khi bảng mã và quy tắc tính còn giống hôm nay. Hồ sơ ảnh cũ vẫn chỉ xem.
 - Vùng vuốt rộng hơn nên lòng bàn tay chạm nhầm có thể kéo vạch. Phần này và tốc độ khi giữ nút −/+ phải thử trên máy thật.
+- Vòm vẫn được coi là một cung tròn. Móng vuông hơn có cung thật dài hơn số app đưa ra: cùng bề ngang và vòm 0,23, nửa elip dài hơn cung tròn khoảng 4,5%. Chỉ **Đối chứng** bằng băng dính mới cho biết móng của mình lệch bao nhiêu.
+- Thẻ **Nghiêng** đo độ nghiêng của máy, không đo ngón. Nó chỉ đúng khi ngón nằm ngang trên bàn. Mốc trái và mốc phải vẫn do người dùng đặt vào chỗ móng gặp da.
+- Ngưỡng báo vòm khác thường lấy từ ba hình vòm của chính app, không phải thống kê trên người. Nó chỉ để hỏi lại một lần.
+- Thẻ **Nghiêng** không hiện trong Simulator vì không có cảm biến, nên phần này chưa có bài kiểm tra giao diện.
 
 | Kiểm tra | Kết quả |
 |---|---|
-| Thuật toán Swift, chạy bằng Swift 6.2.4 trên Linux, ngoài CI | 645 kiểm tra đạt. Bản 25 có 550 |
+| Thuật toán Swift, chạy bằng Swift 6.2.4 trên Linux, ngoài CI | 729 kiểm tra đạt. Bản 25 có 550 |
 | Công cụ Python | 13 bài đạt |
 | Cú pháp mọi tệp Swift của app và bài giao diện | Đạt |
-| Kiểu dữ liệu của các màn đã sửa | Đạt với một bản khai báo SwiftUI rút gọn tự viết. Chỉ để lọc lỗi sớm, không thay cho SDK của Apple |
+| Kiểu dữ liệu của các màn đã sửa, gồm cả màn chụp vòm, đặt mốc và quét LiDAR | Đạt với một bản khai báo SwiftUI rút gọn tự viết. Năm lỗi cố ý cài vào đều bị bắt. Chỉ để lọc lỗi sớm, không thay cho SDK của Apple |
 | Công cụ đo khoảng cách hai vạch trên ảnh | Đạt trên ảnh gốc bản 25: 201 điểm ảnh, đúng 11,1 mm |
 | SDK iPhone · Simulator full · gói iPhone | **Chưa chạy** ở thời điểm viết ghi chú này |
 
