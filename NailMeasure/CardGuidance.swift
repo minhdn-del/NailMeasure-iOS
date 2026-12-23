@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // Camera, Vision and artwork share the full, upright image coordinates.
 // The guide is a positioning aid only. It must never calibrate a measurement.
