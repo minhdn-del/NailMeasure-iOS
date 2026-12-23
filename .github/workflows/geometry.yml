@@ -4,11 +4,20 @@ on:
     branches: [main]
     paths: ['NailMeasure/*.swift', 'Tests/**', '.github/workflows/geometry.yml']
   workflow_dispatch:
+    inputs:
+      scope:
+        description: "Quick runs Swift and Python on Linux. Full also checks the iPhone SDK."
+        type: choice
+        options: [full, quick]
+        default: full
+concurrency:
+  group: measurements-${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:
   geometry:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.INCREDIBUILD_LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -16,7 +25,8 @@ jobs:
           persist-credentials: false
       - run: swiftc NailMeasure/Geometry.swift NailMeasure/Regions.swift NailMeasure/Guidance.swift NailMeasure/NailScan.swift Tests/main.swift -o checks && ./checks
   camera:
-    runs-on: macos-26-intel
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.scope != 'quick') || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
