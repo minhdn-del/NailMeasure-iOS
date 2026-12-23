@@ -273,11 +273,14 @@ struct NailSizerScreen: View {
                         tools
                         Wheel(value: $opening, blind: mode.trial, edited: tick)
                         Button { confirm(opening) } label: {
+                            // The label changes meaning, so it switches at once instead of fading.
                             HStack {
                                 Text(next).contentTransition(.identity)
-                                    .transaction { $0.animation = nil }
                                 Image(systemName: doubtful ? "exclamationmark.triangle" : "checkmark")
+                                    .contentTransition(.identity)
                             }
+                            .transaction { $0.animation = nil }
+                            .id(doubtful)
                         }.buttonStyle(StudioButton()).accessibilityLabel(next).accessibilityIdentifier("confirmWidth")
                         footer
                     }
