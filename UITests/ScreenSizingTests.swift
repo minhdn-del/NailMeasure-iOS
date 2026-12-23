@@ -5,7 +5,6 @@ final class ScreenSizingTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        app.launch()
     }
 
     private func tap(_ name: String) {
@@ -29,6 +28,7 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testMeasureAndReopen() {
+        app.launch()
         tap("left")
         let confirm = app.buttons["confirmWidth"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
@@ -70,6 +70,7 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testHandsStayUpright() {
+        app.launch()
         tap("startBoth")
         let confirm = app.buttons["confirmWidth"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
@@ -105,7 +106,6 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testCardCameraAndQuickReview() {
-        app.terminate()
         app.launchArguments = ["--live-card-fixture"]
         app.launch()
         tap("startCard")
@@ -140,7 +140,6 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testFourWithCard() {
-        app.terminate()
         app.launchArguments = ["--card-fixture", "-screen.useEyes", "NO"]
         app.launch()
         tap("startCard")
@@ -198,7 +197,6 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testPhaseTwo() {
-        app.terminate()
         app.launchArguments = ["--optics-fixture", "-screen.useEyes", "YES"]
         app.launch()
         tap("settings")
@@ -256,6 +254,7 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testCalibrationAndTrial() {
+        app.launch()
         tap("settings")
         tap("calibration")
         XCTAssertTrue(app.buttons["applyScale"].waitForExistence(timeout: 8))

@@ -1,8 +1,18 @@
 #!/bin/bash
 set -euo pipefail
 suite=${SIM_SUITE:-full}
+build_action=build-for-testing
 case "$suite" in
   full) tests=(-only-testing:NailMeasureUITests) ;;
+  smoke|photo|scan) build_action=build ;;
+  ruler) tests=(
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testMeasureAndReopen
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testHandsStayUpright
+  ) ;;
+  optics) tests=(
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testPhaseTwo
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testCalibrationAndTrial
+  ) ;;
   card) tests=(
     -only-testing:NailMeasureUITests/ScreenSizingTests/testCardCameraAndQuickReview
     -only-testing:NailMeasureUITests/ScreenSizingTests/testFourWithCard
@@ -10,6 +20,18 @@ case "$suite" in
   *) echo "::error::Unknown simulator suite"; exit 2 ;;
 esac
 echo "Simulator suite: $suite"
+last=$SECONDS
+timing() {
+  local duration=$((SECONDS-last))
+  last=$SECONDS
+  echo "$1: ${duration}s"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '| %s | %s s |\n' "$1" "$duration" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  printf '### Simulator · %s · %s\n\n| Stage | Time on Mac |\n| --- | ---: |\n' "$suite" "$(uname -m)" >> "$GITHUB_STEP_SUMMARY"
+fi
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
 xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
 id=$(python3 - "$sdk" "$RUNNER_TEMP/devices.json" <<'PY'
@@ -31,12 +53,20 @@ PY
 )
 echo "Testing iOS $sdk on $id"
 xcrun simctl boot "$id"
+if [[ "$suite" == full || "$build_action" == build ]]; then
+  # Compile the pixel checks while Xcode builds the app. The checks inspect
+  # millions of pixels for every screen, so use optimized Swift.
+  swiftc -O Tools/VerifyGuide.swift -o "$RUNNER_TEMP/verify-guide" &
+  verifier=$!
+fi
 xcodebuild -quiet -project NailMeasure.xcodeproj -scheme NailMeasure -configuration Debug \
-  -destination "id=$id" -derivedDataPath build/DD build-for-testing
+  -destination "id=$id" -derivedDataPath build/DD "$build_action"
+if [[ -n "${verifier:-}" ]]; then wait "$verifier"; fi
 xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" build/DD/Build/Products/Debug-iphonesimulator/NailMeasure.app
 app=com.minhdndel.nailmeasure
-if [[ "$suite" == full ]]; then
+timing "Boot, build and install"
+if [[ "$suite" == full || "$suite" == smoke ]]; then
   xcrun simctl launch "$id" "$app" --fixture
   data=$(xcrun simctl get_app_container "$id" "$app" data)
   for step in {1..100}; do
@@ -49,7 +79,6 @@ if [[ "$suite" == full ]]; then
   xcrun simctl terminate "$id" "$app"
   xcrun simctl privacy "$id" grant camera "$app"
   xcrun simctl launch "$id" "$app"
-  swiftc Tools/VerifyGuide.swift -o "$RUNNER_TEMP/verify-guide"
   for attempt in {1..12}; do
     sleep 3
     xcrun simctl io "$id" screenshot build/home.png
@@ -59,6 +88,11 @@ if [[ "$suite" == full ]]; then
       exit 1
     fi
   done
+  timing "Core ML, measurements, storage and home"
+else
+  xcrun simctl privacy "$id" grant camera "$app"
+fi
+if [[ "$suite" == full || "$suite" == photo ]]; then
   for step in 0 1 2 3; do
     xcrun simctl launch --terminate-running-process "$id" "$app" --guide "$step"
     file="build/guide-$step.png"
@@ -73,6 +107,9 @@ if [[ "$suite" == full ]]; then
     done
   done
 
+  timing "Four hand guides"
+fi
+if [[ "$suite" == full || "$suite" == scan ]]; then
   # The scan fixture feeds observations through NailScan, without camera access.
   for step in 0 1 2; do
     xcrun simctl launch --terminate-running-process "$id" "$app" --scan "$step"
@@ -103,10 +140,10 @@ if [[ "$suite" == full ]]; then
       fi
     done
   done
-  xcrun simctl terminate "$id" "$app"
-else
-  xcrun simctl privacy "$id" grant camera "$app"
+  timing "Scan, results and large text"
 fi
+if [[ "$build_action" == build ]]; then exit 0; fi
+if [[ "$suite" == full ]]; then xcrun simctl terminate "$id" "$app"; fi
 results="$RUNNER_TEMP/Sizing.xcresult"
 export_attachments() {
   if [ -d "$results" ]; then
@@ -127,3 +164,4 @@ trap export_attachments EXIT
 xcodebuild -project NailMeasure.xcodeproj -scheme NailMeasure -destination "id=$id" \
   -derivedDataPath build/DD -parallel-testing-enabled NO "${tests[@]}" \
   -resultBundlePath "$results" test-without-building
+timing "UI tests"

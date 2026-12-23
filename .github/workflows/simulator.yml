@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "Full release checks or a focused review of the card camera"
+        description: "Full before release. For iteration select the feature under test."
         type: choice
         default: full
-        options: [full, card]
+        options: [full, smoke, photo, scan, card, ruler, optics]
       runner:
         description: "Simulator host"
         type: choice
@@ -35,6 +35,6 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
-          name: ${{ inputs.suite == 'card' && 'simulator-card' || 'simulator' }}
+          name: ${{ inputs.suite && inputs.suite != 'full' && format('simulator-{0}', inputs.suite) || 'simulator' }}
           compression-level: 0
           path: build/*.png
