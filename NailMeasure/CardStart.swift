@@ -26,7 +26,7 @@ struct CardStart: View {
                 if working {
                     ProgressView("Đang tìm thẻ và viền móng…").padding()
                 } else {
-                    Button(action:launch) label: {
+                    Button(action:launch) {
                         Label("Mở khung chụp",systemImage:"camera")
                     }.buttonStyle(MintButton()).accessibilityIdentifier("captureCard")
                     PhotosPicker(selection:$library,matching:.images) {

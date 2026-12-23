@@ -54,6 +54,8 @@ private struct CardSession: View {
     @State private var segments = [[Point]](repeating:[],count:4)
     @State private var index = 0
     @State private var selected = 0
+    @State private var reviewed = Set<Int>()
+    @State private var original = [Proposal?](repeating:nil,count:4)
     @State private var arch = Arch.normal
     @State private var shade = Polish.natural
     @State private var strength = 0.8
@@ -69,7 +71,22 @@ private struct CardSession: View {
     private var plane: CardPlane? { CardPlane(corners,aspect: photo.aspect) }
     private var top: Double { min(0.72, corners.map(\.y).max() ?? 0) }
     private var usingCard: Bool { step == .card }
-    private var marks: Binding<[Point]> { usingCard ? $corners : $segments[index] }
+    private var marks: Binding<[Point]> {
+        if usingCard { return $corners }
+        let slot = index
+        return Binding(get:{ segments[slot] },set:{ points in
+            segments[slot] = points
+            reviewed.remove(slot)
+        })
+    }
+    private var nextReview: Int? {
+        segments.indices.first { $0 != index && (!reviewed.contains($0) || plane?.span(segments[$0]) == nil) }
+    }
+    private var confirmText: String {
+        if usingCard { return "Xác nhận thẻ chuẩn" }
+        if let next = nextReview { return "Xác nhận · Ngón " + fingerNames[order[next]].lowercased() }
+        return "Xác nhận cả 4 ngón"
+    }
     private var labels: [String] { usingCard ? ["Trên trái","Trên phải","Dưới phải","Dưới trái"] : ["Mép trái","Mép phải"] }
     private var title: String {
         switch step {
@@ -143,9 +160,24 @@ private struct CardSession: View {
         } else {
             HStack(spacing:5) {
                 ForEach(0..<4,id:\.self) { j in
-                    Text(fingerNames[order[j]]).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:34)
-                        .foregroundStyle(index == j ? Color.nailInk : Color.white)
-                        .background(index == j ? Color.nailMint : Color.white.opacity(0.09),in:Capsule())
+                    let span = plane?.span(segments[j])
+                    let checked = reviewed.contains(j) && span != nil
+                    Button {
+                        index = j
+                        selected = min(segments[j].count,1)
+                    } label: {
+                        VStack(spacing:3) {
+                            Text(fingerNames[order[j]]).font(.subheadline.bold())
+                            HStack(spacing:3) {
+                                Image(systemName:checked ? "checkmark.circle.fill" : "circle.dashed")
+                                Text(span.map { decimalMM($0) } ?? "—").monospacedDigit()
+                            }.font(.caption)
+                        }
+                        .frame(maxWidth:.infinity,minHeight:54)
+                        .foregroundStyle(index == j ? Color.nailInk : (checked ? Color.nailMint : .white))
+                        .background(index == j ? Color.nailMint : Color.white.opacity(0.09),in:RoundedRectangle(cornerRadius:14))
+                    }.accessibilityIdentifier("reviewFinger\(j)")
+                        .accessibilityAddTraits(index == j ? .isSelected : [])
                 }
             }
         }
@@ -185,7 +217,17 @@ private struct CardSession: View {
             move("arrow.down",0,1)
             move("arrow.right",1,0)
         }
-        HStack(spacing:20) {
+        HStack(spacing:16) {
+            if usingCard && !photo.corners.isEmpty && photo.corners != corners {
+                Button("Góc gợi ý") { corners = photo.corners; selected = 0 }
+                    .accessibilityIdentifier("restoreCorners")
+            } else if !usingCard, let p = original[index] {
+                Button("Mép gợi ý") {
+                    suggestions[index] = p
+                    marks.wrappedValue = [p.marks.left,p.marks.right]
+                    selected = 0
+                }.accessibilityIdentifier("restoreEdges")
+            }
             if usingCard && confirmed.isEmpty {
                 Button { shoot() } label: { Label("Chụp lại",systemImage:"camera.rotate") }
                     .frame(minHeight:44).accessibilityIdentifier("retakeCard")
@@ -208,12 +250,13 @@ private struct CardSession: View {
 
     private var invalid: Bool { marks.wrappedValue.count == labels.count && !ready }
     private var ready: Bool {
-        if usingCard { return plane != nil && (corners.map(\.y).max() ?? 1) < 0.72 }
+        if usingCard { return !photo.multiple && plane != nil && (corners.map(\.y).max() ?? 1) < 0.72 }
         guard let plane, plane.span(segments[index]) != nil else { return false }
-        return index < 3 || plane.widths(segments) != nil
+        return nextReview != nil || plane.widths(segments) != nil
     }
     private var instruction: String {
         let placed = marks.wrappedValue.count
+        if photo.multiple && usingCard { return "Ảnh có nhiều bàn tay. Hãy chụp lại từng tay để tránh nhầm ngón." }
         if placed < labels.count {
             let next = labels[placed].lowercased()
             return usingCard ? "Chạm góc \(next) của thẻ. Đặt bốn góc theo chiều kim đồng hồ." :
@@ -227,13 +270,22 @@ private struct CardSession: View {
             return "Đặt hai mép từ trái sang phải, bên dưới thẻ. Kiểm tra bề ngang trong khoảng 5–22 mm."
         }
         if !ready { return "Các ngón trùng hoặc sai thứ tự. Quay lại kiểm tra lần lượt từ trái sang phải." }
-        return "Kiểm tra hai đầu vạch ở phần rộng nhất. Kéo để sửa hoặc chọn mép rồi dùng mũi tên."
+        if !reviewed.contains(index) {
+            switch photo.warnings[order[index]] {
+            case .light: return "Móng hơi tối. Kiểm tra hai đầu vạch hoặc chụp lại với đèn."
+            case .glare: return "Móng bị lóa. Tránh vùng phản sáng khi chọn mép."
+            case .focus, .closer: return "Viền chưa rõ. Kiểm tra hai mép hoặc chụp gần hơn."
+            default: return "Kiểm tra ngón đang chọn. Kéo hai mốc đến phần rộng nhất của móng."
+            }
+        }
+        return nextReview == nil ? "Kiểm tra bốn vạch. Chạm tên ngón để sửa hoặc xác nhận cả bốn." :
+            "Chọn ngón có vòng nét đứt để kiểm tra hai mép."
     }
 
     @ViewBuilder private var palette: some View {
         Text(shade == .natural ? "Chạm màu để thử" : shade.rawValue).font(.title2.bold())
         PolishPreview(photo:photo,top:top,segments:segments,suggestions:suggestions,shade:shade,strength:strength,stretch:stretch)
-            .frame(maxHeight:300)
+            .frame(maxHeight:256)
         HStack(spacing:2) {
             ForEach(Polish.allCases,id:\.self) { tone in
                 Button { shade = tone; saved = false } label: {
@@ -265,6 +317,11 @@ private struct CardSession: View {
             Button(thumb == nil ? "Đo thêm ngón cái trên kính" : "Đo lại ngón cái trên kính") { showThumb = true }
                 .frame(minHeight:44).accessibilityIdentifier("addCardThumb")
         } else { Text("Kiểm thước ở màn hình chính nếu muốn đo thêm ngón cái.").font(.footnote) }
+        Button("Sửa mép móng") {
+            step = .edges
+            selected = 0
+            index = 0
+        }.frame(minHeight:44).accessibilityIdentifier("editCardEdges")
         Button("Đo tay khác") { leave(start:true) }.frame(minHeight:44).accessibilityIdentifier("anotherHand")
     }
 
@@ -272,7 +329,7 @@ private struct CardSession: View {
         Group {
             switch step {
             case .card, .edges:
-                Button(usingCard ? "Xác nhận thẻ chuẩn" : (index == 3 ? "Xác nhận bốn ngón" : "Xác nhận · Ngón \(fingerNames[order[index+1]].lowercased())")) { advance() }
+                Button(confirmText) { advance() }
                     .disabled(!ready).accessibilityIdentifier("acceptMarks")
             case .polish:
                 Button("Xem kết quả") { step = .results }.accessibilityIdentifier("cardResults")
@@ -291,24 +348,35 @@ private struct CardSession: View {
         if usingCard, let plane {
             if confirmed != corners {
                 confirmed = corners
-                suggestions = plane.suggestions(photo.proposals,left:left)
+                original = plane.suggestions(photo.proposals,left:left)
+                suggestions = original
                 segments = suggestions.map { proposal in
                     if let p = proposal { return [p.marks.left,p.marks.right] }
                     return []
                 }
+                reviewed = []
+                if corners == photo.corners, plane.widths(segments) != nil {
+                    for i in segments.indices where suggestions[i]?.finger == order[i] &&
+                        photo.verified.contains(order[i]) && photo.warnings[order[i]] == nil {
+                        reviewed.insert(i)
+                    }
+                }
                 saved = false
             }
             step = .edges
-            index = 0
-        } else if index < 3 { index += 1 }
-        else { step = .polish }
+            index = segments.indices.first { !reviewed.contains($0) } ?? 0
+        } else {
+            reviewed.insert(index)
+            if let next = nextReview { index = next }
+            else if plane?.widths(segments) != nil { step = .polish }
+        }
         selected = min(marks.wrappedValue.count,labels.count-1)
     }
     private func back() {
         switch step {
         case .card: leave(start:true)
         case .edges:
-            if index == 0 { step = .card } else { index -= 1 }
+            step = .card
         case .polish: step = .edges
         case .results: step = .polish
         }
