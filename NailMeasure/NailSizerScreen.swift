@@ -139,8 +139,12 @@ struct NailSizerScreen: View {
                         }.frame(minHeight: 44)
                         adjust
                         Button { confirm(opening) } label: {
-                            HStack { Text(next); Image(systemName: "checkmark") }
-                        }.buttonStyle(MintButton()).accessibilityIdentifier("confirmWidth")
+                            HStack {
+                                Text(next).contentTransition(.identity)
+                                    .transaction { $0.animation = nil }
+                                Image(systemName: "checkmark")
+                            }
+                        }.buttonStyle(MintButton()).accessibilityLabel(next).accessibilityIdentifier("confirmWidth")
                         if service.tilted {
                             Label("Đặt máy nằm phẳng", systemImage: "exclamationmark.triangle")
                                 .foregroundStyle(.yellow).font(.subheadline).padding(.top, 5)

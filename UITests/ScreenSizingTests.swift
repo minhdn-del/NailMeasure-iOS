@@ -39,6 +39,8 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(plus.exists)
         XCTAssertTrue(app.staticTexts["14,2 mm"].exists || app.staticTexts["Độ mở 14,2 mi li mét"].exists)
         tap("confirmWidth")
+        XCTAssertFalse(app.buttons["turnThumb"].exists)
+        XCTAssertTrue(confirm.label.contains("giữa"))
         capture("ruler")
         for _ in 1...4 { tap("confirmWidth") }
         XCTAssertTrue(app.buttons["finishArch"].waitForExistence(timeout: 10))
@@ -46,6 +48,9 @@ final class ScreenSizingTests: XCTestCase {
         tap("finishArch")
         XCTAssertTrue(app.buttons["finger0"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["closeSizing"].waitForExistence(timeout: 8))
+        let littleFinger = app.buttons["finger4"]
+        XCTAssertTrue(littleFinger.isHittable)
+        XCTAssertLessThan(littleFinger.frame.maxY, app.buttons["saveSession"].frame.minY)
         capture("results")
         tap("finger0")
         tap("redo0")

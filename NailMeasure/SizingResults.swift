@@ -18,12 +18,25 @@ struct SizingResults: View {
     var body: some View {
         List {
             Section {
-                Text(session.mode.title).font(.title2.bold())
-                Text("Thời gian căn \(decimalMM(session.seconds)) giây • \(session.attempts.count) lượt")
-                if !session.mode.trial {
-                    Text("\(session.chartName) • Cộng \(mm(session.buffer)) mm khi chọn mã. Cung và mã chỉ để tham khảo. Chạm tên ngón để xem chi tiết.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
+                VStack(alignment: .leading, spacing: 6) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            Text(session.mode.title).font(.title3.bold())
+                            Spacer()
+                            duration
+                        }
+                        VStack(alignment: .leading) {
+                            Text(session.mode.title).font(.headline)
+                            duration
+                        }
+                    }
+                    if !session.mode.trial {
+                        Text("\(session.chartName) · Đệm \(mm(session.buffer)) mm")
+                            .font(.subheadline)
+                        Text("Cung và mã chỉ để tham khảo. Chạm ngón để xem chi tiết.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }.padding(.vertical, 4)
             }
             if session.mode.trial {
                 trials
@@ -32,7 +45,10 @@ struct SizingResults: View {
                     let rows = session.rows.filter { $0.target/5 == hand }
                     if !rows.isEmpty {
                         Section {
-                            ForEach(rows, id: \.slot) { item in row(item) }
+                            ForEach(rows, id: \.slot) { item in
+                                row(item)
+                                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                            }
                         } header: {
                             Text("\(hand == 0 ? "Tay trái" : "Tay phải") • \(setLabel(hand))")
                         }
@@ -86,6 +102,11 @@ struct SizingResults: View {
         .alert("Không thể ghi tệp", isPresented: $failed) {
             Button("Đóng") {}
         } message: { Text("Hãy sao chép kết quả để giữ lại. Lịch sử cũ vẫn được giữ nguyên.") }
+    }
+
+    private var duration: some View {
+        Text("\(decimalMM(session.seconds)) giây · \(session.attempts.count) lượt")
+            .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
     }
 
     private func setLabel(_ hand: Int) -> String {
@@ -165,7 +186,7 @@ struct SizingResults: View {
                         .foregroundStyle(.yellow).font(.footnote)
                 }
             }
-        }.padding(.vertical, 4)
+        }
     }
 
     private func archTitle(_ target: Int) -> String {
