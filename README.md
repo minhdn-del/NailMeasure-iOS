@@ -1,12 +1,12 @@
 # Đo móng · NailMeasure
 
-[![Kiểm tra số đo](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml/badge.svg?branch=feature%2Fnail-studio-0100&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml)
-[![Mô phỏng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml/badge.svg?branch=feature%2Fnail-studio-0100&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml)
-[![Dựng ứng dụng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml/badge.svg?branch=feature%2Fnail-studio-0100&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml)
+[![Kiểm tra số đo](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml/badge.svg?branch=fix%2Flidar-hold-0101&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml)
+[![Mô phỏng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml/badge.svg?branch=fix%2Flidar-hold-0101&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml)
+[![Dựng ứng dụng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml/badge.svg?branch=fix%2Flidar-hold-0101&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml)
 
 [So sánh từng phiên bản](CHANGELOG.md) · [Các bản đã công bố](https://github.com/minhdn-del/NailMeasure-iOS/releases)
 
-**[0.10.0 (20) · Đo móng](docs/0.10.0-20/RELEASE.md) · iPhone từ iOS 17.** Đặt máy nằm phẳng, chọn tay và giữ ngón trên hình móng. Căn hai ngón mẫu để AI gợi ý cho các ngón tiếp theo. Hãy kiểm tra hai mép trước khi xác nhận. Chế độ này không cần camera hay LiDAR.
+**[0.10.1 (21) · Quét móng khi giữ yên](docs/0.10.1-21/RELEASE.md) · iPhone từ iOS 17.** Đặt máy nằm phẳng, chọn tay và giữ ngón trên hình móng. Căn hai ngón mẫu để AI gợi ý cho các ngón tiếp theo. Hãy kiểm tra hai mép trước khi xác nhận. Chế độ này không cần camera hay LiDAR.
 
 ## Chọn ngón bằng hình bàn tay
 
@@ -50,31 +50,31 @@ Các lựa chọn trong **Đo bằng camera** cần iPhone có LiDAR phía sau. 
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.10.0-20.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.10.0 (20)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.10.1-21.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.10.1 (21)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
 
-## Quét từng móng bằng LiDAR · Giao diện cũ 0.3.0 (11)
+## Quét từng móng bằng LiDAR · 0.10.1 (21)
 
-| Chọn cách đo | Căn giữa | Lăn theo hướng dẫn | Đã lưu |
+| Căn móng | Giữ yên | Xác nhận khi thiếu thông tin về ngón | Thiếu độ sâu |
 |---|---|---|---|
-| ![Chọn quét 10 móng hoặc một móng](docs/0.3.0-11/home.png) | ![Đưa một móng vào dấu ngắm](docs/0.3.0-11/scan-0.png) | ![Vòng sáng theo các góc đã đủ](docs/0.3.0-11/scan-1.png) | ![Dấu tích sau khi lưu số đo](docs/0.3.0-11/scan-2.png) |
+| ![Khung hình móng](docs/0.10.1-21/scan-0.png) | ![Hai mép và số mẫu](docs/0.10.1-21/scan-1.png) | ![Ảnh dừng để kiểm tra](docs/0.10.1-21/scan-3.png) | ![Thiếu điểm đo](docs/0.10.1-21/scan-4.png) |
 
-Ảnh chụp từ iOS Simulator dùng ngón tay minh họa. Khi quét trên iPhone, vòng hiển thị hình trực tiếp từ camera. Xem thêm [kết quả và quét bù](docs/0.3.0-11/results.png) hoặc [hướng dẫn khi tăng cỡ chữ](docs/0.3.0-11/large-type.png).
+Các hình trên dùng ngón tay và dữ liệu mô phỏng. [Giao diện vòng tròn của bản 20](docs/0.10.0-20/scan-1.png) đã được thay thế.
 
-1. Chọn **Quét một móng** để thử một ngón, hoặc **Quét 10 móng** để quét từ cái đến út, tay trái trước. Đặt tay trên nền mờ, đủ sáng và cách máy khoảng 25–35 cm. Để lộ cả bàn tay cho camera dù vòng chỉ hiển thị vùng ở giữa.
-2. Đưa móng được gọi tên vào dấu ngắm, hướng đầu ngón lên trên. Khi thấy mũi tên thẳng, dịch điện thoại theo mũi tên. Khi vòng sáng ở trên và ảnh phóng gần, giữ máy yên. Lăn nhẹ ngón theo mũi tên cong và dừng một nhịp ở mỗi bên. Bên nào đạt trước đều được.
-3. Chạm biểu tượng loa để bật hoặc tắt giọng Việt. Vòng chỉ đầy khi đủ dữ liệu. Dấu tích và rung báo đã lưu. Nếu mất tín hiệu ngắn, phần đã đủ có thể được giữ lại. Đổi nhầm ngón hoặc mất dấu lâu sẽ bắt đầu lại móng đang đo.
-4. Chọn **Bỏ qua** khi cần. Ở trang kết quả, bấm **Quét bổ sung** cho ngón thiếu hoặc chạm số đo để quét lại và nhập số đối chứng. Lần quét lại thành công tạo dòng mới trong lịch sử. Không có video trong tệp xuất.
-5. Nếu vòng liên tục dừng, kiểm tra ánh sáng và hướng ngón, mở trợ giúp bằng dấu hỏi hoặc dùng **Đo bằng ảnh**. Tránh chọn size móng giả chỉ dựa vào bề ngang thẳng.
+1. Chọn **Quét một móng** hoặc **Quét 10 móng**. Úp tay lên bàn, hướng đầu ngón lên trên, giữ máy cách móng khoảng 25 cm. Đưa móng vào giữa khung nét đứt. Khung này chỉ gợi ý vị trí.
+2. Giữ yên. Khoảng cách ở góc trái do LiDAR đọc ở giữa ảnh. Khi có mẫu hợp lệ, hai chấm xanh lớn đánh dấu bề ngang, hai chấm nhỏ chỉ đầu và gốc. Thanh tiến độ đếm mẫu thực, từ 0 đến 4. Dữ liệu không ổn định sẽ làm bộ đếm bắt đầu lại.
+3. Khi đủ 4 mẫu chính diện, ứng dụng lưu nếu đã xác định đúng bàn tay và ngón. Nếu hỏi lại tên ngón, kiểm tra ảnh và vị trí các chấm rồi chọn **Đúng ngón, lưu số đo** hoặc **Quét lại**. Có thể tắt hướng dẫn bằng biểu tượng loa, tắt rung trong **Tùy chọn**.
+4. Có thể bấm **Chụp móng này** ngay trong lúc quét. Kiểm tra hoặc đặt lại bốn mốc trên ảnh rồi bấm **Lưu**. Chụp thủ công vẫn cần ảnh có độ sâu hợp lệ. Ảnh chỉ dùng tạm trên máy. Nếu LiDAR không gửi dữ liệu, mở lại camera hoặc quay về đo trên màn hình.
+5. Chọn **Bỏ qua** khi cần. Ở trang kết quả, bấm **Quét bổ sung** cho ngón thiếu hoặc chạm số đo để quét lại và nhập số đối chứng. Lần quét lại thành công tạo dòng mới trong lịch sử.
 
 ### Cách tính trong chế độ quét
 
 - Mỗi mẫu dùng video và độ sâu tuyệt đối cùng thời điểm. Khung mất, thiếu hiệu chuẩn hoặc không khớp tỉ lệ bị bỏ qua. Tham khảo [cách đồng bộ của Apple](https://developer.apple.com/documentation/avfoundation/capturing-depth-using-the-lidar-camera).
 - Vision dùng toàn cảnh để nhận bàn tay và khớp. Ứng dụng chọn vùng vuông ở giữa theo ngón, khoảng cách và tiêu cự để mô hình tìm viền. Các mốc được đưa về tọa độ gốc trước khi đo. Ảnh màu được kiểm tra độ sáng, phản chiếu và tương phản tại biên.
-- Mặt phẳng khớp với vùng sâu giữa móng chỉ dùng để ước tính hướng nghiêng. Bốn khung chính diện phải có khoảng biến thiên ngang tối đa 0,45 mm và dọc tối đa 0,60 mm. Cần thêm ba khung tương thích ở mỗi bên. Các ngưỡng thử nghiệm này kiểm tra độ ổn định, không biểu thị sai số với thước.
-- Kết quả là trung vị riêng cho hai kích thước chính diện. Với các dòng `Quét video`, cột `samples` là số điểm sâu ít nhất và `p90_p10_mm` là độ phân tán lớn nhất trong nhóm chính diện. Các khung bên không được cộng vào chiều rộng.
+- Mặt phẳng khớp với vùng sâu giữa móng chỉ dùng để ước tính hướng nghiêng. Bốn khung chính diện phải có khoảng biến thiên ngang tối đa 0,45 mm và dọc tối đa 0,60 mm. Chỉ lấy mẫu chính diện. Không cần lăn ngón. Các ngưỡng thử nghiệm này kiểm tra độ ổn định, không biểu thị sai số với thước.
+- Kết quả là trung vị riêng cho hai kích thước chính diện. Với các dòng `Quét video`, cột `samples` là số điểm sâu ít nhất và `p90_p10_mm` là độ phân tán lớn nhất trong nhóm chính diện. Ảnh chụp bằng nút trong khi quét lưu với nhãn `Ảnh quét đã xác nhận`.
 
 ## Đo theo hình hướng dẫn
 
