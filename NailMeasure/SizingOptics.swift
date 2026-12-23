@@ -155,6 +155,7 @@ struct ArchTrace {
         case faint = "Mép móng chưa tách rõ khỏi nền. Chụp trên nền trơn khác màu ngón, hoặc tự đặt mốc 3."
         case ragged = "Mép dò được không liền nét. Chụp lại cho rõ, hoặc tự đặt mốc 3."
         case shape = "Đường dò được không giống vòm móng. Xem lại hai mốc, hoặc tự đặt mốc 3."
+        case double = "Ảnh có hai đường mép. Hạ máy ngang đầu ngón cho chỉ còn mép móng, hoặc tự đặt mốc 3."
     }
 
     /// Length of the edge over the distance between its ends.
@@ -177,6 +178,9 @@ struct ArchTrace {
         return outline.max { (dy*Double($0.x-a.x) - dx*Double($0.y-a.y)) < (dy*Double($1.x-a.x) - dx*Double($1.y-a.y)) } ?? a
     }
 
+    /// A place along a probe where one steady colour gives way to another.
+    private struct Step { let at: Double; let level: Double }
+
     private static let probes = 64
     /// How many neighbouring probes shape the line at one place.
     private static let neighbours = 11
@@ -185,54 +189,72 @@ struct ArchTrace {
         let side = Double(image.side)
         let ax = Double(left.x)*side, ay = Double(left.y)*side
         let bx = Double(right.x)*side, by = Double(right.y)*side
-        guard image.valid, bx > ax else { throw Issue.order }
+        guard image.valid else { throw Issue.faint }
+        guard [ax,ay,bx,by].allSatisfy({ $0.isFinite }), bx > ax else { throw Issue.order }
         let chord = ((bx-ax)*(bx-ax) + (by-ay)*(by-ay)).squareRoot()
         guard chord >= 0.20*side else { throw Issue.narrow }
         // Unit steps along the chord and square to it, away from the finger.
         let ex = (bx-ax)/chord, ey = (by-ay)/chord
         let nx = ey, ny = -ex
 
-        // First look: straight up from the chord, to learn roughly how high the nail arches.
-        var rises = [Double]()
+        // First look: straight up from the chord. Every step in colour there lies on one circle
+        // through both marks. The nail is the circle that most probes agree on, whatever else
+        // crosses the ground behind it.
+        var seen = [(u: Double, above: [Double])]()
         let coarse = 40
-        var central = 0
         for i in 0..<coarse {
             let u = (Double(i)+0.5)/Double(coarse)
             guard (0.15...0.85).contains(u) else { continue }
-            central += 1
             let px = ax + ex*u*chord, py = ay + ey*u*chord
-            guard let height = edge(image, fromX: px + nx*0.60*chord, y: py + ny*0.60*chord,
-                                    towardsX: -nx, y: -ny, length: 0.68*chord) else { continue }
-            let above = 0.60 - height/chord
-            if above > 0.01 { rises.append(ArchProfile.rise(along: u, above: above)) }
+            let found = steps(image, fromX: px + nx*0.60*chord, y: py + ny*0.60*chord,
+                              towardsX: -nx, y: -ny, length: 0.68*chord)
+            seen.append((u, found.map { 0.60 - $0.at/chord }.filter { $0 > 0.01 }))
         }
-        guard rises.count*10 >= central*6 else { throw Issue.faint }
-        rises.sort()
-        let first = min(0.5,max(0.04,rises[rises.count/2]))
+        var best = (votes: 0, rises: [Double]())
+        for probe in seen {
+            for above in probe.above {
+                let trial = min(0.5,max(0.04,ArchProfile.rise(along: probe.u, above: above)))
+                var rises = [Double]()
+                for other in seen {
+                    let wanted = ArchProfile.height(trial, at: other.u)
+                    guard let near = other.above.min(by: { abs($0-wanted) < abs($1-wanted) }),
+                          abs(near-wanted) < 0.035 else { continue }
+                    rises.append(ArchProfile.rise(along: other.u, above: near))
+                }
+                if rises.count > best.votes { best = (rises.count, rises) }
+            }
+        }
+        guard best.votes*10 >= seen.count*6 else { throw Issue.faint }
+        let agreed = best.rises.sorted()
+        let first = min(0.5,max(0.04,agreed[agreed.count/2]))
 
-        // Second look: square to the circle through both marks, so every probe crosses the edge
-        // squarely and the steep ends are found as surely as the top.
+        // Second look: square to that circle, so every probe crosses the edge squarely.
         let radius = (0.25 + first*first)/(2*first)
         let depth = radius - first
         let cx = (ax+bx)/2 - nx*depth*chord, cy = (ay+by)/2 - ny*depth*chord
         let half = atan2(0.5,depth)
         let reach = 0.16
-        var xs = [Double](), gaps = [Double]()
+        var places = [(x: Double, gaps: [Double])]()
         for j in 0..<probes {
             let x = 2*(Double(j)+0.5)/Double(probes) - 1
             let angle = x*half
             let dx = sin(angle)*ex + cos(angle)*nx, dy = sin(angle)*ey + cos(angle)*ny
             let start = (radius+reach)*chord
-            guard let travelled = edge(image, fromX: cx + dx*start, y: cy + dy*start,
-                                       towardsX: -dx, y: -dy, length: 2*reach*chord) else { continue }
-            xs.append(x)
-            gaps.append((start-travelled)/(radius*chord) - 1)
+            let found = steps(image, fromX: cx + dx*start, y: cy + dy*start, towardsX: -dx, y: -dy, length: 2*reach*chord)
+                .sorted { $0.level > $1.level }.prefix(6)
+            guard !found.isEmpty else { continue }
+            places.append((x, found.map { (start-$0.at)/(radius*chord) - 1 }))
         }
-        let coverage = Double(xs.count)/Double(probes)
+        let coverage = Double(places.count)/Double(probes)
         guard coverage >= 0.8 else { throw Issue.faint }
 
-        // A smooth line through the probes. Each place leans on its own neighbours, so a flat top or
-        // full sides are followed as they are. Probes far from the line are strays and are left out.
+        // One step from every probe: the line that bends least and ends at both marks.
+        let chosen = smoothest(places, radius: radius)
+        let xs = places.map { $0.x }
+        let gaps = places.indices.map { places[$0].gaps[chosen[$0]] }
+
+        // A smooth line through the chosen steps. Each place leans on its own neighbours, so a flat top or
+        // full sides are followed as they are. Steps far from the line are strays and are left out.
         var active = Array(xs.indices)
         var scatter = 0.0
         for round in 0..<4 {
@@ -275,19 +297,86 @@ struct ArchTrace {
         let heights = line.map { ((b.y-a.y)*($0.x-a.x) - (b.x-a.x)*($0.y-a.y))/(span*span) }
         let rise = heights.max() ?? 0
         let factor = length/span
+        // The edge of a nail bulges outwards all the way. A line that turns inwards has left the
+        // nail for something behind it, such as the far edge of the table.
+        var hollow = 0.0
+        let stride = pieces/16
+        for i in stride...(pieces-stride) { hollow = max(hollow, heights[i+stride] - 2*heights[i] + heights[i-stride]) }
         guard (1.0...1.5908).contains(factor), (0.03...0.52).contains(rise),
-              (heights.min() ?? 0) > -0.02 else { throw Issue.shape }
+              (heights.min() ?? 0) > -0.02, hollow <= 0.004 else { throw Issue.shape }
+        // A second edge that runs from mark to mark like the traced one, only higher or lower, means
+        // the photo shows the face of the nail as well as its front edge. Which of the two is the
+        // edge is not something the colours can tell.
+        var beside = [(traced: Double, above: [Double])]()
+        var cursor = 0
+        for probe in seen {
+            while cursor < pieces-1, ((line[cursor+1].x-ax)*ex + (line[cursor+1].y-ay)*ey)/chord < probe.u { cursor += 1 }
+            let traced = ((line[cursor].x-ax)*nx + (line[cursor].y-ay)*ny)/chord
+            guard traced > 0.03 else { continue }
+            beside.append((traced, probe.above.filter { abs($0-traced) > 0.02 }))
+        }
+        for probe in beside {
+            for above in probe.above {
+                let scale = above/probe.traced
+                let votes = beside.filter { other in other.above.contains { abs($0 - scale*other.traced) < 0.02 } }.count
+                if votes*10 >= seen.count*6 { throw Issue.double }
+            }
+        }
         return ArchTrace(factor: factor, rise: rise, outline: outline, coverage: coverage, scatter: scatter)
     }
 
-    /// How far along a probe the colour stops being the ground behind the nail. The probe starts in
-    /// the ground. The place is where the colour is half way to that of the finger just inside.
-    private static func edge(_ image: Pixels, fromX x: Double, y: Double,
-                             towardsX dx: Double, y dy: Double, length: Double) -> Double? {
+    private static let spacing = 2/Double(probes)
+
+    /// Picks one step for every probe. The cost of a line is how sharply it turns from probe to
+    /// probe, and how far its two ends lie from the marks. Heights are in chord lengths.
+    private static func smoothest(_ places: [(x: Double, gaps: [Double])], radius: Double) -> [Int] {
+        let count = places.count
+        guard count >= 3 else { return places.map { _ in 0 } }
+        let pull = 2.0
+        func height(_ j: Int, _ k: Int) -> Double { places[j].gaps[k]*radius }
+        // cost[a][b]: the best line so far that ends with step a of the probe before and step b of this one.
+        var cost = places[0].gaps.indices.map { a in places[1].gaps.indices.map { _ in pull*height(0,a)*height(0,a) } }
+        var came = [[[Int]]]()
+        for j in 2..<count {
+            let d1 = places[j-1].x-places[j-2].x, d2 = places[j].x-places[j-1].x
+            var next = [[Double]](), from = [[Int]]()
+            for b in places[j-1].gaps.indices {
+                var row = [Double](), back = [Int]()
+                for c in places[j].gaps.indices {
+                    var least = Double.infinity, via = 0
+                    for a in places[j-2].gaps.indices {
+                        let turn = ((height(j,c)-height(j-1,b))/d2 - (height(j-1,b)-height(j-2,a))/d1)*2*spacing*spacing/(d1+d2)
+                        let total = cost[a][b] + turn*turn
+                        if total < least { least = total; via = a }
+                    }
+                    row.append(least); back.append(via)
+                }
+                next.append(row); from.append(back)
+            }
+            cost = next; came.append(from)
+        }
+        var end = (b: 0, c: 0), least = Double.infinity
+        for b in cost.indices { for c in cost[b].indices {
+            let total = cost[b][c] + pull*height(count-1,c)*height(count-1,c)
+            if total < least { least = total; end = (b,c) }
+        } }
+        var chosen = [Int](repeating: 0, count: count)
+        chosen[count-1] = end.c; chosen[count-2] = end.b
+        var j = count-1
+        while j >= 2 {
+            chosen[j-2] = came[j-2][chosen[j-1]][chosen[j]]
+            j -= 1
+        }
+        return chosen
+    }
+
+    /// Every place along a probe where the colour moves from one steady colour to another. The
+    /// place is where the colour is half way between the two.
+    private static func steps(_ image: Pixels, fromX x: Double, y: Double,
+                              towardsX dx: Double, y dy: Double, length: Double) -> [Step] {
         let step = 0.5
         var colours = [(Double,Double,Double)]()
         var offset = 0.0
-        // A probe that begins outside the photo starts where it enters.
         var t = 0.0
         while t <= length {
             if let c = colour(image, x + dx*t, y + dy*t) {
@@ -296,34 +385,60 @@ struct ArchTrace {
             } else if !colours.isEmpty { break }
             t += step
         }
-        guard colours.count >= 24 else { return nil }
-        let outer = 6
-        var ground = (0.0,0.0,0.0)
-        for c in colours[0..<outer] { ground.0 += c.0; ground.1 += c.1; ground.2 += c.2 }
-        ground = (ground.0/Double(outer), ground.1/Double(outer), ground.2/Double(outer))
-        let away = colours.map { c -> Double in
-            let r = c.0-ground.0, g = c.1-ground.1, b = c.2-ground.2
-            return (r*r + g*g + b*b).squareRoot()
+        let count = colours.count
+        let width = 4
+        guard count >= 6*width else { return [] }
+        // sums[i] holds the colours before sample i, so a stretch is the difference of two entries.
+        var sums = [(Double,Double,Double)](repeating: (0,0,0), count: count+1)
+        for i in 0..<count { sums[i+1] = (sums[i].0+colours[i].0, sums[i].1+colours[i].1, sums[i].2+colours[i].2) }
+        var change = [Double](repeating: 0, count: count)
+        for i in width...(count-width) {
+            let r = (sums[i+width].0-sums[i].0) - (sums[i].0-sums[i-width].0)
+            let g = (sums[i+width].1-sums[i].1) - (sums[i].1-sums[i-width].1)
+            let b = (sums[i+width].2-sums[i].2) - (sums[i].2-sums[i-width].2)
+            change[i] = (r*r + g*g + b*b).squareRoot()/Double(width)
         }
-        let restless = (away[0..<outer].reduce(0) { $0 + $1*$1 } / Double(outer)).squareRoot()
-        let floor = max(14, 5*restless)
-        let run = 6
-        var start: Int?
-        var streak = 0
-        for i in outer..<away.count {
-            streak = away[i] > floor ? streak+1 : 0
-            if streak == run { start = i-run+1; break }
+        let quiet = change[width...(count-width)].sorted()
+        let floor = max(14, 4*quiet[quiet.count/2])
+        func middle(_ range: Range<Int>) -> (Double,Double,Double) {
+            let r = range.map { colours[$0].0 }.sorted(), g = range.map { colours[$0].1 }.sorted(), b = range.map { colours[$0].2 }.sorted()
+            return (r[r.count/2], g[g.count/2], b[b.count/2])
         }
-        guard let start else { return nil }
-        let inside = away[min(away.count-1,start+2)...min(away.count-1,start+18)].sorted()
-        let level = inside[inside.count/2]
-        guard level >= 22 else { return nil }
-        var i = start
-        if away[i] >= level/2 { while i > 0, away[i-1] >= level/2 { i -= 1 } }
-        else { while i < away.count-1, away[i] < level/2 { i += 1 } }
-        guard i > 0, away[i] > away[i-1] else { return nil }
-        let part = (level/2 - away[i-1])/(away[i]-away[i-1])
-        return offset + (Double(i-1) + min(1,max(0,part)))*step
+        var peaks = [Int]()
+        for i in width...(count-width) where change[i] > floor {
+            var top = true
+            for k in max(width,i-3)...min(count-width,i+3) where k != i {
+                if change[k] > change[i] || (change[k] == change[i] && k < i) { top = false; break }
+            }
+            if top { peaks.append(i) }
+        }
+        var found = [Step]()
+        // The steady colour either side of a step runs as far as the next step, so a thin strip of
+        // table between the wall and the finger keeps its own colour.
+        let trim = 2, far = 12
+        for (n, i) in peaks.enumerated() {
+            let before = n > 0 ? peaks[n-1] : 0, after = n+1 < peaks.count ? peaks[n+1] : count
+            var outside = max(before+trim, i-trim-far)..<(i-trim)
+            if outside.isEmpty { outside = ((before+i)/2)..<((before+i)/2+1) }
+            var inside = (i+trim)..<min(after-trim, i+trim+far)
+            if inside.isEmpty { inside = min(count-1,(i+after)/2)..<(min(count-1,(i+after)/2)+1) }
+            let outer = middle(outside), inner = middle(inside)
+            let axis = (inner.0-outer.0, inner.1-outer.1, inner.2-outer.2)
+            let square = axis.0*axis.0 + axis.1*axis.1 + axis.2*axis.2
+            guard square >= 22*22 else { continue }
+            func share(_ k: Int) -> Double {
+                ((colours[k].0-outer.0)*axis.0 + (colours[k].1-outer.1)*axis.1 + (colours[k].2-outer.2)*axis.2)/square
+            }
+            let low = max(before, i-2*width), high = min(after, i+2*width, count-1)
+            var k = i
+            while k > low+1, share(k-1) >= 0.5 { k -= 1 }
+            while k < high, share(k) < 0.5 { k += 1 }
+            guard k >= 1 else { continue }
+            let from = share(k-1), to = share(k)
+            guard to > from, from < 0.5, to >= 0.5 else { continue }
+            found.append(Step(at: offset + (Double(k-1) + (0.5-from)/(to-from))*step, level: square.squareRoot()))
+        }
+        return found
     }
 
     private static func colour(_ image: Pixels, _ x: Double, _ y: Double) -> (Double,Double,Double)? {

@@ -256,6 +256,122 @@ struct ArchPicture {
     }
 }
 
+/// An end-on photo of a whole fingertip, with what a real photo has around it: the far edge of the
+/// table, a shadow on the wall, fingers either side, a glint, and the face of the nail.
+struct TipPicture {
+    var side = 320
+    var cx = 0.5, cy = 0.62, wide = 0.36, tall = 0.27
+    /// Half the distance between the two marks.
+    var mark = 0.27
+    var skin = (r: 226.0, g: 170.0, b: 150.0)
+    var ground = (r: 40.0, g: 44.0, b: 52.0)
+    /// The far edge of the table: below this height the ground has the colour of the table.
+    var horizon: Double?
+    var table = (r: 120.0, g: 96.0, b: 70.0)
+    /// How dark the shadow of the finger falls on the ground, and where.
+    var shadow = 0.0
+    var cast = (x: 0.10, y: 0.02)
+    /// Fingers either side, this far away.
+    var gap: Double?
+    /// A band of another colour in the finger, between two depths under its upper edge.
+    var band: (from: Double, to: Double, span: Double, r: Double, g: Double, b: Double)?
+    /// The face of the nail seen over its front edge: how deep at the middle, and its colour.
+    var face: (depth: Double, r: Double, g: Double, b: Double)?
+    var blur = 1
+    var noise = 0.0
+
+    func top(_ x: Double) -> Double { cy - tall*max(0, 1 - (x-cx)*(x-cx)/(wide*wide)).squareRoot() }
+    var left: CGPoint { CGPoint(x: cx-mark, y: top(cx-mark)) }
+    var right: CGPoint { CGPoint(x: cx+mark, y: top(cx+mark)) }
+    /// The front edge of the nail. It is the outline, unless the face of the nail shows above it.
+    func front(_ x: Double) -> Double { top(x) + (face?.depth ?? 0)*(1 - (x-cx)*(x-cx)/(mark*mark)) }
+    /// Length of the front edge over the distance between the marks.
+    var truth: Double {
+        var length = 0.0, last = (cx-mark, front(cx-mark))
+        for i in 1...20000 {
+            let x = cx - mark + 2*mark*Double(i)/20000, p = (x, front(x))
+            length += ((p.0-last.0)*(p.0-last.0) + (p.1-last.1)*(p.1-last.1)).squareRoot()
+            last = p
+        }
+        return length/(2*mark)
+    }
+
+    private func cover(passes: Int, _ inside: (Double, Double) -> Bool) -> [Double] {
+        let n = side, s = Double(side)
+        var cover = [Double](repeating: 0, count: n*n)
+        for y in 0..<n {
+            for x in 0..<n {
+                var k = 0
+                for sy in 0..<4 { for sx in 0..<4 where inside((Double(x)+(Double(sx)+0.5)/4)/s, (Double(y)+(Double(sy)+0.5)/4)/s) { k += 1 } }
+                cover[y*n+x] = Double(k)/16
+            }
+        }
+        for _ in 0..<passes {
+            var next = cover
+            for y in 1..<n-1 { for x in 1..<n-1 {
+                var sum = 0.0
+                for dy in -1...1 { for dx in -1...1 { sum += cover[(y+dy)*n+x+dx] } }
+                next[y*n+x] = sum/9
+            } }
+            cover = next
+        }
+        return cover
+    }
+
+    private func finger(_ x: Double, _ y: Double, at centre: Double) -> Bool {
+        let u = (x-centre)/wide
+        return abs(u) < 1 && y > cy - tall*(1-u*u).squareRoot()
+    }
+
+    var pixels: ArchTrace.Pixels {
+        let n = side, s = Double(side)
+        let body = cover(passes: blur) { x, y in
+            if finger(x, y, at: cx) { return true }
+            if let gap { return finger(x, y, at: cx-2*wide-gap) || finger(x, y, at: cx+2*wide+gap) }
+            return false
+        }
+        let stripe = band.map { band in cover(passes: blur) { x, y in
+            abs(x-cx) < band.span && y - top(x) >= band.from && y - top(x) < band.to } } ?? []
+        let plate = face == nil ? [] : cover(passes: blur) { x, y in abs(x-cx) < mark && y >= top(x) && y < front(x) }
+        let dark = shadow > 0 ? cover(passes: 8) { x, y in finger(x-cast.x, y-cast.y, at: cx) } : []
+        var seed: UInt64 = 0x9E3779B97F4A7C15
+        func random() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11)/Double(1 << 53)
+        }
+        var bytes = [UInt8](repeating: 255, count: n*n*4)
+        for y in 0..<n {
+            for x in 0..<n {
+                let k = body[y*n+x]
+                var g = ground
+                if let horizon {
+                    // The far edge of the table is a soft line two pixels deep.
+                    let t = min(1,max(0,(Double(y)/s - horizon)*s/2 + 0.5))
+                    g = (ground.r*(1-t)+table.r*t, ground.g*(1-t)+table.g*t, ground.b*(1-t)+table.b*t)
+                }
+                let dim = shadow > 0 ? 1 - shadow*dark[y*n+x] : 1
+                var f = skin
+                if let band { let m = stripe[y*n+x]; f = (f.r*(1-m)+band.r*m, f.g*(1-m)+band.g*m, f.b*(1-m)+band.b*m) }
+                if let face { let m = plate[y*n+x]; f = (f.r*(1-m)+face.r*m, f.g*(1-m)+face.g*m, f.b*(1-m)+face.b*m) }
+                let base = [g.r*dim*(1-k) + f.r*k, g.g*dim*(1-k) + f.g*k, g.b*dim*(1-k) + f.b*k]
+                for c in 0..<3 {
+                    var grain = 0.0
+                    if noise > 0 { for _ in 0..<12 { grain += random() }; grain = (grain-6)*noise }
+                    bytes[(y*n+x)*4+c] = UInt8(min(255,max(0,(base[c] + grain).rounded())))
+                }
+            }
+        }
+        return ArchTrace.Pixels(side: n, bytes: bytes)
+    }
+
+    func trace() throws -> ArchTrace { try ArchTrace.follow(pixels, left: left, right: right) }
+    /// How far the traced length is from the front edge, as a share.
+    func off() throws -> Double { try trace().factor/truth - 1 }
+    var issue: ArchTrace.Issue? {
+        do { _ = try trace(); return nil } catch { return error as? ArchTrace.Issue }
+    }
+}
+
 func traceChecks() throws {
     func circle(_ rise: Double) -> (Double) -> Double { { ArchProfile.height(rise, at: $0) } }
     func off(_ picture: ArchPicture, _ trace: ArchTrace) -> Double { trace.factor/picture.truth - 1 }
@@ -326,13 +442,11 @@ func traceChecks() throws {
     var dim = ArchPicture(height: circle(0.23))
     dim.nail = (52, 54, 60)
     check(issue(dim) == .faint, "finger the colour of the ground is refused")
+    // The line of the first pictures crosses no probe. The checks of what lies behind the nail are
+    // in tipChecks, on a picture of the whole fingertip.
     var striped = ArchPicture(height: circle(0.23))
     striped.stripe = true
-    if let trace = try? striped.trace() {
-        check(abs(off(striped,trace)) < 0.006, "a line behind the nail does not bend the trace")
-    } else {
-        check(true, "a line behind the nail is refused")
-    }
+    check(abs(off(striped, try striped.trace())) < 0.003, "a line far above the nail changes nothing")
     var noisy = ArchPicture(height: circle(0.23))
     noisy.noise = 40
     if let trace = try? noisy.trace() {
@@ -350,4 +464,98 @@ func traceChecks() throws {
     check(refused(CGPoint(x: 0.25, y: 0.90), CGPoint(x: 0.75, y: 0.90)) != nil, "marks inside the finger find no nail")
     check((try? ArchTrace.follow(ArchTrace.Pixels(side: 320, bytes: []), left: CGPoint(x: 0.2, y: 0.6), right: CGPoint(x: 0.8, y: 0.6))) == nil,
           "an empty picture is refused")
+}
+
+/// What a real photo has around the nail. The tracer either follows the front edge of the nail or
+/// says why it cannot. It must not hand back a wrong length.
+func tipChecks() throws {
+    let pale = (r: 215.0, g: 215.0, b: 210.0)
+    let skinTable = (r: 226.0, g: 170.0, b: 150.0)
+    let plain = TipPicture()
+    check(abs(try plain.off()) < 0.002, "rounded fingertip, whose outline runs on past the marks, within 0.2 %")
+    for mark in [0.18, 0.33] {
+        var tip = TipPicture(); tip.mark = mark
+        check(abs(try tip.off()) < 0.002, "marks \(mark) either side of the middle trace within 0.2 %")
+    }
+    for gap in [0.05, 0.0] {
+        var tip = TipPicture(); tip.wide = 0.30; tip.mark = 0.23; tip.gap = gap
+        check(abs(try tip.off()) < 0.002, "fingers \(gap) either side change nothing")
+    }
+
+    // The far edge of the table, wherever it crosses behind the finger.
+    let ends = plain.top(0.5-0.27)
+    for height in [0.20, 0.30, 0.34, 0.36, 0.38, 0.40, 0.41, 0.42, ends, ends+0.04] {
+        var tip = TipPicture(); tip.horizon = height
+        check(abs(try tip.off()) < 0.004, "table edge at \(height) behind the finger: within 0.4 % (\(try tip.off()*100))")
+        tip.ground = pale
+        check(abs(try tip.off()) < 0.004, "table edge at \(height) under a pale wall: within 0.4 % (\(try tip.off()*100))")
+    }
+    for mark in [0.20, 0.33] {
+        var tip = TipPicture(); tip.mark = mark; tip.horizon = tip.top(0.5-mark) - 0.02
+        check(abs(try tip.off()) < 0.008, "table edge just above marks \(mark): within 0.8 % (\(try tip.off()*100))")
+    }
+    var busy = TipPicture()
+    busy.wide = 0.30; busy.mark = 0.23; busy.gap = 0.04; busy.horizon = 0.40; busy.noise = 2; busy.blur = 2
+    check(abs(try busy.off()) < 0.004, "neighbours, table edge, grain and a soft focus together: within 0.4 %")
+    var grainy = TipPicture(); grainy.horizon = 0.40; grainy.noise = 5; grainy.blur = 2
+    check(abs(try grainy.off()) < 0.004, "table edge under heavy grain: within 0.4 %")
+
+    // Where the table has the colour of the finger there is no edge to find beside it. The line
+    // then leaves the finger along the table, which no nail does.
+    for height in [0.36, 0.40, 0.42, 0.43] {
+        var tip = TipPicture(); tip.horizon = height; tip.table = skinTable
+        check(tip.issue != nil, "table the colour of skin, edge at \(height): refused (\(String(describing: tip.issue)))")
+    }
+    var near = TipPicture(); near.horizon = 0.42; near.table = (r: 190, g: 150, b: 120)
+    check(abs(try near.off()) < 0.004, "table close to the colour of skin is still told from the finger")
+
+    // The shadow of the finger on a pale wall is followed around or refused.
+    for (strength, cast) in [(0.3, (0.10, 0.02)), (0.6, (0.10, 0.02)), (0.3, (0.04, -0.04)), (0.6, (-0.03, -0.03)), (0.6, (0.02, -0.015))] {
+        var tip = TipPicture(); tip.ground = pale; tip.shadow = strength; tip.cast = (x: cast.0, y: cast.1)
+        if let trace = try? tip.trace() {
+            check(abs(trace.factor/tip.truth - 1) < 0.004, "shadow \(strength) at \(cast): within 0.4 % when accepted")
+        } else {
+            check(true, "shadow \(strength) at \(cast): refused")
+        }
+    }
+
+    // The face of the nail showing over its front edge. The outline is then the back of the nail,
+    // and its length is not the length of the edge.
+    for depth in [0.02, 0.04, 0.08] {
+        var tip = TipPicture(); tip.face = (depth, 240, 140, 150)
+        check(tip.issue != nil, "face of the nail \(depth) deep: refused (\(String(describing: tip.issue)))")
+        check(tip.truth < plain.truth - 0.01, "the front edge under a showing face is the shorter line")
+        tip.ground = pale
+        check(tip.issue != nil, "face of the nail \(depth) deep on a pale ground: refused")
+        tip.face = (depth, 150, 30, 50)
+        check(tip.issue != nil, "polished face of the nail \(depth) deep: refused")
+    }
+    var showing = TipPicture(); showing.face = (0.04, 240, 140, 150)
+    check(showing.issue == .double, "a second edge from mark to mark is named as such")
+    // Known limit: a face the colour of the skin under it cannot be seen, and the outline is taken.
+    var hidden = TipPicture(); hidden.face = (0.04, 232, 160, 158)
+    check((try? hidden.off()).map { $0 > 0.03 } ?? false, "known limit: a showing face the colour of skin reads long")
+
+    // Marks on the nail itself.
+    for (from, to) in [(0.0, 0.10), (0.03, 0.20)] {
+        var tip = TipPicture(); tip.band = (from, to, 0.24, 236, 150, 150)
+        check(abs(try tip.off()) < 0.002, "nail of another colour than the skin, \(from) to \(to) deep, changes nothing")
+    }
+    var glint = TipPicture(); glint.band = (0.0, 0.02, 0.10, 255, 250, 240)
+    check(abs(try glint.off()) < 0.003, "a small glint on the edge changes nothing")
+    for span in [0.16, 0.40] {
+        var tip = TipPicture(); tip.band = (0.02, 0.05, span, 255, 250, 240)
+        if let trace = try? tip.trace() {
+            check(abs(trace.factor/tip.truth - 1) < 0.004, "a glint \(span) wide under the edge: within 0.4 % when accepted")
+        } else {
+            check(true, "a glint \(span) wide under the edge: refused")
+        }
+    }
+    var gloss = TipPicture(); gloss.ground = pale; gloss.band = (0.0, 0.08, 0.40, 215, 215, 210)
+    check(gloss.issue != nil, "gloss the colour of the ground across the top: refused")
+
+    // The guards on the marks themselves.
+    let image = plain.pixels
+    check((try? ArchTrace.follow(image, left: CGPoint(x: Double.nan, y: 0.4), right: plain.right)) == nil, "a mark that is not a number is refused")
+    check((try? ArchTrace.follow(image, left: plain.left, right: CGPoint(x: Double.infinity, y: 0.4))) == nil, "a mark at infinity is refused")
 }
