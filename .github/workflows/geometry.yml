@@ -1,9 +1,18 @@
 name: Measurement checks
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/iphone-phase*']
     paths: ['NailMeasure/*.swift', 'Tests/**', 'Tools/checks.sh', 'Tools/repeatability.py', 'Tools/field_validation.py', 'NailMeasure/*.json', '.github/workflows/geometry.yml']
   workflow_dispatch:
+    inputs:
+      scope:
+        description: "Quick runs Swift and Python on Linux. Full also checks the iPhone SDK."
+        type: choice
+        options: [full, quick]
+        default: full
+concurrency:
+  group: measurements-${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:
@@ -14,8 +23,14 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - run: bash Tools/checks.sh
+      - name: Test measurement logic
+        run: |
+          echo "Runner $RUNNER_OS / $RUNNER_ARCH"
+          swiftc --version
+          python3 --version
+          bash Tools/checks.sh
   camera:
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.scope != 'quick') || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: macos-26
     timeout-minutes: 10
     steps:
