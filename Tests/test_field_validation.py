@@ -58,6 +58,20 @@ class FieldTests(TestCase):
         self.assertEqual(groups["Tổng"], [(D(1),D("0.5"))]*3)
         self.assertIn("Chưa đủ", report(counts, groups))
 
+    def test_pupil_source(self):
+        for i, row in enumerate(self.rows):
+            row["personal_pd"] = ["true", "false", "", "", "false"][i]
+        self.write()
+        counts, groups = compare(self.root)
+        self.assertEqual(counts["personal_pd"], 1)
+        self.assertEqual([len(groups[k]) for k in ["PD riêng", "PD mặc định", "PD không ghi rõ"]], [1, 2, 2])
+        self.assertEqual(len(groups["camera + ảnh"]), 5)
+        self.assertNotIn("Bản 14", report(counts, groups))
+        self.rows[0]["eye_source"] = "fallback"
+        self.write()
+        with self.assertRaises(ValueError):
+            compare(self.root)
+
     def test_thresholds(self):
         result = metrics(list(map(D, ["-0.3", "-0.3001", "0.5000", "0.5001", "0.35"])))
         self.assertEqual((result["within"],result["near"],result["short"]), (4,3,1))

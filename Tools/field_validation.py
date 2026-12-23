@@ -59,7 +59,12 @@ def compare(root):
             source = r["eye_source"]
             if source not in {"camera","manualDefault","fallback"}:
                 raise ValueError("Thiếu nguồn khoảng cách mắt")
+            pd = r.get("personal_pd", "")
+            if pd not in {"", "true", "false"} or (pd and source != "camera"):
+                raise ValueError("Nguồn PD không khớp với khoảng cách mắt")
             counts[source] += 1
+            if pd == "true":
+                counts["personal_pd"] += 1
             if r["arch_ratio"]:
                 number(r["arch_ratio"], 0, D("0.5"))
                 counts["profile"] += 1
@@ -76,12 +81,15 @@ def compare(root):
                 combined.add(path.parent.name)
             label = source + (" + ảnh" if r["arch_ratio"] else " + vòm chọn")
             finger = ("Cái", "Trỏ", "Giữa", "Áp út", "Út")[int(r["finger"])]
+            if source == "camera":
+                pd_label = "PD riêng" if pd == "true" else ("PD mặc định" if pd == "false" else "PD không ghi rõ")
+                paired[pd_label].append((old, new))
             for group in ("Tổng", label, finger, r["device"]):
                 paired[group].append((old, new))
         if len(latest) != len(expected):
             raise ValueError("Phiên thiếu dòng cuối của một hoặc nhiều ngón")
     if not sessions:
-        raise ValueError("Cần mỗi người một thư mục chứa CSV từ bản 14")
+        raise ValueError("Cần mỗi người một thư mục chứa CSV từ bản 14 trở lên")
     counts.update(people=len(people), combined=len(combined), slots=len(slots), sessions=len(sessions))
     return counts, paired
 
@@ -97,13 +105,13 @@ def metrics(errors):
 def report(counts, paired):
     lines = [f"Số người có đối chứng {counts['people']} · Số ngón trong lượt đo {counts['slots']}",
              f"Bỏ qua {counts['skip']} · Thiếu đối chứng {counts['missing']} · Có ảnh vòm {counts['profile']}",
-             f"Mắt qua camera {counts['camera']} · Dự phòng {counts['fallback']} · Mặc định {counts['manualDefault']}"]
+             f"Mắt qua camera {counts['camera']} · PD riêng {counts['personal_pd']} · Dự phòng {counts['fallback']} · Mặc định {counts['manualDefault']}"]
     if not paired:
         return "\n".join(lines + ["Không có cặp đối chứng để so sánh."])
     lines += ["", "| Nhóm | Cách tính | n | Lệch TB mm | Trung vị tuyệt đối mm | P90 tuyệt đối mm | Trong 0,35 mm | Trong 0,5 mm | Hụt > 0,3 mm |",
               "|---|---|---|---|---|---|---|---|---|"]
     for group, pairs in paired.items():
-        for mode, errors in zip(("Bản 13 tính lại", "Bản 14"), zip(*pairs)):
+        for mode, errors in zip(("Bản 13 tính lại", "Kết quả trong CSV"), zip(*pairs)):
             m = metrics(errors)
             lines.append(f"| {group} | {mode} | {m['n']} | {m['bias']:.3f} | {m['med']:.3f} | {m['p90']:.3f} | "
                          f"{m['near']/m['n']:.1%} | {m['within']/m['n']:.1%} | {m['short']} |")
