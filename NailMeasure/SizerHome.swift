@@ -57,6 +57,7 @@ struct SizerHome: View {
     @StateObject private var service = PhysicalDisplayService()
     @State private var session: SizingSession?
     @State private var camera = false
+    @State private var card = false
     @State private var history = false
     @State private var calibrate = false
     @State private var options = false
@@ -70,7 +71,7 @@ struct SizerHome: View {
         NavigationStack {
             GeometryReader { proxy in
                 ScrollView {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 13) {
                         Spacer(minLength: 0)
                         NailDemo()
                         Text("Đo trên màn hình").font(.largeTitle.bold())
@@ -97,6 +98,13 @@ struct SizerHome: View {
                             Button("Kiểm tra thước") { calibrate = true }.buttonStyle(MintButton())
                         } else { ProgressView() }
                         Text(useEyes ? "Camera trước khi đo • Size tham khảo" : "Bản thử nghiệm • Size chỉ để tham khảo").font(.footnote).foregroundStyle(.secondary)
+                        if service.engine != nil {
+                            Button { card = true } label: {
+                                Label("Chụp 4 ngón với thẻ", systemImage: "rectangle.on.rectangle.angled")
+                                    .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+                                    .background(Color.nailMint.opacity(0.1), in: Capsule())
+                            }.accessibilityIdentifier("startCard")
+                        }
                         Button { camera = true } label: {
                             Label("Đo bằng camera và LiDAR", systemImage: "camera").frame(minHeight: 44)
                         }.font(.subheadline)
@@ -159,6 +167,9 @@ struct SizerHome: View {
             }
             .sheet(isPresented: Binding(get: { calibrate && !options }, set: { if !$0 { calibrate = false } })) { calibration }
             .sheet(isPresented: $history) { SizingHistory() }
+            .fullScreenCover(isPresented: $card) {
+                if let engine = service.engine { CardFlow(service:service,engine:engine) }
+            }
             .fullScreenCover(isPresented: $camera) { MeasureHome() }
             .fullScreenCover(item: $session) { run in
                 if let engine = service.engine {

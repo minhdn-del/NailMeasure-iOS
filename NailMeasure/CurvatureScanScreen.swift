@@ -2,7 +2,7 @@ import SwiftUI
 import PhotosUI
 import AVFoundation
 
-private struct ProfileCamera: UIViewControllerRepresentable {
+struct NailPhotoCamera: UIViewControllerRepresentable {
     let finish: (UIImage?) -> Void
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         let finish: (UIImage?) -> Void
@@ -65,7 +65,7 @@ struct CurvatureScanScreen: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } } }
             .background(Color.nailInk.ignoresSafeArea())
             .fullScreenCover(isPresented: $camera) {
-                ProfileCamera { image in
+                NailPhotoCamera { image in
                     camera = false
                     if let image { photo = image }
                 }.ignoresSafeArea()

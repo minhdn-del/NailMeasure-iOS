@@ -81,6 +81,7 @@ struct NailSizerScreen: View {
     let back: (() -> Void)?
     let engine: NailSizingEngine
     let record: (Double?, Double, Bool, Double, EyeReading) -> Void
+    var singleThumb = false
     @StateObject private var eyes = EyeParallaxService()
     @AppStorage("screen.useEyes") private var useEyes = false
     @AppStorage("screen.pd") private var pd = 0.0
@@ -101,6 +102,7 @@ struct NailSizerScreen: View {
         return "Đặt ngón từ dưới lên"
     }
     private var next: String {
+        if singleThumb { return "Thêm ngón cái" }
         if previous != nil { return "Xác nhận" }
         if slot+1 == mode.targets.count { return "Hoàn tất" }
         if mode.trial { return "Ghi nhận" }
@@ -201,7 +203,7 @@ struct NailSizerScreen: View {
             FingerCue(target: target)
             VStack(spacing: 1) {
                 Text(NailTarget.all[target].title).font(.headline)
-                Text(mode.trial ? "Lần \(slot%3+1)/3 · \(mode.title)" : "Ngón \(slot+1) / \(mode.targets.count)")
+                Text(singleThumb ? "Bổ sung cho ảnh" : mode.trial ? "Lần \(slot%3+1)/3 · \(mode.title)" : "Ngón \(slot+1) / \(mode.targets.count)")
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer(minLength: 0)
