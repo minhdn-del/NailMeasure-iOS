@@ -23,6 +23,8 @@ struct Entry: Identifiable, Codable {
     let spread: Double
     let samples: Int
     let filtered: Bool
+    // Where the LiDAR scale was read. Absent in records saved before 0.12.0.
+    var depth: String?
     var label: String { fingerNames[finger] + (hand == 0 ? " trái" : " phải") }
     var csv: String {
         let fmt: (Double?) -> String = { v in v.map { String(format: "%.3f", locale: Locale(identifier:"en_US_POSIX"), $0) } ?? "" }
@@ -31,7 +33,7 @@ struct Entry: Identifiable, Codable {
         return [ISO8601DateFormatter().string(from: date),label,method,
                 fmt(width),fmt(length),fmt(initialWidth),fmt(initialLength),fmt(refWidth),
                 fmt(refLength),fmt(wError),fmt(lError),fmt(distance),fmt(spread),
-                String(samples),filtered ? "1" : "0"].joined(separator: ",")
+                String(samples),filtered ? "1" : "0",depth ?? ""].joined(separator: ",")
     }
 }
 
@@ -68,7 +70,7 @@ final class Logbook: ObservableObject {
     }
     func export() throws -> URL {
         let path = URL.temporaryDirectory.appendingPathComponent("Do-mong.csv")
-        let header = "time_utc,finger,method,width_mm,length_mm,auto_width_mm,auto_length_mm,reference_width_mm,reference_length_mm,absolute_width_error_mm,absolute_length_error_mm,distance_mm,p90_p10_mm,samples,filtered"
+        let header = "time_utc,finger,method,width_mm,length_mm,auto_width_mm,auto_length_mm,reference_width_mm,reference_length_mm,absolute_width_error_mm,absolute_length_error_mm,distance_mm,p90_p10_mm,samples,filtered,depth_source"
         let csv = "\u{FEFF}" + ([header] + entries.map(\.csv)).joined(separator: "\r\n")
         try Data(csv.utf8).write(to: path, options: [.atomic, .completeFileProtection])
         return path
@@ -82,7 +84,7 @@ extension ScanRoute {
                           width:reading.width,length:reading.length,
                           initialWidth:reading.width,initialLength:reading.length,
                           refWidth:nil,refLength:nil,distance:reading.distance,spread:reading.spread,
-                          samples:reading.samples,filtered:reading.filtered)
+                          samples:reading.samples,filtered:reading.filtered,depth:reading.source.rawValue)
         log.message = nil
         guard log.save([entry]+log.entries) else { return false }
         confirm(entry.id,for:target)
@@ -124,7 +126,8 @@ struct History: View {
                                 if let v = row.refLength {
                                     Text("Thước \(mm(v))   ·   Lệch dài \(mm(abs(row.length-v)))").foregroundStyle(.teal)
                                 }
-                                Text("\(row.method) · \(Int(row.distance.rounded())) mm đến máy").font(.footnote).foregroundStyle(.secondary)
+                                Text("\(row.method) · \(Int(row.distance.rounded())) mm đến máy\(row.depth == DepthSource.nearby.rawValue ? " · độ sâu ở da sát móng" : "")")
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }.swipeActions {
                                 Button("Xóa", role: .destructive) { delete = row }
                             }

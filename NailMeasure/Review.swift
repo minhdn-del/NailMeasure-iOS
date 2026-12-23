@@ -45,7 +45,7 @@ struct Overview: View {
                   let r = try? shot.grid.read(shot.proposals[i].marks) else { return [] }
             items.append(Entry(hand:hand,finger:f,method:"Tự động",width:r.width,length:r.length,
                 initialWidth:r.width,initialLength:r.length,refWidth:nil,refLength:nil,
-                distance:r.distance,spread:r.spread,samples:r.samples,filtered:r.filtered))
+                distance:r.distance,spread:r.spread,samples:r.samples,filtered:r.filtered,depth:r.source.rawValue))
         }
         return items
     }
@@ -274,7 +274,8 @@ struct Editor: View {
         let method = fixedDigit ? "Ảnh quét đã xác nhận" : choice.proposal == nil ? "Thủ công" : (choice.proposal?.marks == marks ? "Tự động" : "Đã chỉnh")
         let item = Entry(hand:hand,finger:finger,method:method,width:r.width,length:r.length,
                          initialWidth:auto?.width,initialLength:auto?.length,refWidth:reference(refW),refLength:reference(refL),
-                         distance:r.distance,spread:r.spread,samples:r.samples,filtered:r.filtered)
+                         distance:r.distance,spread:r.spread,samples:r.samples,filtered:r.filtered,
+                         depth:r.source.rawValue)
         if onSave(item,marks) { dismiss() } else { failure = true }
     }
     private func readingLabel(_ title: String,_ v: Double,_ ref: String) -> some View {
@@ -324,7 +325,7 @@ struct Editor: View {
                             readingLabel("Ngang thẳng",r.width,refW)
                             readingLabel("Dài",r.length,refL)
                         }
-                        Text("LiDAR · \(r.samples) điểm · cách \(mm(r.distance/10)) cm\(r.filtered ? " · đã lọc" : "")")
+                        Text("LiDAR · \(r.samples) điểm · cách \(mm(r.distance/10)) cm\(r.filtered ? " · đã lọc" : "")\(r.source == .nearby ? " · lấy ở da sát móng" : "")")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Divider()

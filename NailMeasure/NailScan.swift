@@ -79,6 +79,8 @@ struct NailSample {
     let tilt: NailTilt?
     var verified = true
     var marks: Marks?
+    // How far the surface around the finger lies behind the nail, in mm.
+    var relief: Double?
 }
 
 enum ScanSignal {
@@ -115,6 +117,9 @@ struct ScanTally: Equatable {
     private(set) var widest = 0.0
     private(set) var nearest = Double.infinity
     private(set) var farthest = 0.0
+    // LiDAR has few true returns on one finger. A background that reads level
+    // with the nail means the finger was not resolved from it.
+    private(set) var relief: ClosedRange<Double>?
 
     mutating func note(_ reason: ScanHint) {
         frames += 1
@@ -132,6 +137,9 @@ struct ScanTally: Equatable {
         widest = max(widest,sample.reading.spread)
         nearest = min(nearest,sample.reading.distance)
         farthest = max(farthest,sample.reading.distance)
+        if let behind = sample.relief, behind.isFinite {
+            relief = min(relief?.lowerBound ?? behind,behind)...max(relief?.upperBound ?? behind,behind)
+        }
     }
     // Most frequent first. Equal counts keep a fixed order between runs.
     var leading: [(reason: ScanHint, count: Int)] {
@@ -150,7 +158,13 @@ struct NailScan {
     static let previewFraction = 0.24
     // Accepted samples stay comparable for this long.
     static let memory = 2.4
-    static let range = 190.0...420.0
+    // Closer than this the wide camera may not focus and LiDAR loses returns.
+    static let centimeters = 22...42
+    static let suggested = 30
+    // Adult plate widths by digit (Jung et al. 2015), mean of both sexes with
+    // about 3.5 SD either way. Outside it the ends are more likely misplaced.
+    static let typical: [ClosedRange<Double>] = [9.5...19,7.5...16,8...16,7...15.5,5...13.5]
+    static let range = Double(centimeters.lowerBound*10)...Double(centimeters.upperBound*10)
     private(set) var hint = ScanHint.seek
     private(set) var result: Reading?
     private(set) var marks: Marks?
@@ -162,7 +176,8 @@ struct NailScan {
     var count: Int { result != nil ? Self.required : min(agreed.count,Self.required-(settled ? 0 : 1)) }
     // A selected finger is not a detected identity. Close-ups without enough
     // hand context must be confirmed even if only one frame was uncertain.
-    var needsConfirmation: Bool { result != nil && agreed.contains { !$0.verified } }
+    var needsConfirmation: Bool { result != nil && (unusual || agreed.contains { !$0.verified }) }
+    var unusual: Bool { result.map { !Self.typical[target.finger].contains($0.width) } ?? false }
     // The pose seen from above. Width is unaffected by a fingertip that dips.
     var slope: Double? {
         let known = agreed.compactMap { $0.tilt.map { abs($0.pitch) } }

@@ -186,7 +186,7 @@ struct EdgeSearch {
         let dir = diff*(1/diff.length)
         let limit = max(2,min(20,Int(diff.length*0.16)))
         var best = 6.0
-        var winner = s
+        var step: Double?
         for offset in -limit...min(limit,outward ?? limit) {
             let q = s + dir*Double(offset)
             let value = strength(q,dir,diff.length)
@@ -194,7 +194,16 @@ struct EdgeSearch {
                 continue
             }
             let score = value * (1-0.38*Double(abs(offset))/Double(limit))
-            if score > best { best = score; winner = q }
+            if score > best { best = score; step = Double(offset) }
+        }
+        var winner = s
+        if var k = step {
+            // Place the edge between pixels: the vertex of a parabola through
+            // the peak and its two neighbours.
+            let before = strength(s+dir*(k-1),dir,diff.length), after = strength(s+dir*(k+1),dir,diff.length)
+            let curve = before-2*strength(s+dir*k,dir,diff.length)+after
+            if curve < 0 { k += min(0.5,max(-0.5,0.5*(before-after)/curve)) }
+            winner = s + dir*k
         }
         let result = Point(winner.x/Double(width),winner.y/Double(height))
         return result.inside ? result : nil

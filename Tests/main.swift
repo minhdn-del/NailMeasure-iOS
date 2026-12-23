@@ -45,8 +45,13 @@ check(DepthGrid.surface((0..<30).map { 240+Double($0)*2 },of:30) == nil, "a smoo
 var deskAround = [Float](repeating:0.262,count:120*90)
 for y in 43...46 { for x in 58...61 { deskAround[y*120+x] = 0.25 } }
 for y in [44,45] { for x in [59,60] { deskAround[y*120+x] = .nan } }
-let onDesk = try DepthGrid(width:120,height:90,meters:deskAround,lens:lens,filtered:true).read(marks)
+let fingerOnDesk = DepthGrid(width:120,height:90,meters:deskAround,lens:lens,filtered:true)
+let onDesk = try fingerOnDesk.read(marks)
 check(onDesk.source == .nearby && equal(onDesk.distance,250), "the borrowed scale is the finger, not the desk beside it")
+check(abs((fingerOnDesk.relief(at:marks,distance:onDesk.distance) ?? 0)-12) < 0.01 &&
+      abs(grid.relief(at:marks,distance:reading.distance) ?? 9) < 0.01 &&
+      DepthGrid(width:0,height:0,meters:[],lens:lens,filtered:false).relief(at:marks,distance:250) == nil,
+      "report how far the surroundings lie behind the nail")
 let broad = Marks(left:Point(0.3,0.5),right:Point(0.7,0.5),tip:Point(0.5,0.3),base:Point(0.5,0.7))
 let fold = NailSidewalls.refine(broad,pixels:250) { p in
     let x = abs(p.x-0.5)
@@ -320,6 +325,13 @@ check(scan.result != nil && scan.tally.tilted == 0 && scan.slope == nil, "an unr
 scan = NailScan(target:index)
 feed(signal(0,pitch:0.36),4)
 check(scan.result?.width == 12 && abs((scan.slope ?? 0)-0.36) < 0.001, "a dipping fingertip still gives its width")
+// A width no adult index nail has is more likely two misplaced ends.
+scan = NailScan(target:index)
+feed(signal(0,width:17.5),4)
+check(scan.result?.width == 17.5 && scan.unusual && scan.needsConfirmation, "an implausible width asks for a look")
+scan = NailScan(target:NailTarget(hand:0,finger:0))
+feed(signal(0,width:17.5,target:NailTarget(hand:0,finger:0)),4)
+check(scan.result != nil && !scan.unusual && !scan.needsConfirmation, "the same width is ordinary on a thumb")
 // Old samples expire on their own while nothing new agrees with them.
 scan = NailScan(target:index)
 feed(signal(0),3)

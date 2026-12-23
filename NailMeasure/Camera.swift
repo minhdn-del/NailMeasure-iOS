@@ -77,6 +77,10 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     private let poseQueue = DispatchQueue(label: "nails.pose",qos:.userInitiated)
     private var requestedNail: NailTarget?
 
+    // What this device delivered, for the on-device report.
+    @Published private(set) var facts = ""
+    private var nearest = NailScan.centimeters.lowerBound
+    private var described = false
     private var shutter: UUID?
     private var attempts = 0
     private var nativeRequest: (id: UUID, target: NailTarget, settings: Int64)?
@@ -245,8 +249,27 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             try device.lockForConfiguration()
             device.activeFormat = format
             device.activeDepthDataFormat = depth
+            if scanning {
+                // One small subject in the middle: focus and expose for it, not the desk.
+                if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = CGPoint(x:0.5,y:0.5) }
+                if device.isExposurePointOfInterestSupported {
+                    device.exposurePointOfInterest = CGPoint(x:0.5,y:0.5)
+                    if device.isExposureModeSupported(.continuousAutoExposure) {
+                        device.exposureMode = .continuousAutoExposure
+                    }
+                }
+            }
             if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
             device.unlockForConfiguration()
+            if scanning {
+                // Closer than the lens can focus, edges blur before depth fails.
+                let focus = device.minimumFocusDistance
+                if focus > 0 { nearest = max(nearest,(focus+29)/10) }
+                let video = format.formatDescription.dimensions, map = depth.formatDescription.dimensions
+                let summary = "Ảnh \(video.width)×\(video.height) · độ sâu \(map.width)×\(map.height)" +
+                    (focus > 0 ? " · lấy nét gần nhất \(focus/10) cm" : "")
+                DispatchQueue.main.async { self.facts = summary }
+            }
         } else if scanning {
             // The scan preview and its square analysis window require a 4:3 source.
             throw Problem.config
@@ -483,8 +506,9 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     }
 
     private static func grid(_ depth: AVDepthData, imageWidth: Int, imageHeight: Int) throws -> DepthGrid {
-        guard depth.depthDataAccuracy == .absolute,
-              let c = depth.cameraCalibrationData else { throw Problem.missing }
+        // LiDAR depth is metric. Its accuracy flag is known to report `relative`
+        // at times, so it is recorded for the report and never used as a gate.
+        guard let c = depth.cameraCalibrationData else { throw Problem.missing }
         let map = depth.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32).depthDataMap
         let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map)
         let dims = c.intrinsicMatrixReferenceDimensions, k = c.intrinsicMatrix
@@ -538,6 +562,12 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             }
             let full = CIImage(cvPixelBuffer:pixels).oriented(data.lens.rotated ? .right : .up)
             let cm = data.centerCentimeters
+            if !described {
+                described = true
+                let note = " · độ sâu báo " + (depth.depthData.depthDataAccuracy == .absolute ? "tuyệt đối" : "tương đối") +
+                    (data.filtered ? ", đã lọc" : ", chưa lọc")
+                DispatchQueue.main.async { [weak self] in self?.facts += note }
+            }
             if let id = shutter {
                 attempts -= 1
                 let capture = Detection.snapshot(full,grid:data,context:context,requested:requestedNail)
@@ -551,7 +581,8 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
                                  shutter:id,capture:usable ? capture : nil)
             }
             var found: Marks?
-            let signal = Detection.inspect(pixels,full:full,grid:data,context:context,requested:requestedNail) { found = $0 }
+            let signal = Detection.inspect(pixels,full:full,grid:data,context:context,requested:requestedNail,
+                                           nearest:nearest) { found = $0 }
             var pair = ScanFrame(signal:signal,time:stamp,received:received,cm:cm,located:found)
             if case .sample = signal {
                 pair.preview = Detection.square(full,context:context,fraction:NailScan.previewFraction)

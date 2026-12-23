@@ -66,7 +66,7 @@ struct Reading: Equatable {
 
 enum MeasurementError: String, Error {
     case marks = "Chỉnh bốn mốc để hai đường giao nhau gần vuông góc trên móng."
-    case coverage = "LiDAR thiếu điểm trên móng. Giữ tay phẳng, lùi máy đến khoảng 25–30 cm và chụp lại."
+    case coverage = "LiDAR thiếu điểm quanh móng. Giữ tay phẳng, giữ máy cách móng khoảng 30 cm và chụp lại."
     case range = "Khoảng cách ngoài vùng thử. Giữ máy cách móng khoảng 25–35 cm."
     case uneven = "Độ sâu không ổn định. Đặt phẳng ngón, hướng camera thẳng xuống và chụp lại."
     case size = "Kích thước ngoài vùng thử. Kiểm tra lại vị trí bốn mốc."
@@ -201,6 +201,33 @@ extension DepthGrid {
         let mid = near[near.count/2]
         guard near[near.count*3/4] - near[near.count/4] < 0.04 else { return nil }
         return Int((mid*100).rounded())
+    }
+
+    // Depth of what surrounds the finger, relative to the nail. Evidence only:
+    // it never changes a reading.
+    func relief(at m: Marks, distance: Double) -> Double? {
+        guard isComplete, m.points.allSatisfy(\.inside) else { return nil }
+        let a = m.right - m.left, b = m.base - m.tip
+        let det = a.x*b.y - a.y*b.x
+        guard abs(det) > 1e-8 else { return nil }
+        let mid = (m.center + (m.tip + m.base)*0.5)*0.5
+        let native = lens.native(mid)
+        let radius = Int(ceil(max(a.length,b.length) * Double(max(width,height)) * 2.6)) + 1
+        let sx = Int(native.x*Double(width)), sy = Int(native.y*Double(height))
+        var ring = [Double]()
+        for j in max(0,sy-radius)...min(height-1,sy+radius) {
+            for i in max(0,sx-radius)...min(width-1,sx+radius) {
+                let q = Point((Double(i)+0.5)/Double(width),(Double(j)+0.5)/Double(height))
+                let p = (lens.rotated ? Point(1-q.y,q.x) : q) - mid
+                let reach = hypot((p.x*b.y-p.y*b.x)/det,(a.x*p.y-a.y*p.x)/det)
+                guard reach >= 1.3, reach <= 2.6 else { continue }
+                let z = Double(meters[j*width+i])*1000
+                if z.isFinite && z > 0 { ring.append(z) }
+            }
+        }
+        guard ring.count >= 12 else { return nil }
+        ring.sort()
+        return ring[ring.count*17/20]-distance
     }
 
     func tilt(at m: Marks, reading: Reading) -> NailTilt? {

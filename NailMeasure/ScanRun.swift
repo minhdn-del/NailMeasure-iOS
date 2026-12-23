@@ -44,7 +44,6 @@ struct ScanRun: View {
     @State private var longerHint = false
     @State private var shutterHold = CaptureHold()
     @State private var captureProgress = 0.0
-    @State private var lastHaptic = 0.0
     @State private var cm: Int?
     @State private var frozen: CGImage?
     @State private var pending: UUID?
@@ -106,7 +105,7 @@ struct ScanRun: View {
                 }
             }
         }
-        .sheet(isPresented:$help) { ScanHelp() }
+        .sheet(isPresented:$help) { ScanHelp(report:scan.report(facts:camera.facts)) }
         .sheet(item:$photo) { item in
             let proposal = item.capture.proposals.first
             let choice = Choice(anchor:proposal?.marks.center ?? Point(0.5,0.5),proposal:proposal,named:item.target.finger)
@@ -121,7 +120,7 @@ struct ScanRun: View {
         .alert("Chưa chụp được móng",isPresented:$failedShot) {
             Button("Thử lại") {}
         } message: {
-            Text("Chưa đủ độ sâu trên móng để đo. Lùi máy đến khoảng 25–30 cm, tránh đèn phản chiếu rồi thử lại. Nếu vẫn thiếu, hãy đo trên màn hình.")
+            Text("Chưa đủ độ sâu quanh móng để đo. Giữ máy cách móng khoảng \(NailScan.suggested) cm, tránh đèn phản chiếu rồi thử lại. Nếu vẫn thiếu, mở Cách quét để xem báo cáo hoặc đo trên màn hình.")
         }
         .onChange(of:live,initial:true) { _, active in
             if active {
@@ -252,7 +251,6 @@ struct ScanRun: View {
         }
         lastFreshFrame = frame.received
         cm = frame.cm
-        let previous = scan.count
         scan.ingest(frame.signal,at:frame.time)
         let allowPhoto: Bool
         switch scan.hint {
@@ -274,9 +272,6 @@ struct ScanRun: View {
             } else { persist() }
         } else if stable >= 1 {
             shutter()
-        } else if haptics && previous == 0 && scan.count == 1 && now-lastHaptic > 1.6 {
-            lastHaptic = now
-            UISelectionFeedbackGenerator().selectionChanged()
         }
     }
 
@@ -329,20 +324,38 @@ struct ScanRun: View {
 }
 
 struct ScanHelp: View {
+    var report = [String]()
     @Environment(\.dismiss) private var dismiss
+    @State private var copied = false
     var body: some View {
         NavigationStack {
             List {
+                if !report.isEmpty {
+                    Section {
+                        ForEach(report,id:\.self) { Text($0).font(.callout) }
+                        Button {
+                            UIPasteboard.general.string = report.joined(separator:"\n")
+                            copied = true
+                        } label: {
+                            Label(copied ? "Đã sao chép" : "Sao chép báo cáo",systemImage:copied ? "checkmark" : "doc.on.doc")
+                                .contentTransition(.symbolEffect(.replace))
+                        }.accessibilityIdentifier("copyScanReport")
+                    } header: { Text("Lượt quét vừa rồi") } footer: {
+                        Text("Chỉ gồm số đếm và dòng máy, không có ảnh. Gửi kèm báo cáo này khi móng chưa đo được để biết khâu nào đang chặn.")
+                    }
+                }
                 Section("Căn móng") {
-                    Text("Úp tay như hình, đặt trên bàn đủ sáng. Giữ máy cách móng khoảng 25 cm. Đưa móng vào khung nét đứt, đầu ngón hướng lên trên.")
-                    Text("Số cm là khoảng cách ở giữa khung hình. Dấu gạch ngang nghĩa là chưa đọc được khoảng cách.")
+                    Text("Úp tay như hình, đặt trên bàn đủ sáng. Giữ máy cách móng khoảng \(NailScan.suggested) cm. Đưa móng vào khung nét đứt, đầu ngón hướng lên trên.")
+                    Text("Số cm là khoảng cách ở giữa khung hình. Chấm trắng nằm trong vạch sáng là đang ở khoảng đo được. Chấm cam là quá gần hoặc quá xa.")
                 }
                 Section("Giữ yên, không lăn ngón") {
-                    Text("Hai chấm xanh đánh dấu bề ngang. Máy lấy 4 mẫu chính diện ổn định. Nếu viền đã ổn định nhưng video thiếu điểm, máy tự chụp ảnh để kiểm tra. Nếu khung chưa đủ để nhận biết tay và ngón, hãy kiểm tra ảnh dừng rồi xác nhận tên ngón.")
-                    Text("Ngang thẳng và chiều dài chưa tính độ cong. Kiểm tra lại trước khi chọn size.")
+                    Text("Hai chấm xanh đánh dấu bề ngang. Mỗi đèn xanh là một mẫu khớp với các mẫu trước. Đủ 4 mẫu khớp nhau thì máy lưu. Một khung hình lỗi không làm mất các mẫu đã có.")
+                    Text("Nếu viền đã ổn định nhưng chưa đủ mẫu, máy tự chụp ảnh để bạn kiểm tra. Nếu khung chưa đủ để nhận biết tay và ngón, hãy xem ảnh dừng rồi xác nhận tên ngón.")
+                    Text("Ngang thẳng và chiều dài chưa tính độ cong. Đầu ngón chúc xuống làm chiều dài ngắn hơn thực tế, bề ngang không bị ảnh hưởng.")
                 }
-                Section("Nếu chưa đo được") {
-                    Text("Máy dùng lọc độ sâu để giảm điểm khuyết. Số đo có thể bị ảnh hưởng. Bấm Chụp móng này để kiểm tra ngay. Chạm bốn mốc nếu cần rồi bấm Lưu. Khi thiếu dữ liệu LiDAR, bạn có thể đóng camera và đo trên màn hình.")
+                Section("Giới hạn của LiDAR") {
+                    Text("LiDAR chỉ có vài trăm tia đo thật cho cả khung hình, nên trên một cái móng thường chỉ có khoảng một tia. Máy lấy độ sâu của cả đầu ngón để đổi ra mm, vì vậy hãy so một móng với thước trước khi chọn size.")
+                    Text("Bấm Chụp móng này để kiểm tra ngay. Chạm bốn mốc nếu cần rồi bấm Lưu. Khi thiếu dữ liệu LiDAR, bạn có thể đóng camera và đo trên màn hình.")
                 }
             }
             .navigationTitle("Cách quét").navigationBarTitleDisplayMode(.inline)

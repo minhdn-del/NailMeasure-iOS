@@ -16,7 +16,7 @@ extension Capture {
             catch MeasurementError.uneven { return false }
             catch { /* Allow corrections if the center itself has usable depth. */ }
         }
-        guard let cm = grid.centerCentimeters, (19...38).contains(cm) else { return false }
+        guard let cm = grid.centerCentimeters, NailScan.centimeters.contains(cm) else { return false }
         let probe = Marks(left:Point(0.48,0.5),right:Point(0.52,0.5),
                           tip:Point(0.5,0.485),base:Point(0.5,0.515))
         return (try? grid.read(probe)) != nil
@@ -88,12 +88,14 @@ extension Detection {
         return try centered(adjusted)
     }
 
+    // `nearest` is the closest distance this lens can focus, when the device reports one.
     static func inspect(_ buffer: CVPixelBuffer, full: CIImage, grid: DepthGrid, context: CIContext,
-                        requested: NailTarget, located: (Marks) -> Void = { _ in }) -> ScanSignal {
+                        requested: NailTarget, nearest: Int = NailScan.centimeters.lowerBound,
+                        located: (Marks) -> Void = { _ in }) -> ScanSignal {
         let cm = grid.centerCentimeters
         if let cm {
-            if cm < 19 { return .issue(.farther) }
-            if cm > 38 { return .issue(.closer) }
+            if cm < nearest { return .issue(.farther) }
+            if cm > NailScan.centimeters.upperBound { return .issue(.closer) }
         }
         let crop = region(full,grid:grid,requested:requested)
         let request = VNDetectHumanHandPoseRequest()
@@ -141,9 +143,12 @@ extension Detection {
             // LiDAR resolves a nail with very few true returns. An unreadable
             // tilt is recorded, never a reason to refuse a sound scale.
             return .sample(NailSample(target:requested,reading:reading,center:marks.center,
-                                      tilt:grid.tilt(at:marks,reading:reading),verified:verified,marks:marks))
+                                      tilt:grid.tilt(at:marks,reading:reading),verified:verified,marks:marks,
+                                      relief:grid.relief(at:marks,distance:reading.distance)))
         } catch MeasurementError.range {
-            if let cm = grid.centerCentimeters { return .issue(cm < 19 ? .farther : .closer) }
+            if let cm = grid.centerCentimeters {
+                return .issue(cm < NailScan.centimeters.lowerBound ? .farther : .closer)
+            }
             return .issue(.depth)
         } catch MeasurementError.coverage {
             return .issue(.sparse)
