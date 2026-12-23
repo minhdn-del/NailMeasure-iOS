@@ -349,9 +349,30 @@ struct ScanScreen<Feed: View>: View {
         .overlay(alignment:.topLeading) {
             RangeChip(cm:cm).studioGlass(in:Capsule(),fallback:.black.opacity(0.60)).padding(14)
         }
+        .overlay(alignment:.bottom) {
+            if let result = scan.result, !textSize.isAccessibilitySize {
+                HStack(spacing:16) {
+                    figure("Ngang thẳng",result.width)
+                    Rectangle().fill(.white.opacity(0.3)).frame(width:1,height:28)
+                    figure("Dài",result.length)
+                }
+                .padding(.horizontal,18).padding(.vertical,9)
+                .studioGlass(in:Capsule(),fallback:.black.opacity(0.62)).padding(12)
+                .transition(reduced ? .opacity : .scale(scale:0.86).combined(with:.opacity))
+                .accessibilityHidden(true)
+            }
+        }
+        .animation(reduced ? nil : .bouncy(duration:0.4),value:scan.result != nil)
         .animation(reduced ? nil : .easeOut(duration:0.16),value:lit)
         .accessibilityElement(children:.ignore)
         .accessibilityLabel(cm.map { "LiDAR, \($0) xăng ti mét" } ?? "Chưa có khoảng cách LiDAR")
+    }
+
+    private func figure(_ name: String, _ value: Double) -> some View {
+        VStack(spacing:1) {
+            Text(name).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.78))
+            Text("\(mm(value)) mm").font(.headline).monospacedDigit()
+        }
     }
 
     private var progress: some View {
