@@ -53,6 +53,24 @@ struct SizingFlow: View {
         _session = State(initialValue: session)
         _slot = State(initialValue: session.next ?? 0)
         _kept = State(initialValue: session.attempts.isEmpty ? .nothing : .draft)
+        // Known before the first finger appears, or that finger would open without its suggestion.
+        _examples = State(initialValue: Self.known(session, engine: engine))
+    }
+
+    /// What the caliper may already open to: fingers remembered from earlier days, then those
+    /// confirmed in this run before it was put down.
+    private static func known(_ session: SizingSession, engine: NailSizingEngine) -> [Int: PersonalFit.Sample] {
+        let store = UserDefaults.standard
+        let assisted = store.object(forKey: "screen.ai.enabled") == nil || store.bool(forKey: "screen.ai.enabled")
+        guard assisted, !session.mode.trial else { return [:] }
+        var found = [Int: PersonalFit.Sample]()
+        if store.bool(forKey: "screen.ai.remember") {
+            let saved = PersonalFit.Profile.restore(store.data(forKey: "screen.ai.profile") ?? Data(),
+                                                    display: session.display, engine: engine)
+            for sample in saved { found[sample.target] = sample }
+        }
+        for lesson in session.lessons { found[lesson.target] = lesson }
+        return found
     }
 
     var body: some View {
@@ -89,7 +107,7 @@ struct SizingFlow: View {
                 }.padding()
             }
         }
-        .onChange(of: session.id, initial: true) { _, _ in recall() }
+        .onChange(of: session.id) { _, _ in examples = Self.known(session, engine: engine) }
         .confirmationDialog("Thoát khi chưa lưu?", isPresented: $leaving, titleVisibility: .visible) {
             Button("Thoát và bỏ kết quả", role: .destructive) { dismiss() }
             Button("Ở lại", role: .cancel) {}
@@ -182,14 +200,6 @@ struct SizingFlow: View {
         return true
     }
 
-    private func recall() {
-        guard assisted, !session.mode.trial else { return }
-        if remember {
-            let saved = PersonalFit.Profile.restore(profileData, display: session.display, engine: engine)
-            examples = Dictionary(uniqueKeysWithValues: saved.map { ($0.target, $0) })
-        }
-        for lesson in session.lessons { examples[lesson.target] = lesson }
-    }
     private func learn() {
         guard assisted, remember, !session.mode.trial else { return }
         // Remember what was confirmed today, and keep earlier fingers this session did not visit.

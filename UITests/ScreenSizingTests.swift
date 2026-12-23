@@ -354,6 +354,26 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(app.buttons["loadProfileFixture"].waitForExistence(timeout: 10))
         capture("profile-start")
         capture("photo")
+        // A drawn photo runs the edge follower end to end: two marks, and the line finds the nail.
+        tap("loadProfilePhoto")
+        tap("markProfile")
+        let drawn = app.descendants(matching: .any)["profileImage"].firstMatch
+        XCTAssertTrue(drawn.waitForExistence(timeout: 10))
+        for point in [CGVector(dx: 0.20,dy: 0.62), CGVector(dx: 0.80,dy: 0.62)] {
+            drawn.coordinate(withNormalizedOffset: point).tap()
+        }
+        XCTAssertTrue(app.buttons["applyProfile"].waitForExistence(timeout: 10))
+        XCTAssertTrue(text("Máy dò theo mép").exists)
+        XCTAssertTrue(text("gần hình Vừa").exists)
+        capture("trace")
+        // The third mark is the way out, and the traced edge the way back.
+        tap("profileMode")
+        XCTAssertTrue(text("Kéo từng mốc").waitForExistence(timeout: 5))
+        tap("profileMode")
+        XCTAssertTrue(text("Máy dò theo mép").waitForExistence(timeout: 5))
+        tap("applyProfile")
+        tap("profile0")
+        XCTAssertTrue(app.buttons["loadProfileFixture"].waitForExistence(timeout: 10))
         tap("loadProfileFixture")
         tap("markProfile")
         let frame = app.descendants(matching: .any)["profileImage"].firstMatch

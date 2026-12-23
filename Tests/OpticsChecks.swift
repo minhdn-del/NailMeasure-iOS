@@ -127,6 +127,12 @@ func opticsChecks() throws {
           && engine.nearest(0.974) == .flat && engine.nearest(0.976) == .normal && engine.nearest(1.031) == .high,
           "the closest of the three drawings")
     check(!engine.unusual(0.9) && engine.unusual(0.89) && !engine.unusual(1.11) && engine.unusual(1.12), "a curve far outside the drawings")
+    check(!engine.unusual(alpha: 0.19, finger: 0) && !engine.unusual(alpha: 0.07, finger: 0) &&
+          engine.unusual(alpha: 0.05, finger: 0) && engine.unusual(alpha: 0, finger: 0), "a nearly flat thumb draws the question")
+    check(engine.unusual(alpha: 0.08, finger: 1) && !engine.unusual(alpha: 0.10, finger: 1) &&
+          engine.unusual(alpha: 0.45, finger: 1) && !engine.unusual(alpha: 0.6, finger: 1), "other fingers keep their limits")
+    check(!ArchProfile.leaning(15, was: false) && ArchProfile.leaning(16, was: false) && ArchProfile.leaning(14, was: true) &&
+          !ArchProfile.leaning(13, was: true) && !ArchProfile.leaning(nil, was: true), "the tilt limit has two degrees of slack")
     check(run.photographed(engine) == .flat && equal(engine.level(alpha: 0.2, finger: 1)!, 0.96795), "one photo names a drawing for the hand")
     run.applyProfile(engine.rise(.high, finger: 4), target: 9, engine: engine)
     check(run.photographed(engine) == .normal && run.arches[7] == .normal && run.estimates[7]?.factor == 1.14, "two photos share one hint")
