@@ -63,7 +63,7 @@ func screenChecks() throws {
     oldJournal["revision"] = "unknown"
     let different = try historical()
     check(different.widths(matching:engine).isEmpty,"unknown archived chart never receives a guessed size")
-    try touchFitChecks(engine, display, zoom)
+    try personalFitChecks(engine, display, zoom)
     let broken = String(decoding: json, as: UTF8.self).replacingOccurrences(of: "330", with: "0")
     check((try? NailSizingEngine.load(Data(broken.utf8))) == nil, "reject invalid rules")
     for (i,arch) in Arch.allCases.enumerated() {
@@ -135,36 +135,89 @@ func screenChecks() throws {
     check(rejected && unchanged == bad, "never overwrite unreadable file")
 }
 
-private func touchFitChecks(_ engine: NailSizingEngine, _ display: PhysicalDisplay, _ zoom: PhysicalDisplay) throws {
-    typealias Sample = TouchFit.Sample
-    check(TouchFit.radius(points: 27, tolerance: 5, unit: 6) == 4.5, "contact in display units")
-    for v in [Double.nan, .infinity, -1, 0, 100] {
-        check(TouchFit.radius(points: v, tolerance: 0, unit: 6) == nil, "reject bad radius")
+private func personalFitChecks(_ engine: NailSizingEngine, _ display: PhysicalDisplay, _ zoom: PhysicalDisplay) throws {
+    typealias Sample = PersonalFit.Sample
+    func guess(_ samples: [Sample], _ target: Int) -> PersonalFit.Guess? {
+        PersonalFit(samples: samples).guess(target: target, engine: engine)
     }
-    check(TouchFit.radius(points: 27, tolerance: 20, unit: 6) == nil, "reject uncertain contact")
-    check(TouchFit.stableRadius([4.2, 4.5, 4.3]) == 4.3, "use median of touch samples")
-    check(TouchFit.stableRadius([2, 5]) == nil && TouchFit.stableRadius([]) == nil, "reject changing contact")
-    let thumb = Sample(target: 0, radius: 4.5, width: 14.2)
-    let index = Sample(target: 1, radius: 4.5, width: 11.2)
-    func predict(_ samples: [Sample], _ radius: Double = 4.5) -> Double? {
-        TouchFit(samples: samples).predict(target: 2, radius: radius, engine: engine)
+    func surprise(_ samples: [Sample], _ target: Int, _ width: Double) -> Double? {
+        PersonalFit(samples: samples).surprise(target: target, width: width, engine: engine)
     }
-    check(predict([]) == nil && predict([thumb]) == nil && predict([thumb,thumb]) == nil, "require independent targets")
-    check(predict([thumb, index]) == 11.7, "personal size for middle finger")
-    check(predict([thumb, index], 9.9) == nil, "no similar touches")
-    check(predict([thumb, Sample(target: 1, radius: 4.5, width: 8.4)]) == nil, "decline inconsistent examples")
-    let distinct = [Sample(target: 0, radius: 5.5, width: 15), Sample(target: 1, radius: 3.5, width: 10)]
-    check((predict(distinct, 5.5) ?? 0) > (predict(distinct, 3.5) ?? 22), "contact signal changes inference")
-    check(TouchFit.label(target: 2, radius: 4.5, width: 11.7, suggestion: 11.7, engine: engine) == nil,
-          "do not train on unchanged predictions")
-    check(TouchFit.label(target: 2, radius: 4.5, width: 11.9, suggestion: 11.7, engine: engine)?.width == 11.9,
-          "learn a confirmed correction")
-    check(TouchFit.label(target: 1, radius: nil, width: 10, suggestion: nil, engine: engine) == nil, "no touch, no label")
-    let model = TouchFit.Profile(display: display, revision: engine.revision, samples: [thumb,index])
+    let first = guess([], 0)
+    check(first?.width == 14 && first?.learned == 0 && equal(first?.spread ?? 0, 1.637712),
+          "first finger opens at the starting width")
+    check(guess([], 4)?.width == 8.5 && equal(guess([], 4)?.spread ?? 0, 1.0225), "narrow fingers vary less in mm")
+    check(guess([], 10) == nil && guess([], -1) == nil, "reject unknown fingers")
+    let thumb = Sample(target: 0, width: 15.4)
+    let index = guess([thumb], 1), mirror = guess([thumb], 5)
+    check(index?.width == 11.7 && index?.learned == 1 && equal(index?.spread ?? 0, 1.008245),
+          "one wide thumb opens the index wider")
+    check(mirror?.width == 15.2 && equal(mirror?.spread ?? 0, 0.861473), "same finger on the other hand follows closely")
+    check((guess([Sample(target: 0, width: 12.6)], 1)?.width ?? 99) < 11, "a narrow thumb closes the index")
+    check(guess([Sample(target: 0, width: 14)], 3)?.width == 10.5, "an average thumb leaves the others at their start")
+    let hand = [15.0, 11.8, 12.4, 11.2, 9.1].enumerated().map { Sample(target: $0.offset, width: $0.element) }
+    let other = (5..<10).map { guess(hand, $0) }
+    check(other[0]?.width == 15 && other[2]?.width == 12.3 && other[3]?.width == 11.2 && other[4]?.width == 9.1
+          && other.allSatisfy { $0?.learned == 5 }, "second hand opens near the first")
+    check(equal(other[1]?.spread ?? 0, 0.679071) && equal(other[4]?.spread ?? 0, 0.570004), "five fingers narrow the doubt")
+    check(guess([thumb, Sample(target: 1, width: 9)], 1) == index, "a finger measured again never vouches for itself")
+    let remembered = Sample(target: 1, width: 12, offset: nil, carried: true)
+    check(guess([remembered], 1)?.width == 11.9 && equal(guess([remembered], 1)?.spread ?? 0, 0.485239),
+          "a remembered nail opens almost where it was")
+    check(guess([thumb, Sample(target: 1, width: 9), remembered], 1)?.learned == 2, "memory still counts while measuring again")
+    check(guess([Sample(target: 0, width: 40)], 1)?.learned == 0 && guess([Sample(target: 12, width: 11)], 1)?.learned == 0,
+          "ignore impossible samples")
+    check(guess([Sample(target: 0, width: 22), Sample(target: 5, width: 22)], 1)?.width ?? 0 <= 22, "stay on the ruler")
+    check(surprise([thumb], 1, 16) == nil, "one finger is not enough to question another")
+    check(equal(surprise(hand, 6, 11.9) ?? 0, 0.208539), "an expected opening raises no question")
+    check(equal(surprise(hand, 6, 14.5) ?? 0, 4.037297) && equal(surprise(hand, 9, 12) ?? 0, 5.134512),
+          "finger outline instead of nail edge stands out")
+    check(surprise(hand, 6, 30) == nil && surprise(hand, 11, 12) == nil, "no verdict on bad input")
+    check(PersonalFit.solve([[2, 1], [1, 3]], [3, 5]).map { equal($0[0], 0.8) && equal($0[1], 1.4) } == true, "solve small systems")
+    check(PersonalFit.solve([[1, 1], [1, 1]], [1, 2]) == nil && PersonalFit.solve([[1]], [1, 2]) == nil, "refuse singular systems")
+
+    func lean(_ offsets: [Double?]) -> Double {
+        PersonalFit(samples: offsets.enumerated().map { Sample(target: $0.offset, width: 11, offset: $0.element) }).offset()
+    }
+    check(lean([]) == 0 && lean([0.7]) == 0 && lean([nil, nil]) == 0, "no habit from one finger")
+    check(lean([0.4, 0.6]) == 0.5 && lean([0.4, 0.9, 0.5]) == 0.5, "carry the usual sideways nudge")
+    check(lean([-0.6, 0.9]) == 0, "no habit when fingers disagree")
+    check(lean([2.6, 3.4]) == 2 && lean([-3, -2.4]) == -2, "bounded nudge")
+    check(PersonalFit(samples: [Sample(target: 0, width: 14, offset: 1, carried: true),
+                                Sample(target: 1, width: 11, offset: 1, carried: true)]).offset() == 0,
+          "an old session says nothing about today's viewpoint")
+
+    var follower = ContactFollower()
+    check(follower.anchor == nil && follower.move(1, at: 0) == 0, "nothing to follow before a fingertip rests")
+    check(follower.place(2, at: 0) == 0 && follower.anchor == 2, "first contact ties the lines")
+    check(follower.move(2.4, at: 0.1) == 0 && follower.anchor == 2, "ignore the wander of a resting finger")
+    check(equal(follower.move(2.7, at: 0.2), 0.7) && follower.anchor == 2.7, "a slide moves the lines")
+    check(equal(follower.move(2.8, at: 0.3), 0.1), "keep following during the slide")
+    check(follower.move(2.9, at: 0.7) == 0 && equal(follower.anchor ?? 0, 2.8), "settle once the finger rests")
+    follower.lift()
+    check(equal(follower.place(-1, at: 2), -3.8) && follower.anchor == -1, "a new placement carries the lines along")
+    follower.reset()
+    check(follower.anchor == nil && follower.place(5, at: 3) == 0, "next finger starts fresh")
+
+    let model = PersonalFit.Profile(display: display, revision: engine.revision,
+                                    samples: [thumb, Sample(target: 1, width: 11.2, offset: 0.4)])
     let encoded = try JSONEncoder().encode(model)
-    check(TouchFit.Profile.restore(encoded, display: display, engine: engine) == [thumb,index], "restore personal samples")
-    check(TouchFit.Profile.restore(encoded, display: zoom, engine: engine).isEmpty, "isolate display changes")
-    check(TouchFit.Profile.restore(Data(), display: display, engine: engine).isEmpty, "empty profile safe")
+    let restored = PersonalFit.Profile.restore(encoded, display: display, engine: engine)
+    check(restored.map(\.width) == [15.4, 11.2] && restored.allSatisfy { $0.carried == true && $0.offset == nil },
+          "restore widths as memory, without the old viewpoint")
+    check(PersonalFit.Profile.restore(encoded, display: zoom, engine: engine).isEmpty, "isolate display changes")
+    check(PersonalFit.Profile.restore(Data(), display: display, engine: engine).isEmpty, "empty profile safe")
+    // Build 24 and earlier stored the touch radius with every sample.
+    var old = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+    let earlier: [[String: Any]] = [["target": 0, "radius": 4.5, "width": 14.2], ["target": 1, "radius": 4.5, "width": 11.2]]
+    old["samples"] = earlier
+    let legacy = PersonalFit.Profile.restore(try JSONSerialization.data(withJSONObject: old), display: display, engine: engine)
+    check(legacy.map(\.width) == [14.2, 11.2] && guess(legacy, 0)?.width == 14.2 && guess(legacy, 2)?.width == 11.6,
+          "keep samples confirmed in earlier builds")
+    let twice: [[String: Any]] = [["target": 0, "width": 14.2], ["target": 0, "width": 14.4]]
+    old["samples"] = twice
+    check(PersonalFit.Profile.restore(try JSONSerialization.data(withJSONObject: old), display: display, engine: engine).isEmpty,
+          "reject a profile with one finger twice")
     var s = SizingSession(mode: .left, display: display, engine: engine)
     s.record(slot: 2, width: 11.9, shift: 0, sideways: false, elapsed: 2, engine: engine, suggestion: 11.7)
     check(s.latest(2)?.suggestedOpening == 11.7 && s.latest(2)?.screen == 11.9, "keep prediction separate from choice")

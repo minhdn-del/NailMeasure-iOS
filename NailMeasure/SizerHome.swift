@@ -82,7 +82,7 @@ struct SizerHome: View {
                             Text("Đo trên màn hình")
                                 .font(.system(.largeTitle, design: .serif, weight: .semibold))
                                 .minimumScaleFactor(0.8)
-                            Text(assisted ? "Giữ ngón trên hình móng. Căn hai ngón mẫu để AI gợi ý cho những ngón sau." : "Đặt máy nằm phẳng, móng hướng lên. Dùng tay kia căn hai vạch ở phần rộng nhất.")
+                            Text(assisted ? "Đặt ngón lên kính, hai vạch tự bám theo. Từ ngón thứ hai, AI mở sẵn thước theo bàn tay bạn." : "Đặt máy nằm phẳng, móng hướng lên. Dùng tay kia căn hai vạch ở phần rộng nhất.")
                                 .font(.subheadline).foregroundStyle(.white.opacity(0.76)).frame(maxWidth: 334)
                         }
                         Spacer(minLength: 0)
@@ -185,7 +185,7 @@ struct SizerHome: View {
                                     if !enabled { profileData = Data() }
                                 }
                         } header: { Text("AI trên màn hình · Thử nghiệm") } footer: {
-                            Text("AI học từ vùng chạm và độ mở bạn xác nhận. Mặc định chỉ học trong lượt đo. Bật Nhớ mẫu để giữ mẫu trên máy khi lưu hồ sơ. Tắt để xóa mẫu trước khi đổi người đo. AI không nhìn thấy mép móng.")
+                            Text("AI học từ những ngón bạn đã xác nhận để mở sẵn hai vạch cho ngón sau, và hỏi lại khi một số đo khác thường. Mặc định chỉ học trong lượt đo. Bật Nhớ mẫu để lần sau mở đúng cỡ cũ của bạn. Tắt để xóa mẫu trước khi đổi người đo. AI không nhìn thấy mép móng.")
                         }
                     }
                     .navigationTitle("Tùy chọn").navigationBarTitleDisplayMode(.inline)

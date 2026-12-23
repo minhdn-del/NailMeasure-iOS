@@ -27,32 +27,39 @@ final class ScreenSizingTests: XCTestCase {
         add(image)
     }
 
+    private func shows(_ mm: String) -> Bool {
+        app.staticTexts[mm + " mm"].exists || app.staticTexts["Độ mở " + mm + " mi li mét"].exists
+    }
+
     func testMeasureAndReopen() {
         app.launch()
         tap("left")
         let confirm = app.buttons["confirmWidth"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         let plus = app.buttons["addWidth"]
-        tap("addWidth")
-        XCTAssertTrue(app.staticTexts["14,2 mm"].exists || app.staticTexts["Độ mở 14,2 mi li mét"].exists)
+        for _ in 1...2 { tap("addWidth") }
+        XCTAssertTrue(shows("14,2"))
+        // A brief touch on the glass is not a resting fingertip.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.78)).tap()
         XCTAssertTrue(plus.exists)
-        XCTAssertTrue(app.staticTexts["14,2 mm"].exists || app.staticTexts["Độ mở 14,2 mi li mét"].exists)
+        XCTAssertTrue(shows("14,2"))
         tap("confirmWidth")
         XCTAssertFalse(app.buttons["turnThumb"].exists)
         XCTAssertTrue(confirm.label.contains("giữa"))
+        XCTAssertTrue(shows("11,1"))
         capture("ruler")
-        let center = app.buttons["centerGuide"]
-        XCTAssertFalse(center.isEnabled)
+        let hint = app.staticTexts["fitHint"]
+        XCTAssertTrue(hint.label.contains("Đặt đệm ngón"))
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.86)).press(forDuration: 0.75)
-        XCTAssertTrue(center.isEnabled)
-        XCTAssertTrue(app.staticTexts["11,0 mm"].exists || app.staticTexts["Độ mở 11,0 mi li mét"].exists)
+        XCTAssertFalse(hint.label.contains("Đặt đệm ngón"))
+        XCTAssertTrue(shows("11,1"))
         capture("centered")
         let edge = app.descendants(matching: .any)["edgeFirst"].firstMatch
         XCTAssertTrue(edge.waitForExistence(timeout: 3))
         let start = edge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 0)))
-        XCTAssertFalse(app.staticTexts["11,0 mm"].exists || app.staticTexts["Độ mở 11,0 mi li mét"].exists)
+        XCTAssertFalse(shows("11,1"))
+        XCTAssertTrue(app.buttons["resetGuide"].waitForExistence(timeout: 3))
         capture("adjusted")
         for _ in 1...4 { tap("confirmWidth") }
         XCTAssertTrue(app.buttons["finishArch"].waitForExistence(timeout: 10))
@@ -88,37 +95,53 @@ final class ScreenSizingTests: XCTestCase {
         capture("journal")
         tap("openRecord")
         tap("finger0")
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "14,4")).firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "14,3")).firstMatch.waitForExistence(timeout: 8))
     }
 
-    func testTouchFit() {
-        app.launchArguments = ["--contact-fixture", "-screen.ai.enabled", "YES", "-screen.ai.remember", "NO"]
+    func testPersonalFit() {
+        app.launchArguments = ["-screen.ai.enabled", "YES", "-screen.ai.remember", "NO"]
         app.launch()
         tap("left")
-        let status = app.buttons["touchFitStatus"]
-        let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.86))
+        let status = app.buttons["fitStatus"]
+        let confirm = app.buttons["confirmWidth"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
-        for i in 1...2 {
-            point.press(forDuration: 0.8)
-            tap("addWidth")
-            XCTAssertTrue(app.buttons["confirmWidth"].label.contains("mẫu \(i)/2"))
-            if i == 2 { capture("learn") }
-            tap("confirmWidth")
-        }
-        XCTAssertTrue(status.label.contains("sẵn sàng"))
-        point.press(forDuration: 0.8)
+        XCTAssertTrue(status.label.contains("học"))
+        for _ in 1...4 { tap("addWidth") }
+        XCTAssertTrue(shows("14,4"))
+        capture("learn")
+        tap("confirmWidth")
+        // One confirmed thumb already opens the caliper for the index finger.
         XCTAssertTrue(status.label.contains("AI gợi ý"))
-        XCTAssertTrue(app.staticTexts["11,7 mm"].exists || app.staticTexts["Độ mở 11,7 mi li mét"].exists)
+        XCTAssertTrue(shows("11,2"))
         capture("prediction")
-        tap("centerGuide")
-        XCTAssertTrue(status.label.contains("sẵn sàng"))
-        XCTAssertTrue(app.staticTexts["11,5 mm"].exists || app.staticTexts["Độ mở 11,5 mi li mét"].exists)
-        point.press(forDuration: 0.8)
         tap("addWidth")
         XCTAssertTrue(status.label.contains("Đã chỉnh"))
+        tap("resetGuide")
+        XCTAssertTrue(status.label.contains("AI gợi ý"))
+        XCTAssertTrue(shows("11,2"))
+        // Resting a fingertip moves the lines, never the suggested opening.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.86)).press(forDuration: 0.8)
+        XCTAssertTrue(shows("11,2"))
+        for _ in 1...2 { tap("addWidth") }
+        XCTAssertTrue(shows("11,4"))
         tap("confirmWidth")
+        XCTAssertTrue(status.label.contains("AI gợi ý"))
+        XCTAssertTrue(shows("11,8"))
         tap("previousFinger")
-        XCTAssertTrue(app.staticTexts["11,9 mm"].exists || app.staticTexts["Độ mở 11,9 mi li mét"].exists)
+        XCTAssertTrue(shows("11,4"))
+        XCTAssertTrue(status.label.contains("Đã chỉnh"))
+        tap("confirmWidth")
+        // An opening far from the other fingers is questioned once and kept on the second tap.
+        let wheel = app.descendants(matching: .any)["widthWheel"].firstMatch
+        XCTAssertTrue(wheel.waitForExistence(timeout: 3))
+        let grip = wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.5))
+        grip.press(forDuration: 0.15, thenDragTo: grip.withOffset(CGVector(dx: -230, dy: 0)))
+        XCTAssertFalse(shows("11,8"))
+        tap("confirmWidth")
+        XCTAssertTrue(confirm.label.contains("Vẫn ghi"))
+        capture("doubt")
+        tap("confirmWidth")
+        XCTAssertTrue(confirm.label.contains("út"))
     }
 
     func testHandsStayUpright() {
@@ -131,9 +154,14 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(direction.label.contains("dưới"))
         tap("turnThumb")
         XCTAssertTrue(direction.label.contains("trái"))
-        tap("arrow.up")
-        XCTAssertTrue(app.buttons["centerGuide"].isEnabled)
-        tap("centerGuide")
+        let edge = app.descendants(matching: .any)["edgeFirst"].firstMatch
+        XCTAssertTrue(edge.waitForExistence(timeout: 3))
+        let start = edge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 60)))
+        XCTAssertFalse(shows("14,0"))
+        tap("resetGuide")
+        XCTAssertTrue(shows("14,0"))
+        XCTAssertFalse(app.buttons["resetGuide"].exists)
         capture("thumb-left")
         tap("confirmWidth")
         XCTAssertFalse(app.buttons["turnThumb"].exists)
@@ -146,12 +174,7 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(direction.label.contains("phải"))
         capture("thumb-right")
         tap("turnThumb")
-        tap("confirmWidth")
-        tap("shiftLeft")
-        XCTAssertTrue(app.buttons["centerGuide"].isEnabled)
-        tap("centerGuide")
-        XCTAssertFalse(app.buttons["centerGuide"].isEnabled)
-        for _ in 0..<4 { tap("confirmWidth") }
+        for _ in 0..<5 { tap("confirmWidth") }
         tap("finishArch")
         XCTAssertTrue(app.buttons["saveSession"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["saveSession"].isHittable)
@@ -267,7 +290,9 @@ final class ScreenSizingTests: XCTestCase {
         tap("closeRuler")
         tap("trialA")
         XCTAssertTrue(app.buttons["confirmWidth"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["shiftLeft"].exists)
+        // The first trial keeps the centre fixed, so it offers no edge pads.
+        XCTAssertFalse(app.descendants(matching: .any)["edgeFirst"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["widthWheel"].firstMatch.exists)
         for _ in 0..<9 { tap("confirmWidth") }
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Dao động")).firstMatch.waitForExistence(timeout: 8))
         capture("trial")

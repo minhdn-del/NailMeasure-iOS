@@ -27,7 +27,7 @@ struct SizingFlow: View {
     @AppStorage("screen.ai.remember") private var remember = false
     @AppStorage("screen.ai.profile") private var profileData = Data()
     @AppStorage("screen.ai.enabled") private var assisted = true
-    @State private var examples = [Int: TouchFit.Sample]()
+    @State private var examples = [Int: PersonalFit.Sample]()
     private enum Page { case measure, arch, results }
 
     var body: some View {
@@ -35,9 +35,10 @@ struct SizingFlow: View {
             if page == .measure {
                 if let unit = session.display.pointsPerMM, service.display == session.display {
                     NailSizerScreen(service: service, mode: session.mode, slot: slot, unit: unit,
-                        initial: engine.fingers[session.mode.targets[slot]%5].start,
-                        previous: session.latest(slot), cancel: close, back: back, engine: engine, record: record,
-                        fit: TouchFit(samples: examples.values.sorted { $0.target < $1.target }))
+                        previous: session.latest(slot),
+                        measured: Set(session.rows.filter { $0.screen != nil }.map(\.slot)),
+                        cancel: close, back: back, engine: engine, record: record,
+                        fit: PersonalFit(samples: examples.values.sorted { $0.target < $1.target }))
                 } else {
                     VStack {
                         Text("Cấu hình màn hình đã thay đổi. Hãy bắt đầu lại.").multilineTextAlignment(.center)
@@ -81,13 +82,18 @@ struct SizingFlow: View {
         }
         .onChange(of: session.id, initial: true) { _, _ in
             guard assisted, remember, !session.mode.trial else { return }
-            let savedSamples = TouchFit.Profile.restore(profileData, display: session.display, engine: engine)
+            let savedSamples = PersonalFit.Profile.restore(profileData, display: session.display, engine: engine)
             examples = Dictionary(uniqueKeysWithValues: savedSamples.map { ($0.target, $0) })
         }
         .onChange(of: saved) { _, savedNow in
             guard savedNow, assisted, remember, !session.mode.trial else { return }
-            let model = TouchFit.Profile(display: session.display, revision: engine.revision,
-                                         samples: Array(examples.values))
+            // Remember what was confirmed today, and keep earlier fingers this session did not visit.
+            var kept = examples.filter { $0.value.carried == true }
+            for row in session.rows {
+                if let width = row.screen { kept[row.target] = PersonalFit.Sample(target: row.target, width: width) }
+            }
+            let model = PersonalFit.Profile(display: session.display, revision: engine.revision,
+                                            samples: kept.values.map { PersonalFit.Sample(target: $0.target, width: $0.width) })
             if let data = try? JSONEncoder().encode(model) { profileData = data }
         }
         .confirmationDialog("Thoát khi chưa lưu?", isPresented: $finish, titleVisibility: .visible) {
@@ -110,7 +116,7 @@ struct SizingFlow: View {
         page = .measure
     }
     private func record(_ width: Double?, _ shift: Double, _ sideways: Bool, _ seconds: Double, _ eye: EyeReading,
-                        _ sample: TouchFit.Sample?, _ suggestion: Double?) {
+                        _ sample: PersonalFit.Sample?, _ suggestion: Double?) {
         let target = session.mode.targets[slot]
         let prior = session.latest(slot)
         session.record(slot: slot, width: width, shift: shift, sideways: sideways, elapsed: seconds,

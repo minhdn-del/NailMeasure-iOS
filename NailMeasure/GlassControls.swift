@@ -1,32 +1,35 @@
 import SwiftUI
 import UIKit
 
-// SwiftUI's DragGesture does not expose UITouch.majorRadius.
+// SwiftUI gestures cannot tell the resting fingertip from the hand that adjusts the caliper.
 private struct ContactSurface: UIViewRepresentable {
-    let unit: Double
-    let update: (CGPoint?, Double?) -> Void
+    let update: (CGPoint?) -> Void
 
     final class Sensor: UIView {
-        var unit = 0.0
-        var update: ((CGPoint?, Double?) -> Void)?
-        private func sample(_ touches: Set<UITouch>) {
-            guard let touch = touches.first, touch.type == .direct else { return }
-            var radius = TouchFit.radius(points: touch.majorRadius, tolerance: touch.majorRadiusTolerance, unit: unit)
-            #if targetEnvironment(simulator)
-            if ProcessInfo.processInfo.arguments.contains("--contact-fixture") { radius = 4.5 }
-            #endif
-            update?(touch.location(in: self), radius)
+        var update: ((CGPoint?) -> Void)?
+        // Only the first finger to land is the one being measured.
+        private weak var finger: UITouch?
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard finger == nil, let touch = touches.first(where: { $0.type == .direct }) else { return }
+            finger = touch
+            update?(touch.location(in: self))
         }
-        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { sample(touches) }
-        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { sample(touches) }
-        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { update?(nil, nil) }
-        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { update?(nil, nil) }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let finger, touches.contains(finger) else { return }
+            update?(finger.location(in: self))
+        }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { finish(touches) }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { finish(touches) }
+
+        private func finish(_ touches: Set<UITouch>) {
+            guard let finger, touches.contains(finger) else { return }
+            self.finger = nil
+            update?(nil)
+        }
     }
     func makeUIView(context: Context) -> Sensor { Sensor() }
-    func updateUIView(_ view: Sensor, context: Context) {
-        view.unit = unit
-        view.update = update
-    }
+    func updateUIView(_ view: Sensor, context: Context) { view.update = update }
 }
 
 /// The fingertip stays on the glass. The other hand operates the two large pads.
@@ -34,44 +37,62 @@ struct GlassControls: View {
     let guide: Placement
     @Binding var opening: Double
     @Binding var shift: Double
-    @Binding var fixed: Bool
     @Binding var activeEdge: Int?
+    // Whether the caliper already follows a fingertip.
+    let placed: Bool
+    let pads: Bool
+    let place: (Double) -> Void
+    let slide: (Double) -> Void
+    let lift: () -> Void
+    let edited: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @AppStorage("studio.haptics") private var haptics = true
-    let onLock: (Double, Double?) -> Void
-    let status: String?
-    let predicted: Bool
-    let explain: () -> Void
     @Environment(\.scenePhase) private var phase
-    @State private var anchor: CGPoint?
-    @State private var radii: [Double] = []
+    @AppStorage("studio.haptics") private var haptics = true
+    @State private var spot: CGPoint?
+    @State private var held = false
     @State private var progress = 0.0
-    @State private var centered = false
+    @State private var caught = 0
 
     private var sideways: Bool { guide.entry != .bottom }
-    private var candidate: CGPoint? { fixed || phase != .active ? nil : anchor }
+    private var nail: CGPoint {
+        let along = guide.tip + 8.5 * guide.unit
+        switch guide.entry {
+        case .bottom: return CGPoint(x: guide.center, y: along)
+        case .left: return CGPoint(x: guide.depth - along, y: guide.center)
+        case .right: return CGPoint(x: along, y: guide.center)
+        }
+    }
 
-    private func track(_ point: CGPoint?, radius: Double?) {
-        guard !fixed, phase == .active, let point, guide.suggestedShift(at: point) != nil else {
-            anchor = nil
-            radii = []
+    private func track(_ point: CGPoint?) {
+        guard phase == .active, let point, let mm = guide.suggestedShift(at: point) else {
+            if held { lift() }
+            held = false
+            spot = nil
             return
         }
-        if let last = anchor, hypot(point.x - last.x, point.y - last.y) < guide.unit * 0.9 {
-            if radii.count >= 16 { radii.removeFirst() }
-        } else {
-            anchor = point
-            radii = []
+        if held {
+            slide(mm)
+        } else if spot.map({ hypot(point.x - $0.x, point.y - $0.y) >= guide.unit * 0.9 }) ?? true {
+            spot = point
         }
-        if let radius { radii.append(radius) } else { radii = [] }
     }
 
     var body: some View {
         ZStack {
-            ContactSurface(unit: guide.unit, update: track)
+            ContactSurface(update: track)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityHidden(true)
-            if let p = candidate {
+            if !placed && spot == nil && !reduced {
+                // Invites the fingertip until the first contact.
+                Circle().stroke(Color.nailMint.opacity(0.55), lineWidth: 1.5)
+                    .frame(width: 15 * guide.unit, height: 15 * guide.unit)
+                    .phaseAnimator([false, true]) { ring, wide in
+                        ring.scaleEffect(wide ? 1.5 : 0.92).opacity(wide ? 0 : 0.9)
+                    } animation: { wide in wide ? Animation.easeOut(duration: 1.25) : Animation.linear(duration: 0.01) }
+                    .position(nail)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            if let p = spot {
                 Circle().stroke(.white.opacity(0.2), lineWidth: 3)
                     .overlay {
                         Circle().trim(from: 0, to: reduced ? 1 : progress)
@@ -83,53 +104,31 @@ struct GlassControls: View {
                     .frame(width: 112, height: 112).position(p)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
-            ForEach(0..<2, id: \.self) { edge in
-                EdgePad(edge: edge, sideways: sideways, opening: $opening, shift: $shift,
-                        fixed: $fixed, activeEdge: $activeEdge)
-                    .position(padPosition(edge))
-            }
-            if let status {
-                Button(action: explain) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "sparkles")
-                            .symbolEffect(.bounce, value: predicted && !reduced)
-                        Text(status).monospacedDigit()
-                    }
-                    .font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
-                    .foregroundStyle(predicted ? Color.nailInk : .white)
-                    .padding(.horizontal, 8).frame(height: 36)
-                    .background {
-                        Capsule().fill(.linearGradient(colors: predicted ? [.nailMint, .cyan] :
-                            [Color(red: 0.18, green: 0.15, blue: 0.34), Color(red: 0.1, green: 0.19, blue: 0.26)],
-                            startPoint: .leading, endPoint: .trailing))
-                            .overlay(Capsule().stroke(.white.opacity(0.24)))
-                            .shadow(color: predicted ? .nailMint.opacity(0.24) : .clear, radius: 12)
-                    }
-                    .frame(width: sideways ? 116 : min(128, guide.breadth - 192), height: 46)
-                    .contentShape(Rectangle())
+            if pads {
+                ForEach(0..<2, id: \.self) { edge in
+                    EdgePad(edge: edge, sideways: sideways, opening: $opening, shift: $shift,
+                            activeEdge: $activeEdge, edited: edited)
+                        .position(padPosition(edge))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(status)
-                .accessibilityIdentifier("touchFitStatus")
-                .accessibilityHint("Tìm hiểu cách AI gợi ý độ mở")
-                .position(x: sideways ? padPosition(0).x : guide.breadth/2,
-                          y: sideways ? guide.breadth/2 : padPosition(0).y)
             }
         }
-        .task(id: candidate) {
+        .task(id: spot) {
             progress = 0
-            guard let p = candidate, let mm = guide.suggestedShift(at: p) else { return }
-            if !reduced { withAnimation(.linear(duration: 0.38)) { progress = 1 } }
-            do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
-            guard !Task.isCancelled, !fixed, phase == .active, anchor == p else { return }
-            onLock(mm, TouchFit.stableRadius(radii))
-            anchor = nil
-            radii = []
-            centered.toggle()
+            guard let p = spot, let mm = guide.suggestedShift(at: p) else { return }
+            if !reduced { withAnimation(.linear(duration: 0.3)) { progress = 1 } }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            guard !Task.isCancelled, phase == .active, spot == p else { return }
+            held = true
+            place(mm)
+            caught += 1
+            spot = nil
         }
-        .onChange(of: phase) { _, _ in anchor = nil; radii = [] }
-        .onChange(of: fixed) { _, _ in anchor = nil; radii = [] }
-        .sensoryFeedback(.alignment, trigger: centered) { _, _ in haptics }
+        .onChange(of: phase) { _, _ in
+            if held { lift() }
+            held = false
+            spot = nil
+        }
+        .sensoryFeedback(.alignment, trigger: caught) { _, _ in haptics }
     }
 
     private func padPosition(_ edge: Int) -> CGPoint {
@@ -148,8 +147,8 @@ private struct EdgePad: View {
     let sideways: Bool
     @Binding var opening: Double
     @Binding var shift: Double
-    @Binding var fixed: Bool
     @Binding var activeEdge: Int?
+    let edited: () -> Void
     @State private var origin: EdgeFit?
     @GestureState private var dragging = false
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -163,13 +162,19 @@ private struct EdgePad: View {
         VStack(spacing: 4) {
             Image(systemName: sideways ? "arrow.up.and.down" : "arrow.left.and.right")
                 .font(.headline)
+                .symbolEffect(.bounce, value: selected && !reduced)
             Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.65)
         }
         .foregroundStyle(selected ? Color.nailInk : Color.nailMint)
-        .frame(width: 82, height: 62)
-        .background(selected ? Color.nailMint : Color.nailMint.opacity(0.09), in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.nailMint.opacity(0.32)))
-        .scaleEffect(selected && !reduced ? 1.05 : 1)
+        .frame(width: 86, height: 64)
+        .background {
+            if selected { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.nailMint) }
+        }
+        .studioGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: true,
+                     fallback: Color.nailMint.opacity(0.09))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.nailMint.opacity(0.32)))
+        .shadow(color: Color.nailMint.opacity(selected ? 0.35 : 0), radius: 12)
+        .scaleEffect(selected && !reduced ? 1.06 : 1)
         .animation(reduced ? nil : .spring(response: 0.22, dampingFraction: 0.86), value: selected)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
@@ -203,8 +208,9 @@ private struct EdgePad: View {
     private func move(from start: EdgeFit?, by travel: Double) {
         guard let start else { return }
         let result = start.moving(first: edge == 0, sideways: sideways, travelMM: travel)
-        fixed = true
+        guard result.width != opening || result.shift != shift else { return }
         opening = result.width
         shift = result.shift
+        edited()
     }
 }
