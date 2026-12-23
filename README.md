@@ -8,6 +8,8 @@
 
 **Tiếp nhận phát triển** · [Bắt đầu với Claude](CLAUDE.md) · [Bản đồ mã nguồn và việc còn mở](docs/0.11.0-23/BAN-GIAO.md) · [Kiểm chứng trên iPhone](docs/0.11.0-23/THU-IPHONE.md) · [CI và IPA](docs/0.11.0-23/CI-IPA.md)
 
+**[0.12.0 (24) · Quét LiDAR theo nhóm mẫu khớp nhau](docs/0.12.0-24/RELEASE.md)** · Giữ máy cách móng khoảng 30 cm và chờ đủ 4 đèn xanh. Khi chưa đo được, mở **Cách quét** để xem và sao chép báo cáo. Chưa thử trên iPhone thật.
+
 **[0.11.0 (23) · Sổ móng và tự chụp](docs/0.11.0-23/RELEASE.md) · iPhone từ iOS 17.** Đặt máy nằm phẳng, chọn tay và giữ ngón trên hình móng. Căn hai ngón mẫu để AI gợi ý cho các ngón tiếp theo. Hãy kiểm tra hai mép trước khi xác nhận. Chế độ này không cần camera hay LiDAR.
 
 ## Sổ móng
@@ -64,31 +66,35 @@ Các lựa chọn trong **Đo bằng camera** cần iPhone có LiDAR phía sau. 
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.11.0-23.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.11.0 (23)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.12.0-24.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.12.0 (24)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
 
-## Quét từng móng bằng LiDAR · 0.11.0 (23)
+## Quét từng móng bằng LiDAR · 0.12.0 (24)
 
 | Căn móng | Giữ yên | Xác nhận khi thiếu thông tin về ngón | Thiếu độ sâu |
 |---|---|---|---|
-| ![Khung hình móng](docs/0.11.0-23/scan-0.png) | ![Hai mép và số mẫu](docs/0.11.0-23/scan-1.png) | ![Ảnh dừng để kiểm tra](docs/0.11.0-23/scan-3.png) | ![Thiếu điểm đo](docs/0.11.0-23/scan-4.png) |
+| ![Khung hình móng](docs/0.12.0-24/scan-0.png) | ![Hai mép và đèn mẫu](docs/0.12.0-24/scan-1.png) | ![Ảnh dừng để kiểm tra](docs/0.12.0-24/scan-3.png) | ![Thiếu điểm đo](docs/0.12.0-24/scan-4.png) |
 
-Các hình trên dùng ngón tay và dữ liệu mô phỏng. [Giao diện vòng tròn của bản 20](docs/0.10.0-20/scan-1.png) đã được thay thế.
+Các hình trên dùng ngón tay và dữ liệu mô phỏng. Xem [giao diện bản 23](docs/0.11.0-23/scan-1.png) và [vòng tròn của bản 20](docs/0.10.0-20/scan-1.png) để so sánh.
 
-1. Chọn **Quét một móng** hoặc **Quét 10 móng**. Úp tay lên bàn, hướng đầu ngón lên trên, giữ máy cách móng khoảng 25 cm. Đưa móng vào giữa khung nét đứt. Khung này chỉ gợi ý vị trí.
-2. Giữ yên. Khoảng cách ở góc trái do LiDAR đọc ở giữa ảnh. Khi có mẫu hợp lệ, hai chấm xanh lớn đánh dấu bề ngang, hai chấm nhỏ chỉ đầu và gốc. Phần trăm biểu thị tiến độ tự chụp. Bộ đếm 0–4 cho biết số mẫu đo hợp lệ. Dữ liệu không ổn định sẽ làm bộ đếm bắt đầu lại.
-3. Khi đủ 4 mẫu chính diện, ứng dụng lưu nếu đã xác định đúng bàn tay và ngón. Nếu hỏi lại tên ngón, kiểm tra ảnh và vị trí các chấm rồi chọn **Đúng ngón, lưu số đo** hoặc **Quét lại**. Có thể tắt hướng dẫn bằng biểu tượng loa, tắt rung trong **Tùy chọn**.
-4. Khi viền rõ và nằm yên khoảng 0,85 giây nhưng chưa đủ mẫu đo, máy tự chụp ảnh có độ sâu để kiểm tra. Có thể bấm **Chụp móng này** ngay trong lúc quét. Kiểm tra hoặc đặt lại bốn mốc trên ảnh rồi bấm **Lưu**. Chụp thủ công vẫn cần ảnh có độ sâu hợp lệ. Ảnh chỉ dùng tạm trên máy. Nếu LiDAR không gửi dữ liệu, mở lại camera hoặc quay về đo trên màn hình.
-5. Chọn **Bỏ qua** khi cần. Ở trang kết quả, bấm **Quét bổ sung** cho ngón thiếu hoặc chạm số đo để quét lại và nhập số đối chứng. Lần quét lại thành công tạo dòng mới trong lịch sử.
+1. Chọn **Quét một móng** hoặc **Quét 10 móng**. Úp tay lên bàn, hướng đầu ngón lên trên, giữ máy cách móng khoảng 30 cm. Đưa móng vào giữa khung nét đứt. Khung này chỉ gợi ý vị trí.
+2. Nhìn thẻ khoảng cách ở góc trên bên trái. Chấm trắng nằm trong vạch sáng là đang ở khoảng đo được, từ 22 đến 42 cm. Chấm cam là quá gần hoặc quá xa.
+3. Giữ yên. Hai chấm xanh lớn đánh dấu bề ngang, hai chấm nhỏ chỉ đầu và gốc. Mỗi đèn xanh là một mẫu khớp với các mẫu trước, kèm một nhịp rung nhẹ. Một khung hình lỗi không làm mất các mẫu đã có. Mẫu cũ hơn 2,4 giây tự hết hạn.
+4. Khi đủ 4 mẫu khớp nhau, ứng dụng lưu nếu đã xác định đúng bàn tay và ngón, và hiện thẻ **Ngang thẳng · Dài** trên khung hình. Nếu hỏi lại tên ngón hoặc báo **Kiểm tra hai chấm xanh**, xem ảnh dừng rồi chọn **Đúng ngón, lưu số đo** hoặc **Quét lại**. Có thể tắt hướng dẫn bằng biểu tượng loa, tắt rung trong **Tùy chọn**.
+5. Khi viền rõ và nằm yên khoảng 0,85 giây nhưng chưa đủ mẫu, máy tự chụp ảnh có độ sâu để kiểm tra. Có thể bấm **Chụp móng này** ngay trong lúc quét. Kiểm tra hoặc đặt lại bốn mốc trên ảnh rồi bấm **Lưu**. Ảnh chỉ dùng tạm trên máy.
+6. Nếu chưa đo được, chạm **Cách quét**. Mục **Lượt quét vừa rồi** đếm số khung hình bị loại theo từng lý do. Bấm **Sao chép báo cáo** để gửi khi cần hỗ trợ. Báo cáo không chứa ảnh.
+7. Chọn **Bỏ qua** khi cần. Ở trang kết quả, bấm **Quét bổ sung** cho ngón thiếu hoặc chạm số đo để quét lại và nhập số đối chứng. Lần quét lại thành công tạo dòng mới trong lịch sử.
 
 ### Cách tính trong chế độ quét
 
-- Mỗi mẫu dùng video và độ sâu tuyệt đối cùng thời điểm. Khung mất, thiếu hiệu chuẩn hoặc không khớp tỉ lệ bị bỏ qua. Tham khảo [cách đồng bộ của Apple](https://developer.apple.com/documentation/avfoundation/capturing-depth-using-the-lidar-camera).
+- Mỗi mẫu dùng video và độ sâu cùng thời điểm. Khung mất, thiếu hiệu chuẩn hoặc không khớp tỉ lệ bị bỏ qua. Tham khảo [cách đồng bộ của Apple](https://developer.apple.com/documentation/avfoundation/capturing-depth-using-the-lidar-camera).
 - Vision dùng toàn cảnh để nhận bàn tay và khớp. Ứng dụng chọn vùng vuông ở giữa theo ngón, khoảng cách và tiêu cự để mô hình tìm viền. Các mốc được đưa về tọa độ gốc trước khi đo. Ảnh màu được kiểm tra độ sáng, phản chiếu và tương phản tại biên.
-- Mặt phẳng khớp với vùng sâu giữa móng chỉ dùng để ước tính hướng nghiêng. Bốn khung chính diện phải có khoảng biến thiên ngang tối đa 0,45 mm và dọc tối đa 0,60 mm. Chỉ lấy mẫu chính diện. Không cần lăn ngón. Các ngưỡng thử nghiệm này kiểm tra độ ổn định, không biểu thị sai số với thước.
-- Kết quả là trung vị riêng cho hai kích thước chính diện. Với các dòng `Quét video`, cột `samples` là số điểm sâu ít nhất và `p90_p10_mm` là độ phân tán lớn nhất trong nhóm chính diện. Ảnh chụp bằng nút trong khi quét lưu với nhãn `Ảnh quét đã xác nhận`.
+- LiDAR chỉ có vài trăm điểm đo thật cho cả khung hình. Ứng dụng dùng nó để lấy khoảng cách tới đầu ngón, ưu tiên vùng giữa móng. Khi giữa móng thiếu điểm, ứng dụng lấy bề mặt gần nhất của chính đầu ngón sát quanh móng và ghi `nearby` vào cột `depth_source`. Mặt bàn phía sau không được dùng.
+- Các mẫu được so với nhau trong 2,4 giây. Hai mẫu khớp khi bề ngang lệch tối đa 0,30 mm, chiều dài 0,45 mm và khoảng cách 8 mm. Cần 4 mẫu khớp và chúng phải chiếm ít nhất hai phần ba số mẫu. Các ngưỡng thử nghiệm này kiểm tra độ ổn định, không biểu thị sai số với thước.
+- Nghiêng sang hai bên quá khoảng 11° bị loại vì làm hẹp bề ngang. Đầu ngón chúc xuống tới khoảng 27° vẫn nhận, chiều dài khi đó ngắn hơn thực tế. Khi không ước tính được độ nghiêng, mẫu vẫn được nhận và báo cáo ghi lại.
+- Kết quả là trung vị riêng cho hai kích thước. Với các dòng `Quét video`, cột `samples` là số điểm sâu ít nhất và `p90_p10_mm` là độ phân tán lớn nhất trong nhóm. Ảnh chụp bằng nút trong khi quét lưu với nhãn `Ảnh quét đã xác nhận`.
 
 ## Đo theo hình hướng dẫn
 
