@@ -1,20 +1,31 @@
 import SwiftUI
 import PhotosUI
 import AVFoundation
+import CoreMotion
 
-struct CaptureMeter: View {
-    let value: Double
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    var body: some View {
-        HStack(spacing:10) {
-            GeometryReader { proxy in
-                Capsule().fill(Color.white.opacity(0.24)).overlay(alignment:.leading) {
-                    Capsule().fill(Color.nailMint).frame(width:proxy.size.width*min(1,max(0,value)))
-                }
-            }.frame(height:7)
-            Text("\(Int(value*100))%").monospacedDigit().font(.footnote.bold()).foregroundStyle(.white)
-        }.animation(reduced ? nil : .easeOut(duration:0.14),value:value)
-            .accessibilityElement(children:.combine).accessibilityLabel("Tự chụp").accessibilityValue("\(Int(value*100))%")
+/// How far the phone leans from upright while its back camera looks along a finger.
+@MainActor
+final class PhoneLevel: ObservableObject {
+    // Whole degrees. Unknown on a device without motion sensors and in the Simulator.
+    @Published private(set) var lean: Double?
+    private let motion = CMMotionManager()
+
+    func start() {
+        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+        motion.deviceMotionUpdateInterval = 0.2
+        motion.startDeviceMotionUpdates(to: .main) { [weak self] sample, _ in
+            let z = sample?.gravity.z
+            Task { @MainActor [weak self] in
+                guard let self, self.motion.isDeviceMotionActive, let z else { return }
+                let now = ArchProfile.lean(gravity: z).rounded()
+                if self.lean != now { self.lean = now }
+            }
+        }
+    }
+
+    func stop() {
+        motion.stopDeviceMotionUpdates()
+        lean = nil
     }
 }
 
@@ -22,7 +33,9 @@ struct NailPhotoCamera: View {
     let target: Int
     let finish: (UIImage?) -> Void
     @StateObject private var camera = Camera(arch:true)
+    @StateObject private var tilt = PhoneLevel()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("studio.haptics") private var haptics = true
     @State private var hold = CaptureHold()
     @State private var fraction = 0.0
@@ -31,40 +44,92 @@ struct NailPhotoCamera: View {
     private var canShoot: Bool {
         phase == .active && camera.ready && !camera.busy && camera.error == nil && camera.archImage == nil
     }
+    // Looking down on the nail lowers its curve, so the shutter waits for an upright phone.
+    private var leaning: Bool { (tilt.lean ?? 0) > ArchProfile.steady }
+    private var symbol: String {
+        if camera.busy { return "camera.aperture" }
+        if leaning { return "level" }
+        return fraction > 0 ? "checkmark.circle.fill" : "viewfinder"
+    }
+    private var title: String {
+        if camera.busy { return "Đang chụp…" }
+        return leaning ? "Dựng máy thẳng đứng" : hint
+    }
+    private var detail: String {
+        if leaning, let lean = tilt.lean {
+            return "Máy đang nghiêng \(Int(lean))°. Nhìn chếch xuống làm vòm trông thấp hơn thật."
+        }
+        return "Mặt móng ở trên, nền trơn khác màu ngón. Để ống kính ngang tầm đầu ngón, chỉ thấy mép móng."
+    }
+
+    private func viewfinder(_ side: CGFloat) -> some View {
+        let lit = fraction > 0
+        return ZStack {
+            Color.black
+            if camera.ready {
+                LivePreview(session:camera.session,fill:true).scaleEffect(1/Camera.archFraction)
+                Path { path in
+                    path.move(to:CGPoint(x:side*0.28,y:side*0.55))
+                    path.addQuadCurve(to:CGPoint(x:side*0.72,y:side*0.55),
+                                      control:CGPoint(x:side/2,y:side*0.31))
+                }.stroke(lit ? Color.nailMint : .white,
+                         style:StrokeStyle(lineWidth:3,lineCap:.round,dash:[7,5])).shadow(radius:2)
+            }
+            if let issue = camera.error {
+                VStack {
+                    Text(issue)
+                    Button("Thử lại") { camera.open() }.buttonStyle(.borderedProminent)
+                }.padding().background(.black.opacity(0.8))
+            } else if !camera.ready || camera.busy { ProgressView().tint(.white) }
+        }
+        .viewfinderFrame(side,lit:lit)
+        .overlay(alignment:.topLeading) {
+            // The same chip as the distance on the scanner. The bright band is the upright range.
+            if let lean = tilt.lean, camera.ready {
+                GaugeChip(text:"Nghiêng \(Int(lean))°",value:lean,place:lean/40,
+                          band:0...ArchProfile.steady/40,good:!leaning)
+                    .studioGlass(in:Capsule(),fallback:.black.opacity(0.60)).padding(14)
+            }
+        }
+        .animation(reduced ? nil : .easeOut(duration:0.16),value:lit)
+    }
+
+    private var status: some View {
+        VStack(spacing:6) {
+            HStack(alignment:.firstTextBaseline,spacing:9) {
+                Image(systemName:symbol).font(.title3.weight(.semibold))
+                    .foregroundStyle(leaning ? Color.orange : (fraction > 0 ? Color.nailMint : Color.petal))
+                    .contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
+                Text(title).font(.title2.bold())
+                    .fixedSize(horizontal:false,vertical:true)
+            }
+            Text(detail)
+                .font(.callout).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal:false,vertical:true)
+                .frame(minHeight:42)
+        }
+        .padding(.horizontal,8).accessibilityElement(children:.combine)
+        .animation(reduced ? nil : .snappy(duration:0.22),value:title)
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let side = min(proxy.size.width-34,max(185,proxy.size.height*0.52))
             ScrollView {
-                VStack(spacing:16) {
-                    HStack {
-                        Button("Đóng") { finish(nil) }.frame(minHeight:44)
-                        Spacer()
-                        Manicure(hand:target/5,fingers:[target%5]).frame(width:59,height:70)
-                        Text(NailTarget.all[target].title).font(.headline)
-                        Spacer()
+                VStack(spacing:12) {
+                    HStack(spacing:8) {
+                        Button { finish(nil) } label: { RoundGlyph(name:"xmark") }
+                            .buttonStyle(.plain).accessibilityLabel("Đóng")
+                        FingerBanner(target:target,note:"Chụp vòm móng").frame(maxWidth:.infinity)
+                        Color.clear.frame(width:46,height:46)
                     }
-                    ZStack {
-                        Color.black
-                        if camera.ready {
-                            LivePreview(session:camera.session,fill:true).scaleEffect(1/Camera.archFraction)
-                            Path { path in
-                                path.move(to:CGPoint(x:side*0.28,y:side*0.55))
-                                path.addQuadCurve(to:CGPoint(x:side*0.72,y:side*0.55),
-                                                  control:CGPoint(x:side/2,y:side*0.31))
-                            }.stroke(fraction > 0 ? Color.nailMint : .white,
-                                     style:StrokeStyle(lineWidth:3,lineCap:.round,dash:[7,5])).shadow(radius:2)
-                        }
-                        if let issue = camera.error {
-                            VStack {
-                                Text(issue)
-                                Button("Thử lại") { camera.open() }.buttonStyle(.borderedProminent)
-                            }.padding().background(.black.opacity(0.8))
-                        } else if !camera.ready || camera.busy { ProgressView().tint(.white) }
-                    }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:24))
-                    if automatic && camera.canTrack { CaptureMeter(value:fraction).frame(width:side-10) }
-                    Text(camera.busy ? "Đang chụp…" : hint).font(.headline)
-                    Text("Hướng đầu ngón vào camera, mặt móng ở trên. Dùng nền trơn tương phản với ngón.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    viewfinder(side)
+                    if automatic && camera.canTrack {
+                        HStack(spacing:10) {
+                            Text("Tự chụp").font(.footnote.bold()).foregroundStyle(Color.petal)
+                            CaptureMeter(value:fraction)
+                        }.frame(width:side-12)
+                    }
+                    status
                     Button { camera.capture(filtered:false) } label: {
                         Label("Chụp ngay",systemImage:"camera.fill")
                     }.buttonStyle(StudioButton()).disabled(!canShoot)
@@ -74,19 +139,21 @@ struct NailPhotoCamera: View {
                 }.padding(16).frame(maxWidth:.infinity,minHeight:proxy.size.height)
             }
         }
-        .multilineTextAlignment(.center).background(StudioBackground())
+        .multilineTextAlignment(.center).foregroundStyle(.white).background(StudioBackground())
+        .preferredColorScheme(.dark)
         .onChange(of:phase,initial:true) { _,state in
             hold = CaptureHold()
             fraction = 0
-            if state == .active { camera.open() } else { camera.stop() }
+            if state == .active { camera.open(); tilt.start() } else { camera.stop(); tilt.stop() }
         }
-        .onDisappear { camera.stop() }
+        .onDisappear { camera.stop(); tilt.stop() }
+        .onChange(of:leaning) { _,_ in hold = CaptureHold(); fraction = 0 }
         .onChange(of:automatic) { _,_ in hold = CaptureHold(); fraction = 0 }
         .onChange(of:camera.archImage) { _,image in if let image { finish(image) } }
         .task(id:camera.archFrame?.time) {
             guard canShoot, let frame = camera.archFrame else { return }
             let fresh = ProcessInfo.processInfo.systemUptime-frame.time < 0.5
-            let contour = fresh && automatic ? frame.contour : nil
+            let contour = fresh && automatic && !leaning ? frame.contour : nil
             fraction = hold.update(center:contour?.center,width:contour?.span ?? 0,at:frame.time)
             hint = frame.issue?.message(for:NailTarget.all[target]) ??
                 (contour == nil ? "Căn vòm móng theo nét đứt" : "Giữ yên để tự chụp")
@@ -98,11 +165,51 @@ struct NailPhotoCamera: View {
     }
 }
 
+/// Where a photographed curve lies among the three drawings, like the distance strip of the scanner.
+struct ArchGauge: View {
+    let level: Double
+    // Name and level of each drawing, flattest first.
+    let marks: [(name: String, level: Double)]
+    let warn: Bool
+    // Larger type leaves no room for names under the ticks.
+    var named = true
+    var body: some View {
+        Canvas { ctx, size in
+            guard let first = marks.first?.level, let last = marks.last?.level, last > first else { return }
+            // One and a half steps of room on either side. A curve further out stops at the end.
+            let step = (last - first) / 2
+            let low = first - 1.5*step, span = last - first + 3*step
+            func x(_ value: Double) -> CGFloat { size.width * CGFloat(min(1, max(0, (value - low) / span))) }
+            ctx.fill(Path(roundedRect: CGRect(x: 0, y: 7, width: size.width, height: 5), cornerRadius: 2.5),
+                     with: .color(.white.opacity(0.22)))
+            ctx.fill(Path(roundedRect: CGRect(x: x(first), y: 7, width: x(last) - x(first), height: 5), cornerRadius: 2.5),
+                     with: .color(.white.opacity(0.6)))
+            for mark in marks {
+                let place = x(mark.level)
+                ctx.fill(Path(CGRect(x: place - 0.75, y: 3, width: 1.5, height: 13)), with: .color(.white.opacity(0.9)))
+                if named {
+                    let label: Text = Text(mark.name).font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                    ctx.draw(label, at: CGPoint(x: place, y: 27))
+                }
+            }
+            let dot = CGRect(x: x(level) - 6, y: 3.5, width: 12, height: 12)
+            ctx.fill(Path(ellipseIn: dot), with: .color(warn ? .orange : .nailMint))
+            ctx.stroke(Path(ellipseIn: dot), with: .color(.black.opacity(0.7)), lineWidth: 1.5)
+        }
+        .frame(height: named ? 36 : 20).accessibilityHidden(true)
+    }
+}
+
 struct CurvatureScanScreen: View {
     let target: Int
     let flat: Double
+    // Compares a photographed curve with the three drawings. A record under older rules has none.
+    var engine: NailSizingEngine?
     let apply: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var type
     @State private var photo: UIImage?
     @State private var selection: PhotosPickerItem?
     @State private var camera = false
@@ -115,65 +222,92 @@ struct CurvatureScanScreen: View {
     @State private var points: [CGPoint] = []
     @State private var selected = 0
     @State private var demo = false
+    // A curve that already drew one warning.
+    @State private var doubt: Double?
+    @State private var ticks = 0
+    @State private var alarm = 0
     @AppStorage("studio.haptics") private var haptics = true
 
+    private var alpha: Double? { try? ArchProfile.ratio(points) }
+    private var level: Double? { alpha.flatMap { engine?.level(alpha: $0, finger: target % 5) } }
+    private var unusual: Bool { level.map { engine?.unusual($0) ?? false } ?? false }
+    private var doubtful: Bool {
+        guard let doubt, let alpha else { return false }
+        return abs(doubt - alpha) < 0.004
+    }
+
     var body: some View {
-        NavigationStack {
-            GeometryReader { proxy in
-                let side = min(proxy.size.width-32, max(245, proxy.size.height*0.50))
-                ScrollView {
-                    VStack(spacing: 14) {
-                        HStack(spacing: 12) {
-                            Manicure(hand: target / 5, fingers: [target % 5])
-                                .frame(width: 70, height: 82).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(NailTarget.all[target].title).font(.headline)
-                                Text("Móng có dấu tích").font(.subheadline).foregroundStyle(Color.petal)
-                            }
-                        }.accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("archFinger")
-                        if photo != nil || demo {
-                            viewport(side: side)
-                            if marking { markers(side: side) } else { adjustments }
-                            Button("Chọn ảnh khác") { reset() }.frame(minHeight: 40)
-                        } else {
-                            instructions
-                        }
-                    }.padding(.horizontal, 16).padding(.vertical, 10)
-                        .frame(maxWidth: .infinity)
-                }.scrollBounceBehavior(.basedOnSize)
+        GeometryReader { proxy in
+            let side = min(proxy.size.width-32, max(245, proxy.size.height*0.50))
+            ScrollView {
+                VStack(spacing: 12) {
+                    top
+                    if photo != nil || demo {
+                        viewport(side: side)
+                        if marking { markers(side: side) } else { adjustments }
+                    } else {
+                        instructions
+                    }
+                }.padding(.horizontal, 16).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+            }.scrollBounceBehavior(.basedOnSize)
+        }
+        .background(StudioBackground())
+        .fullScreenCover(isPresented: $camera) {
+            NailPhotoCamera(target: target) { image in
+                camera = false
+                // Framed as it was in the viewfinder, so the marks can go on at once.
+                if let image { photo = image; zoom = 1/Camera.archFraction; marking = true }
             }
-            .navigationTitle("Đo vòm móng").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } } }
-            .background(StudioBackground())
-            .fullScreenCover(isPresented: $camera) {
-                NailPhotoCamera(target: target) { image in
-                    camera = false
-                    if let image { photo = image; zoom = 1/Camera.archFraction }
-                }
+        }
+        .task(id: selection) {
+            guard let selection else { return }
+            loading = true
+            defer { loading = false }
+            guard let data = try? await selection.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data) else {
+                message = "Không đọc được ảnh. Hãy chọn ảnh khác."
+                return
             }
-            .task(id: selection) {
-                guard let selection else { return }
-                loading = true
-                defer { loading = false }
-                guard let data = try? await selection.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data) else {
-                    message = "Không đọc được ảnh. Hãy chọn ảnh khác."
-                    return
-                }
-                if !Task.isCancelled { photo = image }
+            if !Task.isCancelled { photo = image }
+        }
+        .preferredColorScheme(.dark).tint(.nailMint)
+        .sensoryFeedback(.selection, trigger: points.count) { old, new in haptics && new > old }
+        .sensoryFeedback(.selection, trigger: ticks) { _, _ in haptics }
+        .sensoryFeedback(.warning, trigger: alarm) { _, _ in haptics }
+        .sensoryFeedback(.success, trigger: photo != nil) { _, taken in haptics && taken }
+    }
+
+    // The same row as on the scanner and the glass: way out, finger in hand, options.
+    private var top: some View {
+        HStack(spacing: 8) {
+            Button { dismiss() } label: { RoundGlyph(name: "xmark") }
+                .buttonStyle(.plain).accessibilityLabel("Đóng").accessibilityIdentifier("closeProfile")
+            FingerBanner(target: target, note: "Đo vòm móng").frame(maxWidth: .infinity)
+                .accessibilityIdentifier("archFinger")
+            if photo != nil || demo {
+                Menu {
+                    if marking {
+                        Button { reframe() } label: { Label("Phóng và căn lại ảnh", systemImage: "plus.magnifyingglass") }
+                    }
+                    Button { reset() } label: { Label("Chọn ảnh khác", systemImage: "photo.on.rectangle") }
+                } label: { RoundGlyph(name: "ellipsis") }
+                    .accessibilityLabel("Tùy chọn ảnh").accessibilityIdentifier("profileOptions")
+            } else {
+                Color.clear.frame(width: 46, height: 46)
             }
-        }.preferredColorScheme(.dark).tint(.nailMint)
-            .sensoryFeedback(.selection, trigger: points.count) { old, new in haptics && new > old }
-            .sensoryFeedback(.success, trigger: photo != nil) { _, taken in haptics && taken }
+        }
     }
 
     private var instructions: some View {
         VStack(spacing: 16) {
-            ProfileDiagram().frame(width: 240, height: 112)
+            ProfileDiagram(numbered: true).frame(width: 240, height: 112)
             Text("Chụp ngang đầu móng").font(.title2.bold())
-            Text("Căn vòm vào khung và giữ yên để máy tự chụp. Hướng đầu ngón thẳng vào camera sau, mặt móng ở trên. Giữ hai mép và đỉnh vòm rõ nét. Nếu ảnh mờ, lùi máy rồi phóng ảnh ở bước sau.")
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                step("hand.raised", "Đặt bàn tay lên mép bàn, đầu ngón hướng vào camera sau")
+                step("level", "Dựng máy thẳng đứng, ống kính ngang tầm đầu ngón: chỉ thấy mép móng, không thấy mặt móng")
+                step("viewfinder", "Căn vòm theo nét đứt và giữ yên, máy tự chụp")
+            }.frame(maxWidth: 360, alignment: .leading)
             Button { requestCamera() } label: {
                 Label("Chụp đầu móng", systemImage: "camera")
             }.buttonStyle(StudioButton()).accessibilityIdentifier("captureProfile")
@@ -188,9 +322,16 @@ struct CurvatureScanScreen: View {
             #endif
             if loading { ProgressView() }
             if let message { Text(message).foregroundStyle(.yellow) }
-            Text("Chỉ lưu tỉ lệ vòm. Nếu không nhìn rõ đủ ba mốc, hãy dùng một trong ba mức vòm có sẵn.")
+            Text("Chỉ lưu tỉ lệ vòm, không lưu ảnh. Không rõ ba mốc thì dùng ba hình vòm có sẵn.")
                 .font(.footnote).foregroundStyle(.secondary)
         }.multilineTextAlignment(.center).disabled(loading)
+    }
+
+    private func step(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).foregroundStyle(Color.petal).frame(width: 26).accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }.font(.subheadline).multilineTextAlignment(.leading)
     }
 
     private func requestCamera() {
@@ -250,9 +391,9 @@ struct CurvatureScanScreen: View {
                 }
             }
         }
-        .frame(width: side, height: side)
-        .background(Color(white: 0.1), in: RoundedRectangle(cornerRadius: 14))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .background(Color(white: 0.1))
+        .viewfinderFrame(side, lit: alpha != nil)
+        .animation(reduced ? nil : .easeOut(duration: 0.16), value: alpha != nil)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 3)
             .updating($drag) { gesture, state, _ in
@@ -281,59 +422,126 @@ struct CurvatureScanScreen: View {
                 Slider(value: $zoom, in: 1...8).accessibilityLabel("Phóng ảnh")
                 Image(systemName: "plus.magnifyingglass")
             }.onChange(of: zoom) { _,_ in pan = limited(pan) }
-            Button("Đặt ba mốc") { marking = true }.buttonStyle(MintButton())
+            Button("Đặt ba mốc") { marking = true }.buttonStyle(StudioButton())
                 .accessibilityIdentifier("markProfile")
         }
     }
 
     @ViewBuilder private func markers(side: CGFloat) -> some View {
-        HStack(spacing: 10) {
+        // The numbers are those beside the marks. Choose one, then step it with the arrows.
+        HStack(spacing: 6) {
             ForEach(0..<3, id: \.self) { i in
-                Button(["1  Trái","2  Phải","3  Đỉnh"][i]) { selected = i }
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background((i == selected ? Color.nailMint : .white).opacity(i == selected ? 0.2 : 0.07),
-                                in: Capsule())
-                    .disabled(i > points.count)
+                Button { selected = i } label: {
+                    Text("\(i+1)").font(.subheadline.bold()).frame(width: 44, height: 44)
+                        .background((i == selected ? Color.nailMint : .white).opacity(i == selected ? 0.24 : 0.07),
+                                    in: Circle())
+                }
+                .buttonStyle(.plain).disabled(i > points.count)
+                .accessibilityLabel(["Mốc trái","Mốc phải","Mốc trên"][i])
+                .accessibilityAddTraits(i == selected ? .isSelected : [])
             }
+            Spacer(minLength: 4)
+            nudge("arrow.left", "Sang trái", -1, 0, side)
+            nudge("arrow.up", "Lên", 0, -1, side)
+            nudge("arrow.down", "Xuống", 0, 1, side)
+            nudge("arrow.right", "Sang phải", 1, 0, side)
         }
-        HStack(spacing: 8) {
-            Button("Căn ảnh") { marking = false; points = []; selected = 0 }
-            Spacer()
-            nudge("arrow.left", -1, 0, side)
-            nudge("arrow.up", 0, -1, side)
-            nudge("arrow.down", 0, 1, side)
-            nudge("arrow.right", 1, 0, side)
-        }
-        if let alpha = try? ArchProfile.ratio(points),
-           let factor = NailSizingEngine.curvatureFactor(height: alpha, chord: 1) {
-            Text("Cung ước tính  \(decimalMM(flat*factor)) mm")
-                .font(.headline.monospacedDigit())
-            Button("Áp dụng cho ngón này") { apply(alpha); dismiss() }
-                .buttonStyle(MintButton()).accessibilityIdentifier("applyProfile")
-            Text("Kính lúp 2,5× theo mốc đang chọn. Dùng mũi tên để chỉnh từng điểm.").font(.footnote).foregroundStyle(.secondary)
+        if let alpha, let factor = NailSizingEngine.curvatureFactor(height: alpha, chord: 1) {
+            reading(alpha, factor)
+            Button { confirm(alpha) } label: {
+                // The label changes meaning, so it switches at once instead of fading.
+                HStack {
+                    Text(doubtful ? "Vẫn áp dụng" : "Áp dụng cho ngón này").contentTransition(.identity)
+                    Image(systemName: doubtful ? "exclamationmark.triangle" : "checkmark")
+                        .contentTransition(.identity)
+                }
+                .transaction { $0.animation = nil }
+                .id(doubtful)
+            }.buttonStyle(StudioButton()).accessibilityIdentifier("applyProfile")
+            Text(doubtful ? "Khác xa cả ba hình vòm · Xem lại ba mốc hoặc bấm lần nữa"
+                 : "Kéo từng mốc đến khi đường xanh trùng mép trên của móng")
+                .font(.footnote).foregroundStyle(doubtful ? Color.orange : Color.secondary)
+                .multilineTextAlignment(.center).accessibilityIdentifier("profileHint")
         } else {
             Text(instruction).foregroundStyle(points.count == 3 ? Color.yellow : .white)
                 .multilineTextAlignment(.center)
         }
     }
 
+    // The number is read the way the opening is read on the glass, with the three drawings beside it.
+    private func reading(_ alpha: Double, _ factor: Double) -> some View {
+        let near = level.flatMap { value in engine.map { $0.nearest(value) } }
+        let drawings = engine.map { rules in
+            Arch.allCases.compactMap { arch in rules.curvature[arch.rawValue].map { (name: arch.short, level: $0) } }
+        } ?? []
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 14))
+        let length: String = decimalMM(flat*factor) + " mm"
+        var caption: String = "Vòm " + mm(alpha)
+        if let near { caption += " · gần hình " + near.short }
+        return layout {
+            VStack(alignment: type.isAccessibilitySize ? .center : .leading, spacing: 0) {
+                Text("Cung ước tính").font(.footnote.weight(.semibold)).foregroundStyle(Color.petal)
+                Text(length).font(.system(.largeTitle, design: .rounded).bold())
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    .contentTransition(.numericText(value: flat*factor))
+                    .foregroundStyle(doubtful ? Color.orange : Color.white)
+                    .animation(reduced ? nil : .snappy(duration: 0.18), value: alpha)
+            }
+            VStack(spacing: 2) {
+                if let level, !type.isAccessibilitySize, drawings.count == Arch.allCases.count {
+                    ArchGauge(level: level, marks: drawings, warn: unusual, named: type <= .large)
+                }
+                Text(caption)
+                    .font(.footnote.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(unusual ? Color.orange : Color.secondary)
+            }.frame(maxWidth: .infinity)
+        }
+        .frame(minHeight: 56)
+        .accessibilityElement(children: .combine).accessibilityIdentifier("profileReading")
+    }
+
+    private func reframe() {
+        marking = false
+        points = []
+        selected = 0
+        doubt = nil
+    }
+
+    private func confirm(_ alpha: Double) {
+        // One question for a curve far from all three drawings. A second tap keeps it.
+        if unusual && !doubtful {
+            doubt = alpha
+            alarm += 1
+            return
+        }
+        if haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        apply(alpha)
+        dismiss()
+    }
+
     private var instruction: String {
-        if points.count < 3 { return ["Chạm mép trái của móng.", "Chạm mép phải của móng.", "Chạm đỉnh vòm ở giữa."][points.count] }
+        if points.count < 3 {
+            return ["Chạm mép trái, chỗ móng gặp da.", "Chạm mép phải, chỗ móng gặp da.",
+                    "Chạm mép trên của móng, gần chính giữa."][points.count]
+        }
         do { _ = try ArchProfile.ratio(points) }
         catch let issue as ArchProfile.Issue { return issue.rawValue }
         catch { return "Kiểm tra lại ba điểm." }
         return ""
     }
 
-    private func nudge(_ icon: String, _ x: Double, _ y: Double, _ side: CGFloat) -> some View {
+    private func nudge(_ icon: String, _ name: String, _ x: Double, _ y: Double, _ side: CGFloat) -> some View {
         Button {
             guard points.indices.contains(selected) else { return }
             let p = points[selected]
-            points[selected] = CGPoint(x: min(1,max(0,p.x+x/side)), y: min(1,max(0,p.y+y/side)))
+            // Half a point at a time. The loupe shows the difference.
+            points[selected] = CGPoint(x: min(1,max(0,p.x+x/side/2)), y: min(1,max(0,p.y+y/side/2)))
+            ticks += 1
         } label: { Image(systemName: icon).frame(width: 44,height: 44) }
+            // Holding the arrow keeps stepping, as the plus and minus of the caliper do.
+            .buttonRepeatBehavior(.enabled)
             .disabled(!points.indices.contains(selected))
-            .accessibilityIdentifier("profile-" + icon)
+            .accessibilityLabel(name).accessibilityIdentifier("profile-" + icon)
     }
 
     private func reset() {
@@ -346,6 +554,7 @@ struct CurvatureScanScreen: View {
         pan = .zero
         marking = false
         message = nil
+        doubt = nil
     }
 }
 
@@ -372,15 +581,11 @@ private struct ProfileOverlay: View {
                 if let ratio = try? ArchProfile.ratio(points) {
                     let a = pts[0], b = pts[1]
                     let dx = b.x-a.x, dy = b.y-a.y
-                    // Render the same circular arc used by curvatureFactor.
+                    // The circle behind the number. It passes through all three marks.
                     var curve = Path()
                     for i in 0...80 {
                         let u = Double(i)/80
-                        var v = 0.0
-                        if ratio > 0.0001 {
-                            let radius = (0.25 + ratio*ratio)/(2*ratio)
-                            v = sqrt(max(0,radius*radius-(u-0.5)*(u-0.5))) - radius + ratio
-                        }
+                        let v = ArchProfile.height(ratio, at: u)
                         let p = CGPoint(x: a.x+u*dx+v*dy, y: a.y+u*dy-v*dx)
                         if i == 0 { curve.move(to: p) } else { curve.addLine(to: p) }
                     }
@@ -392,6 +597,13 @@ private struct ProfileOverlay: View {
                 ctx.stroke(circle, with: .color(.black.opacity(0.8)), lineWidth: 5)
                 ctx.stroke(circle, with: .color(i == selected ? .yellow : .nailMint), lineWidth: 2)
                 ctx.fill(Path(ellipseIn: CGRect(x: p.x-2,y: p.y-2,width: 4,height: 4)), with: .color(.white))
+                // Outside the nail, so the number never covers the edge being marked.
+                let aside: CGFloat = i == 0 ? -20 : (i == 1 ? 20 : 0)
+                let spot = CGPoint(x: min(side-10,max(10,p.x+aside)), y: max(10,i == 2 ? p.y-21 : p.y))
+                ctx.fill(Path(ellipseIn: CGRect(x: spot.x-9,y: spot.y-9,width: 18,height: 18)), with: .color(.black.opacity(0.55)))
+                let label: Text = Text("\(i+1)").font(.footnote.bold())
+                    .foregroundStyle(i == selected ? Color.yellow : Color.white)
+                ctx.draw(label, at: spot)
             }
         }
         .contentShape(Rectangle())
@@ -417,6 +629,8 @@ private struct ProfileOverlay: View {
 }
 
 private struct ProfileDiagram: View {
+    // The guide shows the order of the marks. The practice picture stays bare, like a photo.
+    var numbered = false
     var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
@@ -434,8 +648,12 @@ private struct ProfileDiagram: View {
             line.move(to: l)
             line.addQuadCurve(to: r, control: CGPoint(x: w/2, y: h*0.58-w*0.28))
             ctx.stroke(line, with: .color(.white), style: StrokeStyle(lineWidth: 6,lineCap: .round))
-            for p in [l,r,peak] {
+            for (i,p) in [l,r,peak].enumerated() {
                 ctx.fill(Path(ellipseIn: CGRect(x:p.x-5,y:p.y-5,width:10,height:10)),with:.color(.nailMint))
+                guard numbered else { continue }
+                let aside: CGFloat = i == 0 ? -14 : (i == 1 ? 14 : 0)
+                let label: Text = Text("\(i+1)").font(.caption.bold()).foregroundStyle(Color.white)
+                ctx.draw(label, at: CGPoint(x: p.x+aside, y: i == 2 ? p.y-15 : p.y))
             }
         }.accessibilityHidden(true)
     }

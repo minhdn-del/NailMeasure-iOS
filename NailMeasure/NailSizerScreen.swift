@@ -352,13 +352,14 @@ struct NailSizerScreen: View {
     private var header: some View {
         HStack(spacing: 6) {
             Button(action: back ?? cancel) {
-                Image(systemName: back == nil ? "xmark" : "chevron.left").frame(width: 44,height: 44)
+                // The same glass buttons as on the camera screens.
+                RoundGlyph(name: back == nil ? "xmark" : "chevron.left")
             }.accessibilityLabel(back == nil ? "Đóng" : "Quay lại").accessibilityIdentifier("previousFinger")
             Spacer(minLength: 0)
             Manicure(hand: target/5, fingers: [target%5])
                 .frame(width: 47, height: 55).accessibilityHidden(true)
             VStack(spacing: 3) {
-                Text(NailTarget.all[target].title).font(.headline)
+                Text(NailTarget.all[target].title).font(.system(.headline, design: .serif, weight: .semibold))
                 Text(progress)
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 if !mode.trial { marks }
@@ -371,7 +372,7 @@ struct NailSizerScreen: View {
                 Button("Không thấy mép • Bỏ qua") { confirm(nil) }
                 Button("Thoát lượt đo", role: .destructive, action: cancel)
             } label: {
-                Image(systemName: "ellipsis.circle").frame(width: 44,height: 44)
+                RoundGlyph(name: "ellipsis")
             }.accessibilityLabel("Tùy chọn đo")
         }
     }

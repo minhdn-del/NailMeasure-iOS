@@ -176,31 +176,13 @@ private struct SamplePips: View {
 // is inside the measuring range.
 private struct RangeChip: View {
     let cm: Int?
-    @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
-        HStack(spacing:9) {
-            Text(cm.map { "LiDAR · \($0) cm" } ?? "LiDAR · Chưa đọc được")
-                .font(.subheadline.weight(.medium)).monospacedDigit()
-                .contentTransition(.numericText(value:Double(cm ?? 0)))
-            if let cm {
-                let low = 12.0, span = 40.0, track = 54.0
-                let range = NailScan.centimeters
-                let place = (min(low+span,max(low,Double(cm)))-low)/span
-                Capsule().fill(.white.opacity(0.22)).frame(width:track,height:5)
-                    .overlay(alignment:.leading) {
-                        Capsule().fill(.white.opacity(0.6))
-                            .frame(width:track*Double(range.count-1)/span,height:5)
-                            .offset(x:track*(Double(range.lowerBound)-low)/span)
-                    }
-                    .overlay(alignment:.leading) {
-                        Circle().fill(range.contains(cm) ? Color.white : Color.orange)
-                            .frame(width:10,height:10).offset(x:track*place-5)
-                    }
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal,12).padding(.vertical,7)
-        .animation(reduced ? nil : .snappy(duration:0.25),value:cm)
+        let low = 12.0, span = 40.0
+        let range = NailScan.centimeters
+        GaugeChip(text:cm.map { "LiDAR · \($0) cm" } ?? "LiDAR · Chưa đọc được",value:Double(cm ?? 0),
+                  place:cm.map { (Double($0)-low)/span },
+                  band:(Double(range.lowerBound)-low)/span...(Double(range.upperBound)-low)/span,
+                  good:cm.map { range.contains($0) } ?? false)
     }
 }
 
@@ -310,26 +292,14 @@ struct ScanScreen<Feed: View>: View {
     private var top: some View {
         HStack(spacing:8) {
             Button(action:close) { control("xmark") }.accessibilityLabel("Dừng quét")
-            HStack(spacing:10) {
-                Manicure(hand:digit.hand,fingers:[digit.finger])
-                    .frame(width:56,height:66).accessibilityHidden(true)
-                VStack(alignment:.leading,spacing:4) {
-                    Text(digit.title).font(.system(.title3,design:.serif,weight:.semibold))
-                        .fixedSize(horizontal:false,vertical:true)
-                    Text(position).font(.subheadline.weight(.medium)).foregroundStyle(Color.petal).monospacedDigit()
-                }.multilineTextAlignment(.leading)
-            }.frame(maxWidth:.infinity).accessibilityElement(children:.combine).accessibilityAddTraits(.isHeader)
+            FingerBanner(target:digit.id,note:position).frame(maxWidth:.infinity)
             Button { voice.toggle() } label: {
                 control(voice ? "speaker.wave.2.fill" : "speaker.slash.fill")
             }.accessibilityLabel(voice ? "Tắt hướng dẫn bằng giọng nói" : "Bật hướng dẫn bằng giọng nói")
         }.padding(.horizontal,16)
     }
 
-    private func control(_ symbol: String) -> some View {
-        Image(systemName:symbol).font(.system(size:18,weight:.medium))
-            .contentTransition(.symbolEffect(.replace))
-            .frame(width:46,height:46).studioGlass(in:Circle(),interactive:true)
-    }
+    private func control(_ symbol: String) -> some View { RoundGlyph(name:symbol) }
 
     private func viewfinder(_ side: CGFloat) -> some View {
         let lit = scan.count > 0
@@ -339,13 +309,7 @@ struct ScanScreen<Feed: View>: View {
                 NailGuides(marks:scan.marks,finger:digit.finger,side:side,searching:!saved && scan.result == nil)
             }
         }
-        .frame(width:side,height:side)
-        .clipShape(RoundedRectangle(cornerRadius:26,style:.continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius:26,style:.continuous)
-                .strokeBorder(lit ? Color.nailMint : .petal.opacity(0.55),lineWidth:lit ? 2.5 : 1)
-        }
-        .shadow(color:Color.nailMint.opacity(lit ? 0.32 : 0),radius:14)
+        .viewfinderFrame(side,lit:lit)
         .overlay(alignment:.topLeading) {
             RangeChip(cm:cm).studioGlass(in:Capsule(),fallback:.black.opacity(0.60)).padding(14)
         }

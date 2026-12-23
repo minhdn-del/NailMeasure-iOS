@@ -348,6 +348,8 @@ struct ArchStrip: View {
     let id: String
     // The first choice is made from larger drawings.
     var large = false
+    // The drawing closest to the curves measured from photos carries a small camera.
+    var photo: Arch?
     let rise: (Arch) -> Double
     let choose: (Arch) -> Void
     var body: some View {
@@ -365,9 +367,18 @@ struct ArchStrip: View {
                     .foregroundStyle(on ? .white : Paper.ink)
                     .frame(maxWidth:.infinity,minHeight:large ? 88 : 44)
                     .background(on ? Paper.berry : Color.petal.opacity(0.26),in:RoundedRectangle(cornerRadius:large ? 18 : 22,style:.continuous))
+                    .overlay(alignment:.topTrailing) {
+                        if photo == arch {
+                            Image(systemName:"camera.fill").font(.system(size:9,weight:.bold))
+                                .foregroundStyle(on ? Paper.berry : .white).frame(width:18,height:18)
+                                .background(on ? Color.white : Paper.berry,in:Circle())
+                                .offset(x:3,y:-5).accessibilityHidden(true)
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel(arch.title).accessibilityIdentifier("\(id)-\(arch.rawValue)")
+                .accessibilityValue(photo == arch ? "Gần ảnh đã chụp nhất" : "")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }

@@ -362,6 +362,8 @@ final class ScreenSizingTests: XCTestCase {
             frame.coordinate(withNormalizedOffset: point).tap()
         }
         XCTAssertTrue(app.buttons["applyProfile"].waitForExistence(timeout: 10))
+        // The curve through the three marks is read against the three drawings.
+        XCTAssertTrue(text("gần hình Vừa").exists)
         tap("profile-arrow.up")
         capture("points")
         tap("applyProfile")

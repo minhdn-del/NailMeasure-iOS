@@ -78,6 +78,12 @@ struct SizingResults: View {
     }
     private var widths: [String:Double] { session.widths(matching:engine) }
     private func tipWidth(_ target: Int) -> Double? { session.estimates[target]?.code.flatMap { widths[$0] } }
+    // The drawing closest to the curve photographed for this finger.
+    private func pictured(_ target: Int) -> Arch? {
+        guard let engine, let alpha = session.profiles?[target],
+              let level = engine.level(alpha:alpha,finger:target%5) else { return nil }
+        return engine.nearest(level)
+    }
     private var unsettled: [Int] { check == nil ? [] : session.unsettled }
 
     var body: some View {
@@ -113,7 +119,7 @@ struct SizingResults: View {
         .sheet(item:$share) { page in ShareJournal(page:page) }
         .fullScreenCover(item:$scanTarget) { target in
             if let e = session.estimates[target.id] {
-                CurvatureScanScreen(target:target.id,flat:e.flat) { ratio in profile?(target.id,ratio) }
+                CurvatureScanScreen(target:target.id,flat:e.flat,engine:engine) { ratio in profile?(target.id,ratio) }
             }
         }
         .sheet(item:$referenceTarget) { target in
@@ -276,6 +282,7 @@ struct SizingResults: View {
                 .accessibilityIdentifier("finger\(item.slot)").accessibilityValue(open ? "Đang mở" : "Đã thu gọn")
             if open {
                 FingerDetails(session:session,item:item,tip:tipWidth(item.target),
+                              photo:pictured(item.target),
                               rise:{ arch in engine?.rise(arch,finger:item.target%5) ?? 0 },
                               edit:edit.map { redo in { redo(item.slot) } },
                               scan:profile == nil ? nil : { scanTarget = NailTarget.all[item.target] },
@@ -289,6 +296,7 @@ struct SizingResults: View {
     @ViewBuilder private var curve: some View {
         if let change, let engine, !session.estimates.isEmpty {
             let arches = Set(session.estimates.keys.filter { session.profiles?[$0] == nil }.map { session.arches[$0] })
+            let photo = session.photographed(engine)
             Divider()
             VStack(alignment:.leading,spacing:9) {
                 if asking {
@@ -297,8 +305,13 @@ struct SizingResults: View {
                 }
                 HStack(spacing:9) {
                     if !asking { Text("Vòm").font(.footnote.weight(.semibold)).foregroundStyle(Paper.muted) }
-                    ArchStrip(selection:arches.count == 1 ? arches.first : nil,id:"arch",large:asking,
+                    ArchStrip(selection:arches.count == 1 ? arches.first : nil,id:"arch",large:asking,photo:photo,
                               rise:{ engine.rise($0,finger:2) }) { change($0,nil) }
+                }
+                // A photo of one nail checks the drawing chosen by eye for the others.
+                if let photo, let chosen = arches.first, arches.count == 1, chosen != photo {
+                    Label("Ảnh đã chụp gần hình \(photo.short) hơn",systemImage:"camera.fill")
+                        .font(.footnote.bold()).foregroundStyle(Paper.amber).accessibilityIdentifier("archHint")
                 }
             }.padding(.top,10).padding(.bottom,4)
         }
@@ -509,6 +522,8 @@ private struct FingerDetails: View {
     let session: SizingSession
     let item: Alignment
     let tip: Double?
+    // The drawing closest to this finger's own photographed curve.
+    let photo: Arch?
     let rise: (Arch) -> Double
     let edit: (() -> Void)?
     let scan: (() -> Void)?
@@ -543,7 +558,7 @@ private struct FingerDetails: View {
             }.font(.footnote.bold())
             if let choose, session.estimates[item.target] != nil {
                 ArchStrip(selection:session.profiles?[item.target] == nil ? session.arches[item.target] : nil,
-                          id:"arch\(item.slot)",rise:rise,choose:choose)
+                          id:"arch\(item.slot)",photo:photo,rise:rise,choose:choose)
             }
             buttons
         }
