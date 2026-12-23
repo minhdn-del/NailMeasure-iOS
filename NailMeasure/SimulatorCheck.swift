@@ -125,6 +125,7 @@ enum SimulatorCheck {
         let index = NailTarget.all[1]
         let still = Detection.snapshot(CIImage(cgImage:image.cgImage!),grid:grid,context:CIContext(),requested:index)
         precondition(still?.image.size == image.size && (try? still?.grid.read(m)) == reading)
+        precondition(still?.hasReviewDepth == true)
         var stable = NailScan(target:index)
         for i in 0..<4 {
             let signal = Detection.measure(m,grid:grid,requested:index,verified:true)
@@ -134,6 +135,8 @@ enum SimulatorCheck {
         var empty = grid.meters
         for i in empty.indices { empty[i] = .nan }
         let missing = DepthGrid(width:grid.width,height:grid.height,meters:empty,lens:lens,filtered:false)
+        let invalidPhoto = Capture(image:image,grid:missing,proposals:[Proposal(marks:m,outline:[],finger:1)])
+        precondition(!invalidPhoto.hasReviewDepth)
         guard case .issue(.sparse) = Detection.measure(m,grid:missing,requested:index,verified:true)
         else { fatalError("Missing LiDAR must not yield dimensions") }
         try! testHistory(reading)

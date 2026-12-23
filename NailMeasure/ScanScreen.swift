@@ -43,7 +43,7 @@ extension ScanHint {
         case .flat, .uneven:
             return "Đặt tay phẳng. Hướng camera vuông góc với mặt móng."
         case .sparse, .depth:
-            return "Căn vào giữa móng, thử cách khoảng 22–26 cm."
+            return "Thử lùi máy đến 25–30 cm và tránh đèn phản chiếu."
         case .calibration:
             return "Ảnh và độ sâu chưa khớp. Mở lại camera để thử lại."
         case .slow, .model:
@@ -135,7 +135,7 @@ struct ScanScreen<Feed: View>: View {
     private var title: String {
         if saved { return "Đã lưu số đo" }
         if review { return "Đúng \(digit.title.lowercased())?" }
-        if waiting { return "Đang chụp móng…" }
+        if waiting { return "Đang kiểm tra độ sâu…" }
         if !ready { return "Đang mở camera…" }
         return hint.message(for:digit)
     }
@@ -187,7 +187,7 @@ struct ScanScreen<Feed: View>: View {
                 .strokeBorder(scan.count > 0 ? Color.nailMint : .petal.opacity(0.55),lineWidth:scan.count > 0 ? 2.5 : 1)
         }
         .overlay(alignment:.topLeading) {
-            Text(cm.map { "LiDAR · \($0) cm" } ?? "LiDAR · —")
+            Text(cm.map { "LiDAR · \($0) cm" } ?? "LiDAR · Chưa đọc được")
                 .font(.subheadline.weight(.medium)).monospacedDigit()
                 .padding(.horizontal,12).padding(.vertical,7).background(.black.opacity(0.60),in:Capsule()).padding(14)
         }

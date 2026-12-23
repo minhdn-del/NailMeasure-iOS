@@ -64,6 +64,8 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     private var requestedNail: NailTarget?
 
     private var shutter: UUID?
+    private var attempts = 0
+    private var nativeRequest: (id: UUID, target: NailTarget, settings: Int64)?
     func aim(at target: NailTarget?) {
         poseQueue.async { [weak self] in
             self?.requestedNail = target
@@ -72,7 +74,54 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     }
 
     func requestSnapshot(_ id: UUID?) {
-        poseQueue.async { [weak self] in self?.shutter = id }
+        poseQueue.async { [self] in
+            shutter = id
+            attempts = 0
+            guard let id, let target = requestedNail else { return }
+            queue.async { [self] in
+                guard nativeRequest == nil, session.isRunning,
+                      session.outputs.contains(where:{ $0 === output }), output.isDepthDataDeliveryEnabled else {
+                    retryStream(id)
+                    return
+                }
+                let settings = AVCapturePhotoSettings()
+                settings.maxPhotoDimensions = output.maxPhotoDimensions
+                settings.isDepthDataDeliveryEnabled = true
+                settings.isDepthDataFiltered = true
+                settings.photoQualityPrioritization = .quality
+                nativeRequest = (id,target,settings.uniqueID)
+                output.capturePhoto(with:settings,delegate:self)
+            }
+        }
+    }
+
+    private func retryStream(_ id: UUID) {
+        poseQueue.async { [self] in
+            if shutter == id { attempts = 5 }
+        }
+    }
+
+    // The still and fallback streams never share depth pixels. Reject a pair
+    // before review if a measurement would fail for lack of local depth.
+    private func finishStill(_ photo: AVCapturePhoto, error: Error?) {
+        guard let job = nativeRequest, job.settings == photo.resolvedSettings.uniqueID else { return }
+        nativeRequest = nil
+        guard error == nil, let raw = photo.cgImageRepresentation(), let depth = photo.depthData,
+              let grid = try? Self.grid(depth,imageWidth:raw.width,imageHeight:raw.height) else {
+            retryStream(job.id)
+            return
+        }
+        let full = CIImage(cgImage:raw).oriented(grid.lens.rotated ? .right : .up)
+        guard let capture = Detection.snapshot(full,grid:grid,context:context,requested:job.target),
+              capture.hasReviewDepth else { retryStream(job.id); return }
+        poseQueue.async { [self] in
+            guard shutter == job.id, requestedNail == job.target else { return }
+            shutter = nil
+            requestedNail = nil
+            let now = ProcessInfo.processInfo.systemUptime
+            publish(ScanFrame(signal:.issue(.focus),time:now,received:now,cm:grid.centerCentimeters,
+                              shutter:job.id,capture:capture))
+        }
     }
 
     private var lastPose = 0.0
@@ -179,8 +228,13 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             video.deliversPreviewSizedOutputBuffers = false
             guard session.canAddOutput(liveDepth) else { throw Problem.config }
             session.addOutput(liveDepth)
-            liveDepth.isFilteringEnabled = false
+            liveDepth.isFilteringEnabled = true
             liveDepth.alwaysDiscardsLateDepthData = true
+            if session.canAddOutput(output) {
+                session.addOutput(output)
+                if output.isDepthDataDeliverySupported { configurePhotos(device) }
+                else { session.removeOutput(output) }
+            }
             if let c = video.connection(with:.video), c.isVideoRotationAngleSupported(0) {
                 c.videoRotationAngle = 0
             }
@@ -214,13 +268,17 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             }
         }
         guard output.isDepthDataDeliverySupported else { throw Problem.config }
+        configurePhotos(device)
+        configured = true
+    }
+
+    private func configurePhotos(_ device: AVCaptureDevice) {
         output.isDepthDataDeliveryEnabled = true
         output.maxPhotoQualityPrioritization = .quality
         if let maxSize = device.activeFormat.supportedMaxPhotoDimensions.max(by: { $0.width < $1.width }) {
             output.maxPhotoDimensions = maxSize
         }
         if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(0) { c.videoRotationAngle = 0 }
-        configured = true
     }
 
     func depthDataOutput(_ output: AVCaptureDepthDataOutput, didOutput data: AVDepthData,
@@ -291,6 +349,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         queue.async { [self] in
+            if scanning { finishStill(photo,error:error); return }
             guard pending else { return }
             if let error { fail(error); return }
             do {
@@ -312,6 +371,10 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
                      error: Error?) {
         queue.async { [self] in
+            if let job = nativeRequest, job.settings == resolvedSettings.uniqueID {
+                nativeRequest = nil
+                retryStream(job.id)
+            }
             if pending { fail(error ?? Problem.picture) }
         }
     }
@@ -363,7 +426,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
                                 didOutput collection: AVCaptureSynchronizedDataCollection) {
         let received = ProcessInfo.processInfo.systemUptime
-        guard let requestedNail, received-lastPose >= 0.115,
+        guard let requestedNail, shutter == nil || attempts > 0, received-lastPose >= 0.115,
               let color = collection.synchronizedData(for:video) as? AVCaptureSynchronizedSampleBufferData,
               !color.sampleBufferWasDropped,
               let depth = collection.synchronizedData(for:liveDepth) as? AVCaptureSynchronizedDepthData,
@@ -384,10 +447,16 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             let full = CIImage(cvPixelBuffer:pixels).oriented(data.lens.rotated ? .right : .up)
             let cm = data.centerCentimeters
             if let id = shutter {
-                shutter = nil
+                attempts -= 1
                 let capture = Detection.snapshot(full,grid:data,context:context,requested:requestedNail)
-                return ScanFrame(signal:.issue(.focus),time:stamp,received:received,cm:cm,
-                                 shutter:id,capture:capture)
+                let usable = capture?.hasReviewDepth == true
+                if !usable && attempts > 0 {
+                    return ScanFrame(signal:.issue(.sparse),time:stamp,received:received,cm:cm)
+                }
+                shutter = nil
+                self.requestedNail = nil
+                return ScanFrame(signal:.issue(.sparse),time:stamp,received:received,cm:cm,
+                                 shutter:id,capture:usable ? capture : nil)
             }
             let signal = Detection.inspect(pixels,full:full,grid:data,context:context,requested:requestedNail)
             var pair = ScanFrame(signal:signal,time:stamp,received:received,cm:cm)
@@ -396,6 +465,10 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             }
             return pair
         }
+        publish(frame)
+    }
+
+    private func publish(_ frame: ScanFrame) {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.active, self.ready else { return }
             self.scanFrame = frame

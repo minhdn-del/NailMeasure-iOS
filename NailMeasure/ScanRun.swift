@@ -119,7 +119,7 @@ struct ScanRun: View {
         .alert("Chưa chụp được móng",isPresented:$failedShot) {
             Button("Thử lại") {}
         } message: {
-            Text("Chưa nhận đủ ảnh và độ sâu cùng lúc. Đưa móng vào giữa khung rồi thử lại.")
+            Text("Chưa đủ độ sâu trên móng để đo. Lùi máy đến khoảng 25–30 cm, tránh đèn phản chiếu rồi thử lại. Nếu vẫn thiếu, hãy đo trên màn hình.")
         }
         .onChange(of:live,initial:true) { _, active in
             if active {
@@ -132,8 +132,8 @@ struct ScanRun: View {
         }
         .onDisappear { audio.stop(); camera.stop() }
         .onChange(of:camera.scanFrame?.received) { _, _ in process() }
-        .task(id:receiving ? lastFreshFrame : nil) {
-            guard receiving else { return }
+        .task(id:receiving && pending == nil ? lastFreshFrame : nil) {
+            guard receiving, pending == nil else { return }
             do { try await Task.sleep(for:.seconds(4)) } catch { return }
             guard receiving, !Task.isCancelled else { return }
             stalled = true
@@ -142,7 +142,7 @@ struct ScanRun: View {
         }
         .task(id:pending) {
             guard let id = pending else { return }
-            do { try await Task.sleep(for:.seconds(3)) } catch { return }
+            do { try await Task.sleep(for:.seconds(6)) } catch { return }
             guard !Task.isCancelled, pending == id else { return }
             pending = nil
             camera.requestSnapshot(nil)
@@ -320,7 +320,7 @@ struct ScanHelp: View {
                     Text("Ngang thẳng và chiều dài chưa tính độ cong. Kiểm tra lại trước khi chọn size.")
                 }
                 Section("Nếu chưa đo được") {
-                    Text("Bấm Chụp móng này để kiểm tra ngay. Chạm bốn mốc nếu cần rồi bấm Lưu. Khi thiếu dữ liệu LiDAR, bạn có thể đóng camera và đo trên màn hình.")
+                    Text("Máy dùng lọc độ sâu để giảm điểm khuyết. Số đo có thể bị ảnh hưởng. Bấm Chụp móng này để kiểm tra ngay. Chạm bốn mốc nếu cần rồi bấm Lưu. Khi thiếu dữ liệu LiDAR, bạn có thể đóng camera và đo trên màn hình.")
                 }
             }
             .navigationTitle("Cách quét").navigationBarTitleDisplayMode(.inline)

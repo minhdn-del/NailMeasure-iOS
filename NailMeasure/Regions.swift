@@ -137,3 +137,46 @@ enum Regions {
         return Proposal(marks: marks, outline: outlineL + outlineR.reversed(), finger: aligned?.finger)
     }
 }
+
+// A bright desk can produce a much stronger edge than the nail fold.
+// Seek a second, continuous ridge inside each silhouette. Require evidence
+// on both sides, a valley between each pair, and never force a width ratio.
+enum NailSidewalls {
+    static func refine(_ marks: Marks, pixels: Int, luma: (Point) -> Double) -> Marks {
+        let across = marks.right-marks.left
+        let down = marks.base-marks.tip
+        let width = across.length * Double(pixels)
+        guard width >= 32, down.length > 0 else { return marks }
+        let row = down * (across.length/down.length)
+        let rows = [-0.04,0.015,0.07,0.125,0.18,0.235,0.29]
+        func ridge(_ edge: Point, direction: Double) -> Point? {
+            let normal = across * direction
+            let gap = max(1/width,0.024)
+            let step = max(1/width,0.005)
+            var profile = [(offset:Double, strength:Double)]()
+            for offset in stride(from:-0.20,through:0.125,by:step) {
+                let center = edge + normal*offset
+                var contrast = [Double]()
+                for y in rows {
+                    let p = center + row*y
+                    let inside = p-normal*gap, outside = p+normal*gap
+                    guard inside.inside, outside.inside else { continue }
+                    contrast.append(luma(outside)-luma(inside))
+                }
+                guard contrast.count >= 5 else { continue }
+                contrast.sort()
+                profile.append((offset,contrast[contrast.count/2]))
+            }
+            guard let outer = profile.filter({ $0.offset >= -0.05 }).max(by:{ abs($0.strength)<abs($1.strength) }),
+                  abs(outer.strength) >= 23 else { return nil }
+            let candidates = profile.filter { $0.offset <= min(-0.035,outer.offset-0.075) }
+            guard let inner = candidates.max(by:{ $0.strength<$1.strength }), inner.strength >= 7,
+                  profile.contains(where:{ $0.offset > inner.offset && $0.offset < outer.offset && $0.strength < 3 })
+            else { return nil }
+            return edge + normal*inner.offset
+        }
+        guard let left = ridge(marks.left,direction:-1), let right = ridge(marks.right,direction:1)
+        else { return marks }
+        return Marks(left:left,right:right,tip:marks.tip,base:marks.base)
+    }
+}

@@ -316,6 +316,9 @@ struct Editor: View {
                     }.font(.subheadline).frame(minHeight:30)
                     if let issue {
                         Text(issue).font(.callout).foregroundStyle(.orange)
+                        if fixedDigit && marks != nil {
+                            Button("Chụp lại") { dismiss() }.buttonStyle(.bordered).controlSize(.large)
+                        }
                     } else if let r = result {
                         HStack {
                             readingLabel("Ngang thẳng",r.width,refW)
@@ -339,7 +342,7 @@ struct Editor: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(hand == 0 ? "Tay trái" : "Tay phải").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement:.cancellationAction) { Button("Đóng") { dismiss() } }
+                ToolbarItem(placement:.cancellationAction) { Button(fixedDigit ? "Chụp lại" : "Đóng") { dismiss() } }
                 ToolbarItem(placement:.confirmationAction) {
                     Button("Lưu",action:save).disabled(finger < 0 || result == nil || invalidRef)
                 }

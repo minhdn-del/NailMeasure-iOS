@@ -58,7 +58,7 @@ struct Reading: Equatable {
 
 enum MeasurementError: String, Error {
     case marks = "Chỉnh bốn mốc để hai đường giao nhau gần vuông góc trên móng."
-    case coverage = "Thiếu điểm LiDAR ở giữa móng. Đưa ngón vào giữa ảnh và chụp lại."
+    case coverage = "LiDAR thiếu điểm trên móng. Giữ tay phẳng, lùi máy đến khoảng 25–30 cm và chụp lại."
     case range = "Khoảng cách ngoài vùng thử. Giữ máy cách móng khoảng 25–35 cm."
     case uneven = "Độ sâu không ổn định. Đặt phẳng ngón, hướng camera thẳng xuống và chụp lại."
     case size = "Kích thước ngoài vùng thử. Kiểm tra lại vị trí bốn mốc."
@@ -93,18 +93,32 @@ struct DepthGrid {
         let sx = Int(n.x * Double(width)), sy = Int(n.y * Double(height))
         var depths = [Double]()
         var total = 0
+        var wider = [Double]()
+        var widerTotal = 0
         for y in max(0,sy-radius)...min(height-1,sy+radius) {
             for x in max(0,sx-radius)...min(width-1,sx+radius) {
                 let sensor = Point((Double(x)+0.5)/Double(width), (Double(y)+0.5)/Double(height))
                 let p = lens.rotated ? Point(1-sensor.y, sensor.x) : sensor
                 let v = p - mid
-                if hypot(cross(v,b)/det, cross(a,v)/det) > 0.30 { continue }
-                total += 1
+                let u = cross(v,b)/det, t = cross(a,v)/det
+                guard hypot(u/0.39,t/0.34) <= 1 else { continue }
+                widerTotal += 1
                 let depth = Double(meters[y*width+x]) * 1000
-                if depth.isFinite && depth > 0 { depths.append(depth) }
+                let valid = depth.isFinite && depth > 0
+                if valid { wider.append(depth) }
+                if hypot(u,t) <= 0.30 {
+                    total += 1
+                    if valid { depths.append(depth) }
+                }
             }
         }
-        guard depths.count >= 6, depths.count*2 >= total else { throw MeasurementError.coverage }
+        // Widen only within the central ellipse already checked for tilt.
+        // Demand real support in the original core, and reject a hollow center.
+        if depths.count < 6 || depths.count*2 < total {
+            guard depths.count >= 3, depths.count*3 >= total,
+                  wider.count >= 6, wider.count*2 >= widerTotal else { throw MeasurementError.coverage }
+            depths = wider
+        }
         depths.sort()
         let z = depths[depths.count/2]
         guard (160...460).contains(z) else { throw MeasurementError.range }

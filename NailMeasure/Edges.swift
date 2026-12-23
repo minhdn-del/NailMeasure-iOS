@@ -98,6 +98,12 @@ struct Edges {
         return sharp >= 3 ? nil : .focus
     }
 
+    func nailEdges(_ m: Marks) -> Marks {
+        let first = adjust(m)
+        guard w == h else { return first }
+        return NailSidewalls.refine(first,pixels:w) { point in sample(point*Double(w)) }
+    }
+
     func adjust(_ m: Marks) -> Marks {
         Marks(left:snap(m.left,opposing:m.right), right:snap(m.right,opposing:m.left),
               tip:snap(m.tip,opposing:m.base), base:snap(m.base,opposing:m.tip))

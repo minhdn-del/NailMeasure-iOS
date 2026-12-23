@@ -23,6 +23,30 @@ func refusal(_ m: Marks, _ depths: [Float]) -> MeasurementError? {
 check(refusal(marks, Array(repeating: Float.nan,count: 120000)) == .coverage, "missing depth")
 check(refusal(marks, Array(repeating: 1,count: 120000)) == .range, "distance gate")
 check(refusal(marks, (0..<120000).map { $0%2 == 0 ? 0.24 : 0.26 }) == .uneven, "depth spread")
+let smallGrid = DepthGrid(width:120,height:90,meters:Array(repeating:0.25,count:120*90),lens:lens,filtered:true)
+let recoveredCore = try smallGrid.read(marks)
+check(recoveredCore.samples == 12 && equal(recoveredCore.width,12) && recoveredCore.filtered,
+      "recover a small four-pixel core using valid interior neighbours")
+var hollow = smallGrid.meters
+for y in [44,45] { for x in [59,60] { hollow[y*120+x] = .nan } }
+let hollowGrid = DepthGrid(width:120,height:90,meters:hollow,lens:lens,filtered:true)
+check((try? hollowGrid.read(marks)) == nil,"never infer a missing center from surrounding skin")
+let broad = Marks(left:Point(0.3,0.5),right:Point(0.7,0.5),tip:Point(0.5,0.3),base:Point(0.5,0.7))
+let fold = NailSidewalls.refine(broad,pixels:250) { p in
+    let x = abs(p.x-0.5)
+    if x > 0.21 { return 234 }
+    if x > 0.15 { return 165 }
+    return 143
+}
+check(abs(fold.left.x-0.35)<0.015 && abs(fold.right.x-0.65)<0.015 && fold.tip == broad.tip,
+      "prefer the inner bilateral folds over a high-contrast fingertip silhouette")
+let oneFold = NailSidewalls.refine(broad,pixels:250) { p in
+    if abs(p.x-0.5) > 0.21 { return 234 }
+    return p.x < 0.35 ? 165 : 143
+}
+check(oneFold == broad,"do not narrow the nail on a unilateral highlight")
+let noFolds = NailSidewalls.refine(broad,pixels:250) { _ in 179 }
+check(noFolds == broad,"never force a smaller width without edge evidence")
 var crossed = marks
 crossed.left = marks.right
 check(refusal(crossed, grid.meters) == .marks, "degenerate marks")

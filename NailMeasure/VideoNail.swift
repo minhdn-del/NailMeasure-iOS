@@ -4,6 +4,25 @@ import Vision
 import ImageIO
 import UIKit
 
+extension Capture {
+    // A shutter frame is useful only if depth exists on the detected nail.
+    // With no outline yet, test a small center patch solely for eligibility.
+    // Its size is never displayed, used as marks or persisted.
+    var hasReviewDepth: Bool {
+        if let proposal = proposals.first {
+            do { _ = try grid.read(proposal.marks); return true }
+            catch MeasurementError.coverage { return false }
+            catch MeasurementError.range { return false }
+            catch MeasurementError.uneven { return false }
+            catch { /* Allow corrections if the center itself has usable depth. */ }
+        }
+        guard let cm = grid.centerCentimeters, (19...38).contains(cm) else { return false }
+        let probe = Marks(left:Point(0.48,0.5),right:Point(0.52,0.5),
+                          tip:Point(0.5,0.485),base:Point(0.5,0.515))
+        return (try? grid.read(probe)) != nil
+    }
+}
+
 extension Detection {
     // Hand identity comes from the uncropped dorsal view. A close-up of one
     // fingernail alone is insufficient evidence for a hand or a particular digit.
@@ -54,7 +73,7 @@ extension Detection {
         guard let edges = Edges(image) else { return [] }
         return regions.map { p in
             var refined = p
-            refined.marks = edges.adjust(p.marks)
+            refined.marks = edges.nailEdges(p.marks)
             return refined
         }
     }
@@ -101,7 +120,7 @@ extension Detection {
         if let digit = nail.finger, digit != requested.finger { return .issue(.wrongFinger) }
         let verified = side == requested.hand && nail.finger == requested.finger && hint == nil
         let center = Point(0.5,0.5)
-        let local = edges.adjust(nail.marks)
+        let local = edges.nailEdges(nail.marks)
         guard (local.center-center).length < 0.18,
               local.points.allSatisfy({ ($0-center).length < 0.445 }) else { return .issue(.centerNail) }
         if let issue = edges.scanIssue(local) { return .issue(issue) }
