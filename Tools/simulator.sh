@@ -28,7 +28,7 @@ xcrun simctl install "$id" build/DD/Build/Products/Debug-iphonesimulator/NailMea
 app=com.minhdndel.nailmeasure
 xcrun simctl launch "$id" "$app" --fixture
 data=$(xcrun simctl get_app_container "$id" "$app" data)
-for step in {1..50}; do
+for step in {1..100}; do
   if [ -f "$data/Documents/simulator-pass.txt" ]; then break; fi
   sleep 1
 done
@@ -103,7 +103,7 @@ root = pathlib.Path(sys.argv[1])
 for test in json.loads((root/'manifest.json').read_text()):
     for entry in test['attachments']:
         name = entry.get('suggestedHumanReadableName', '')
-        for scene in ['ruler', 'arch', 'results', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right']:
+        for scene in ['ruler', 'arch', 'results', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'card-start', 'card-corners', 'card-edges', 'card-color', 'card-four', 'card-five']:
             if 'sizer-' + scene in name:
                 shutil.copyfile(root/entry['exportedFileName'], 'build/sizer-' + scene + '.png')
 PY

@@ -104,6 +104,62 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(app.buttons["saveSession"].isHittable)
     }
 
+    func testFourWithCard() {
+        app.terminate()
+        app.launchArguments = ["--card-fixture", "-screen.useEyes", "NO"]
+        app.launch()
+        tap("startCard")
+        XCTAssertTrue(app.buttons["captureCard"].waitForExistence(timeout: 12))
+        capture("card-start")
+        tap("cardFixture")
+        let accept = app.buttons["acceptMarks"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 12))
+        XCTAssertTrue(accept.isEnabled)
+        capture("card-corners")
+        tap("clearMarks")
+        XCTAssertFalse(accept.isEnabled)
+        let image = app.descendants(matching: .any)["cardImage"].firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 8))
+        for point in [CGVector(dx:0.1576,dy:0.07),CGVector(dx:0.8424,dy:0.07),
+                      CGVector(dx:0.8424,dy:0.39388),CGVector(dx:0.1576,dy:0.39388)] {
+            image.coordinate(withNormalizedOffset:point).tap()
+        }
+        XCTAssertTrue(accept.isEnabled)
+        tap("acceptMarks")
+        tap("clearMarks")
+        XCTAssertFalse(accept.isEnabled)
+        image.coordinate(withNormalizedOffset:CGVector(dx:0.1625,dy:0.54)).tap()
+        XCTAssertFalse(accept.isEnabled)
+        image.coordinate(withNormalizedOffset:CGVector(dx:0.2375,dy:0.54)).tap()
+        XCTAssertTrue(accept.isEnabled)
+        tap("card-arrow.right")
+        tap("acceptMarks")
+        XCTAssertTrue(accept.isEnabled)
+        capture("card-edges")
+        for _ in 0..<3 { tap("acceptMarks") }
+        tap("polish-Đỏ rượu")
+        XCTAssertTrue(app.buttons["cardResults"].isHittable)
+        capture("card-color")
+        tap("cardResults")
+        XCTAssertTrue(app.buttons["saveCard"].waitForExistence(timeout:10))
+        XCTAssertTrue(app.staticTexts["Chưa đo ngón cái"].exists)
+        capture("card-four")
+        tap("addCardThumb")
+        tap("turnThumb")
+        tap("confirmWidth")
+        XCTAssertTrue(app.buttons["saveCard"].waitForExistence(timeout:12))
+        XCTAssertFalse(app.staticTexts["Chưa đo ngón cái"].exists)
+        capture("card-five")
+        tap("saveCard")
+        XCTAssertFalse(app.buttons["saveCard"].isEnabled)
+        tap("closeCard")
+        tap("startCard")
+        tap("cardHistory")
+        tap("openCardRecord")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@", "Đỏ rượu")).firstMatch.waitForExistence(timeout:10))
+        XCTAssertFalse(app.buttons["saveCard"].exists)
+    }
+
     func testPhaseTwo() {
         app.terminate()
         app.launchArguments = ["--optics-fixture", "-screen.useEyes", "YES"]
