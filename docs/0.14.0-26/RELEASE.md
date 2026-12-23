@@ -18,6 +18,10 @@
 
 *Hình vẽ theo đúng công thức của hai bản trên cùng ba mốc, không phải ảnh chụp ứng dụng.*
 
+![Màn chụp vòm và đặt mốc](ban-ve-chup-vom.png)
+
+*Bản vẽ bố cục hai màn chụp vòm theo mã nguồn, chưa phải ảnh chụp ứng dụng.*
+
 | Hạng mục | Cách dùng 0.13.0 (25) | Thay đổi ở 0.14.0 (26) | Lợi ích cụ thể |
 |---|---|---|---|
 | Số lần chạm khi đo hai tay, không tính chỉnh vạch | 14: bắt đầu, mười ngón, trang chọn vòm, **Lưu hồ sơ**, về trang chủ | 12: bắt đầu, mười ngón, **Xong** | Bớt hai lần chạm và một trang mỗi lượt |
