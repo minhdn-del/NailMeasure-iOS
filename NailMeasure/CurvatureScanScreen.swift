@@ -782,7 +782,7 @@ private struct ProfileOverlay: View {
 }
 
 private struct ProfileDiagram: View {
-    // The guide shows the order of the marks. The practice picture stays bare, like a photo.
+    // The guide numbers the two marks a person places. The practice picture stays bare, like a photo.
     var numbered = false
     var body: some View {
         Canvas { ctx, size in
@@ -803,7 +803,8 @@ private struct ProfileDiagram: View {
             ctx.stroke(line, with: .color(.white), style: StrokeStyle(lineWidth: 6,lineCap: .round))
             for (i,p) in [l,r,peak].enumerated() {
                 ctx.fill(Path(ellipseIn: CGRect(x:p.x-5,y:p.y-5,width:10,height:10)),with:.color(.nailMint))
-                guard numbered else { continue }
+                // On a photo the person marks the two ends. The top is found by the app.
+                guard numbered, i < 2 else { continue }
                 let aside: CGFloat = i == 0 ? -14 : (i == 1 ? 14 : 0)
                 let label: Text = Text("\(i+1)").font(.caption.bold()).foregroundStyle(Color.white)
                 ctx.draw(label, at: CGPoint(x: p.x+aside, y: i == 2 ? p.y-15 : p.y))

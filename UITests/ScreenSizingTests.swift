@@ -20,6 +20,10 @@ final class ScreenSizingTests: XCTestCase {
     }
     private var stored: XCUIElement { app.descendants(matching: .any)["savedMark"].firstMatch }
 
+    private func settle() {
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "still")], timeout: 0.9)
+    }
+
     private func capture(_ name: String) {
         let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         image.name = "sizer-" + name
@@ -292,6 +296,8 @@ final class ScreenSizingTests: XCTestCase {
         for _ in 0..<5 { tap("confirmWidth") }
         // The right thumb opens the way the left one was measured, from its own side.
         XCTAssertTrue(direction.label.contains("phải"))
+        // The picture is measured afterwards, so the lines must have stopped sliding open.
+        settle()
         capture("thumb-right")
         tap("turnThumb")
         XCTAssertTrue(direction.label.contains("dưới"))
