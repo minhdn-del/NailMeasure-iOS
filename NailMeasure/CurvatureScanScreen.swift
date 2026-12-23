@@ -122,7 +122,11 @@ struct NailPhotoCamera: View {
                         Button { finish(nil) } label: { RoundGlyph(name:"xmark") }
                             .buttonStyle(.plain).accessibilityLabel("Đóng")
                         FingerBanner(target:target,note:"Chụp vòm móng").frame(maxWidth:.infinity)
-                        Color.clear.frame(width:46,height:46)
+                        // The same switch, in the same place, as on the scanner.
+                        Button { voice.toggle() } label: {
+                            RoundGlyph(name:voice ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel(voice ? "Tắt hướng dẫn bằng giọng nói" : "Bật hướng dẫn bằng giọng nói")
                     }
                     viewfinder(side)
                     if automatic && camera.canTrack {

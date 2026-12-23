@@ -2,7 +2,7 @@
 
 ## 0.14.0 · Bản 26 · Tự lưu từng ngón, đo kiểm ngón sát ranh, hồ sơ thành dòng số, đo vòm qua ba mốc
 
-**Trạng thái** · Bản thử ở dạng mã nguồn. Chưa dịch bằng Xcode, chưa chạy Simulator, chưa thử trên iPhone thật và **chưa có IPA**. Bản cài được mới nhất vẫn là 0.13.0 (25).
+**Trạng thái** · Đã dựng trên CI từ `9c5a3f4` bằng Xcode 26.6 và có IPA chưa ký (SHA-256 `c959b80ccd19e984b5e4bd1cb2c32b7a02521b3d2b5f6979c5818a87d2eae3f8`). [Measurement checks](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51390181244) và [gói iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51390749222) đạt. [Simulator full](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51390295071) hỏng một bài trong chín, `testPauseAndResume`: mở lại lượt đo dở thì ngón đầu tiên không được AI mở sẵn thước. Lỗi này sửa ở bản 27. Chưa thử trên iPhone thật.
 
 **Cách dùng** · Chọn **Đo cả hai tay**, **Tay trái** hoặc **Tay phải**, đặt ngón và căn hai vạch như bản 25. Muốn chỉnh một mép thì vuốt ở bất kỳ đâu trên nửa kính bên đó, phía trên đầu ngón. Giữ nút −/+ để chạy liên tục. Mỗi ngón bấm xong được ghi ngay. Ngón cuối mở thẳng hồ sơ, bấm **Xong** để về trang chủ.
 
@@ -60,7 +60,8 @@ Hồ sơ cũ mở được như trước, không bị ghi lại khi xem. Tỉ l�
 | Cú pháp mọi tệp Swift của app và bài giao diện | Đạt |
 | Kiểu dữ liệu của các màn đã sửa, gồm cả màn chụp vòm, đặt mốc và quét LiDAR | Đạt với một bản khai báo SwiftUI rút gọn tự viết. Năm lỗi cố ý cài vào đều bị bắt. Chỉ để lọc lỗi sớm, không thay cho SDK của Apple |
 | Công cụ đo khoảng cách hai vạch trên ảnh | Đạt trên ảnh gốc bản 25: 201 điểm ảnh, đúng 11,1 mm |
-| SDK iPhone · Simulator full · gói iPhone | **Chưa chạy** ở thời điểm viết ghi chú này |
+| SDK iPhone · gói iPhone | Đạt trên CI tại `9c5a3f4`, Xcode 26.6 |
+| Simulator full | **Hỏng một bài trong chín**: `testPauseAndResume`. Tám bài còn lại đạt |
 
 Bản vẽ hồ sơ trước và sau, lý do đổi và các bước thử trên iPhone ở [ghi chú bản 26](docs/0.14.0-26/RELEASE.md).
 
