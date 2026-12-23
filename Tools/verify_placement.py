@@ -47,8 +47,15 @@ def check(folder, name, mm, horizontal=False):
         raise ValueError("Calibration ticks are not spaced 10 mm apart")
     if horizontal:
         mid = round(sum(centers)/2)
-        left = pixels[w//4, mid][0]
-        right = pixels[3*w//4, mid][0]
+        # Compare patches inside the expected nail area. A single bright glyph
+        # in the AI label on the opposite side must not reverse the direction.
+        def nail_red(cx):
+            return median(pixels[x, y][0]
+                          for x in range(cx - w//25, cx + w//25, 4)
+                          for y in range(mid - round(span/6), mid + round(span/6), 4))
+
+        left = nail_red(3*w//10)
+        right = nail_red(7*w//10)
         if (left - right if name == "thumb-left" else right - left) < 20:
             raise ValueError(f"Thumb guide did not enter from {name}")
     print(f"{name} {mm} mm / {span:.2f} px / {len(samples)} samples")

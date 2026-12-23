@@ -11,7 +11,7 @@ Dùng các lệnh sau từ thư mục dự án trên nhánh đã đẩy lên Git
 | Khung tay trên ảnh | `python Tools/simulator_ci.py photo` | Bốn khung chụp, màu viền và nút đóng |
 | Quét video | `python Tools/simulator_ci.py scan` | Ba trạng thái quét, kết quả và cỡ chữ lớn |
 | Chụp với thẻ | `python Tools/simulator_ci.py card` | Hai bài thao tác giao diện thẻ và sửa mốc |
-| Thước và hướng đặt tay | `python Tools/simulator_ci.py ruler` | Hai bài đo, lưu, mở lại và hướng hai tay |
+| Thước và hướng đặt tay | `python Tools/simulator_ci.py ruler` | Ba bài đo, lưu, mở lại, hướng hai tay và gợi ý AI bằng tín hiệu chạm mô phỏng |
 | Hiệu chuẩn và đối chiếu | `python Tools/simulator_ci.py optics` | Hai bài về hiệu chuẩn, độ mở, khoảng cách mắt, ảnh nghiêng và đối chiếu |
 | Bàn giao hoặc thay đổi liên quan nhiều phần | `python Tools/simulator_ci.py full` | Toàn bộ ảnh kiểm tra và tất cả bài thao tác giao diện |
 

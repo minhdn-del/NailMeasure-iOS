@@ -6,7 +6,7 @@
 
 [So sánh từng phiên bản](CHANGELOG.md) · [Các bản đã công bố](https://github.com/minhdn-del/NailMeasure-iOS/releases)
 
-**[0.8.0 (18) · Đo trên màn hình](docs/0.8.0-18/RELEASE.md) · iPhone từ iOS 17.** Chọn tay, đặt máy nằm phẳng và giữ đệm ngón trên hình móng hồng. Khi vòng sáng khép lại, dùng tay kia kéo từng ô Mép. Điểm chạm chỉ gợi ý tâm. Hãy nhìn thẳng xuống và xác nhận phần rộng nhất của móng. Cách đo này không cần camera hay LiDAR.
+**[0.9.0 (19) · AI gợi ý độ mở](docs/0.9.0-19/RELEASE.md) · iPhone từ iOS 17.** Chọn tay, đặt máy nằm phẳng rồi giữ đệm ngón trên hình móng. Căn và xác nhận hai ngón mẫu. Từ ngón tiếp theo, AI có thể tự đặt hai vạch dựa trên các mẫu và vùng chạm. Kiểm tra phần rộng nhất của móng trước khi bấm tiếp. Chế độ này không cần camera hay LiDAR.
 
 ## Một ảnh cho bốn ngón
 
