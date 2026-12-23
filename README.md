@@ -1,26 +1,18 @@
 # Đo móng · NailMeasure
 
-[![Kiểm tra số đo](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/geometry.yml/badge.svg?branch=feature%2Fiphone-phase3&event=workflow_dispatch)](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/geometry.yml)
-[![Mô phỏng iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/simulator.yml/badge.svg?branch=feature%2Fiphone-phase3&event=workflow_dispatch)](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/simulator.yml)
-[![Dựng ứng dụng iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/ios.yml/badge.svg?branch=feature%2Fiphone-phase3&event=workflow_dispatch)](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/ios.yml)
+[![Kiểm tra số đo](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml/badge.svg?branch=feature%2Fnail-studio-0100&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml)
+[![Mô phỏng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml/badge.svg?branch=feature%2Fnail-studio-0100&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml)
+[![Dựng ứng dụng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml/badge.svg?branch=feature%2Fnail-studio-0100&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml)
 
 [So sánh từng phiên bản](CHANGELOG.md) · [Các bản đã công bố](https://github.com/minhdn-del/NailMeasure-iOS/releases)
 
-**[0.9.0 (19) · AI gợi ý độ mở](docs/0.9.0-19/RELEASE.md) · iPhone từ iOS 17.** Chọn tay, đặt máy nằm phẳng rồi giữ đệm ngón trên hình móng. Căn và xác nhận hai ngón mẫu. Từ ngón tiếp theo, AI có thể tự đặt hai vạch dựa trên các mẫu và vùng chạm. Kiểm tra phần rộng nhất của móng trước khi bấm tiếp. Chế độ này không cần camera hay LiDAR.
+**[0.10.0 (20) · Đo móng](docs/0.10.0-20/RELEASE.md) · iPhone từ iOS 17.** Đặt máy nằm phẳng, chọn tay và giữ ngón trên hình móng. Căn hai ngón mẫu để AI gợi ý cho các ngón tiếp theo. Hãy kiểm tra hai mép trước khi xác nhận. Chế độ này không cần camera hay LiDAR.
 
-## Một ảnh cho bốn ngón
+## Chọn ngón bằng hình bàn tay
 
-| Kiểm tra thẻ | Căn mép | Thử màu | Thêm ngón cái |
-|---|---|---|---|
-| ![Bốn góc thẻ](docs/0.6.0-16/sizer-card-corners.png) | ![Hai mép](docs/0.6.0-16/sizer-card-edges.png) | ![Màu minh họa](docs/0.6.0-16/sizer-card-color.png) | ![Kết quả năm ngón](docs/0.6.0-16/sizer-card-five.png) |
+Vào **Đo bằng camera → Quét một móng**, chọn tay trái hoặc phải và chạm vào móng trên hình. Ngón được chọn có viền trắng, màu xanh và dấu tích. Cũng có thể chọn theo tên. Kiểm tra tên ngón trên nút trước khi quét. Khi đo vòm từ kết quả trên kính, dùng hình bàn tay để kiểm tra đúng ngón và hình nhìn ngang để căn góc chụp.
 
-1. Chọn đúng tay. Đặt bốn đầu ngón hướng lên, móng hướng về camera. Đặt thẻ trống [ID-1 cỡ 85,60 × 53,98 mm](https://www.iso.org/standard/31432.html) nằm ngang phía trên các đầu ngón. Kê mặt thẻ ngang tầm mặt móng. Tránh dùng giấy tờ, thẻ có số hoặc thông tin cá nhân.
-2. Chụp thẳng từ trên xuống hoặc lấy ảnh có sẵn. Kiểm tra đủ bốn góc rồi xác nhận thẻ. Nếu cần, bấm **Đặt lại** và chạm lần lượt từ góc trên trái theo chiều kim đồng hồ.
-3. Làm từ trái qua phải trên ảnh. Mỗi móng cần hai mốc ở phần rộng nhất. Kiểm tra mốc gợi ý, kéo để chỉnh hoặc chạm hai mép nếu chưa có mốc. Dùng nút mũi tên để dịch từng điểm.
-4. Chọn **Mộc** để xem ảnh gốc hoặc chạm một trong năm màu. Vùng tô mô phỏng theo viền nhận diện hoặc hình bo tròn khi đặt tay. Chọn độ cong chung rồi bấm **Xem kết quả**.
-5. Có thể đo thêm ngón cái trên kính. Bấm **Lưu hồ sơ ảnh** để lưu kết quả vào máy. Mở lại bằng nút đồng hồ trong **Chụp 4 ngón với thẻ**. Sao chép và chia sẻ chỉ dùng văn bản. Ảnh gốc không nằm trong hồ sơ.
-
-Ảnh trên là mẫu mô phỏng. [Hướng dẫn kiểm tra trên iPhone](docs/0.6.0-16/KIEM-THU.md) mô tả cách đặt thẻ, hạn chế của phép đo và cách đối chứng. Hiện chưa có số đo trên tay thật để xác nhận sai số.
+Trong **Tùy chọn**, tắt **Rung khi thao tác** nếu muốn. Chạm biểu tượng đồng hồ để mở kết quả trên kính và xem lại các hồ sơ ảnh cũ nếu có. Ứng dụng đã bỏ chụp cùng thẻ và thử màu trên ảnh.
 
 ## Đo khi iPhone nằm xuôi
 
@@ -32,7 +24,7 @@
 
 1. Chọn **Tay trái**, **Tay phải** hoặc **Đo cả hai tay**. Nhìn sơ đồ ngón ở đầu màn hình. Đặt nhẹ đệm ngón lên bóng mờ phía dưới, đầu ngón hướng lên trên màn hình. Tránh vuốt từ sát cạnh dưới vì iOS có cử chỉ về màn hình chính.
 2. Với ngón cái, có thể chạm **Đặt ngang** để đưa ngón từ bên cùng tay. Chạm **Đặt dọc** để trở lại. Mỗi ngón tiếp theo bắt đầu từ dưới.
-3. Giữ khoảng 0,38 giây để lấy tâm. Kéo từng ô **Mép** để chỉnh riêng một vạch. Khi đặt ngang, kéo lên xuống. Thanh trượt và nút −/+ vẫn chỉnh cả hai vạch. Mũi tên dịch cả cặp. Bấm **Đặt lại tâm** nếu muốn đặt lại ngón. Chạm nút xanh để ghi nhận hoặc vào **… → Bỏ qua** nếu không rõ mép.
+3. Giữ khoảng 0,38 giây để lấy tâm. Kéo từng ô **Mép** để chỉnh riêng một vạch. Khi đặt ngang, kéo lên xuống. Thanh trượt và nút −/+ vẫn chỉnh cả hai vạch. Mũi tên dịch cả cặp. Bấm **Đặt lại tâm** nếu muốn đặt lại ngón. Chạm nút xác nhận để ghi nhận hoặc vào **… → Bỏ qua** nếu không rõ mép.
 4. Chọn vòm chung, rồi mở từng ngón để đo lại, chụp vòm hoặc nhập số đối chứng. Bấm **Lưu hồ sơ** ở thanh dưới. Nút đồng hồ tại màn hình chính mở lại hồ sơ.
 5. Trong **Tùy chọn**, có thể kiểm tra thước, thay đổi độ sáng và thử độ lặp lại A hoặc B. Máy chưa có trong bảng mật độ điểm ảnh cần kiểm thước thật trước.
 
@@ -52,13 +44,13 @@ Xem lại [giao diện và ghi chú bản 14](docs/0.5.0-14/RELEASE.md) và [b�
 
 ## Chế độ camera và LiDAR
 
-Chỉ mục **Đo bằng camera và LiDAR** của các bản cũ cần iPhone có LiDAR phía sau.
+Các lựa chọn trong **Đo bằng camera** cần iPhone có LiDAR phía sau. Chụp vòm từ kết quả đo trên kính chỉ cần camera sau hoặc ảnh có sẵn.
 
 **Phạm vi.** Hai số đo là hình chiếu gần đúng khi camera song song với móng. Chưa đo chiều dài theo mặt cong, chưa dựng mẫu 3D và chưa có xác nhận sai số trên thiết bị thật. Hai chữ số thập phân để so sánh các lần thử, không thể hiện độ chính xác đến 0,01 mm.
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.6.0-16.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.6.0 (16)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.10.0-20.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.10.0 (20)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
@@ -86,7 +78,7 @@ Chỉ mục **Đo bằng camera và LiDAR** của các bản cũ cần iPhone c�
 
 ## Đo theo hình hướng dẫn
 
-Chọn **Đo bằng ảnh** để dùng cách đo của bản 7. Trên bản 11, nút đóng nằm bên trái tiêu đề khi đang căn máy. Bốn thẻ bên dưới cho phép chọn bước chụp.
+Chọn **Đo bằng ảnh** để dùng cách đo của bản 7. Trên bản 11, nút đóng nằm bên trái tiêu đề khi đang căn máy. Bốn nút cho phép chọn bước chụp.
 
 | 1 · Bốn ngón trái | 2 · Ngón cái trái | 3 · Bốn ngón phải | 4 · Ngón cái phải |
 |---|---|---|---|
