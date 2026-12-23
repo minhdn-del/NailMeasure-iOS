@@ -1,5 +1,15 @@
 #!/bin/bash
 set -euo pipefail
+suite=${SIM_SUITE:-full}
+case "$suite" in
+  full) tests=(-only-testing:NailMeasureUITests) ;;
+  card) tests=(
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testCardCameraAndQuickReview
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testFourWithCard
+  ) ;;
+  *) echo "::error::Unknown simulator suite"; exit 2 ;;
+esac
+echo "Simulator suite: $suite"
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
 xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
 id=$(python3 - "$sdk" "$RUNNER_TEMP/devices.json" <<'PY'
@@ -26,73 +36,77 @@ xcodebuild -quiet -project NailMeasure.xcodeproj -scheme NailMeasure -configurat
 xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" build/DD/Build/Products/Debug-iphonesimulator/NailMeasure.app
 app=com.minhdndel.nailmeasure
-xcrun simctl launch "$id" "$app" --fixture
-data=$(xcrun simctl get_app_container "$id" "$app" data)
-for step in {1..100}; do
-  if [ -f "$data/Documents/simulator-pass.txt" ]; then break; fi
-  sleep 1
-done
-sleep 3
-xcrun simctl io "$id" screenshot build/rectangle.png
-cat "$data/Documents/simulator-pass.txt"
-xcrun simctl terminate "$id" "$app"
-xcrun simctl privacy "$id" grant camera "$app"
-xcrun simctl launch "$id" "$app"
-swiftc Tools/VerifyGuide.swift -o "$RUNNER_TEMP/verify-guide"
-for attempt in {1..12}; do
+if [[ "$suite" == full ]]; then
+  xcrun simctl launch "$id" "$app" --fixture
+  data=$(xcrun simctl get_app_container "$id" "$app" data)
+  for step in {1..100}; do
+    if [ -f "$data/Documents/simulator-pass.txt" ]; then break; fi
+    sleep 1
+  done
   sleep 3
-  xcrun simctl io "$id" screenshot build/home.png
-  if "$RUNNER_TEMP/verify-guide" build/home.png 0 --home; then break; fi
-  if [ "$attempt" = 12 ]; then
-    echo "::error::Launch did not reach the ruler menu"
-    exit 1
-  fi
-done
-for step in 0 1 2 3; do
-  xcrun simctl launch --terminate-running-process "$id" "$app" --guide "$step"
-  file="build/guide-$step.png"
+  xcrun simctl io "$id" screenshot build/rectangle.png
+  cat "$data/Documents/simulator-pass.txt"
+  xcrun simctl terminate "$id" "$app"
+  xcrun simctl privacy "$id" grant camera "$app"
+  xcrun simctl launch "$id" "$app"
+  swiftc Tools/VerifyGuide.swift -o "$RUNNER_TEMP/verify-guide"
   for attempt in {1..12}; do
     sleep 3
-    xcrun simctl io "$id" screenshot "$file"
-    if "$RUNNER_TEMP/verify-guide" "$file" "$step"; then break; fi
+    xcrun simctl io "$id" screenshot build/home.png
+    if "$RUNNER_TEMP/verify-guide" build/home.png 0 --home; then break; fi
     if [ "$attempt" = 12 ]; then
-      echo "::error::Missing guide for step $step"
+      echo "::error::Launch did not reach the ruler menu"
       exit 1
     fi
   done
-done
+  for step in 0 1 2 3; do
+    xcrun simctl launch --terminate-running-process "$id" "$app" --guide "$step"
+    file="build/guide-$step.png"
+    for attempt in {1..12}; do
+      sleep 3
+      xcrun simctl io "$id" screenshot "$file"
+      if "$RUNNER_TEMP/verify-guide" "$file" "$step"; then break; fi
+      if [ "$attempt" = 12 ]; then
+        echo "::error::Missing guide for step $step"
+        exit 1
+      fi
+    done
+  done
 
-# The scan fixture feeds observations through NailScan, without camera access.
-for step in 0 1 2; do
-  xcrun simctl launch --terminate-running-process "$id" "$app" --scan "$step"
-  file="build/scan-$step.png"
-  for attempt in {1..12}; do
-    sleep 2
-    xcrun simctl io "$id" screenshot "$file"
-    if "$RUNNER_TEMP/verify-guide" "$file" "$step" --scan; then break; fi
-    if [ "$attempt" = 12 ]; then
-      echo "::error::Missing scan preview $step"
-      exit 1
-    fi
+  # The scan fixture feeds observations through NailScan, without camera access.
+  for step in 0 1 2; do
+    xcrun simctl launch --terminate-running-process "$id" "$app" --scan "$step"
+    file="build/scan-$step.png"
+    for attempt in {1..12}; do
+      sleep 2
+      xcrun simctl io "$id" screenshot "$file"
+      if "$RUNNER_TEMP/verify-guide" "$file" "$step" --scan; then break; fi
+      if [ "$attempt" = 12 ]; then
+        echo "::error::Missing scan preview $step"
+        exit 1
+      fi
+    done
   done
-done
-test "$(cat build/scan-2.png.count)" -gt "$(cat build/scan-1.png.count)"
-echo "Scan ring fills only after both sides"
+  test "$(cat build/scan-2.png.count)" -gt "$(cat build/scan-1.png.count)"
+  echo "Scan ring fills only after both sides"
 
-for scene in results large-type; do
-  xcrun simctl launch --terminate-running-process "$id" "$app" "--$scene"
-  file="build/$scene.png"
-  for attempt in {1..12}; do
-    sleep 3
-    xcrun simctl io "$id" screenshot "$file"
-    if "$RUNNER_TEMP/verify-guide" "$file" 1 "--$scene"; then break; fi
-    if [ "$attempt" = 12 ]; then
-      echo "::error::Missing $scene screen"
-      exit 1
-    fi
+  for scene in results large-type; do
+    xcrun simctl launch --terminate-running-process "$id" "$app" "--$scene"
+    file="build/$scene.png"
+    for attempt in {1..12}; do
+      sleep 3
+      xcrun simctl io "$id" screenshot "$file"
+      if "$RUNNER_TEMP/verify-guide" "$file" 1 "--$scene"; then break; fi
+      if [ "$attempt" = 12 ]; then
+        echo "::error::Missing $scene screen"
+        exit 1
+      fi
+    done
   done
-done
-xcrun simctl terminate "$id" "$app"
+  xcrun simctl terminate "$id" "$app"
+else
+  xcrun simctl privacy "$id" grant camera "$app"
+fi
 results="$RUNNER_TEMP/Sizing.xcresult"
 export_attachments() {
   if [ -d "$results" ]; then
@@ -111,5 +125,5 @@ PY
 }
 trap export_attachments EXIT
 xcodebuild -project NailMeasure.xcodeproj -scheme NailMeasure -destination "id=$id" \
-  -derivedDataPath build/DD -parallel-testing-enabled NO -only-testing:NailMeasureUITests \
+  -derivedDataPath build/DD -parallel-testing-enabled NO "${tests[@]}" \
   -resultBundlePath "$results" test-without-building
