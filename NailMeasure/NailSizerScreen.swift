@@ -1,7 +1,12 @@
 import SwiftUI
 
-private struct Caliper: View {
-    let unit, opening, shift: Double
+private struct Caliper: View, Animatable {
+    let unit: Double
+    var opening, shift: Double
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(opening, shift) }
+        set { opening = newValue.first; shift = newValue.second }
+    }
     let target: Int
     let sideways: Bool
     let activeEdge: Int?
@@ -94,8 +99,26 @@ struct NailSizerScreen: View {
     let cancel: () -> Void
     let back: (() -> Void)?
     let engine: NailSizingEngine
-    let record: (Double?, Double, Bool, Double, EyeReading) -> Void
+    let record: (Double?, Double, Bool, Double, EyeReading, TouchFit.Sample?, Double?) -> Void
     var singleThumb = false
+    var fit = TouchFit(samples: [])
+    @AppStorage("screen.ai.enabled") private var assisted = true
+    @State private var radius: Double?
+    @State private var suggestion: Double?
+    @State private var showAI = false
+    @State private var hadContact = false
+    private var useAI: Bool { assisted && !mode.trial && !singleThumb }
+    private var ready: Bool { fit.samples.count >= 2 }
+    private var validExample: Bool {
+        guard useAI, let radius, !service.tilted else { return false }
+        return TouchFit.accepts(.init(target: target, radius: radius, width: opening), engine: engine)
+    }
+    private var matches: Bool { suggestion.map { abs($0 - opening) < 0.05 } ?? false }
+    private var aiStatus: String {
+        if suggestion != nil { return matches ? "AI gợi ý" : "Đã chỉnh" }
+        if fixed && (!hadContact || !validExample || ready) { return "Căn tay" }
+        return ready ? "AI sẵn sàng" : "AI · Mẫu \(fit.samples.count+1)/2"
+    }
     @StateObject private var eyes = EyeParallaxService()
     @AppStorage("screen.useEyes") private var useEyes = false
     @AppStorage("screen.pd") private var pd = 0.0
@@ -116,6 +139,14 @@ struct NailSizerScreen: View {
     private var hint: String {
         if mode.trial { return "Căn hai mép móng tại chỗ rộng nhất" }
         if activeEdge != nil { return "Kéo chậm để chỉnh từng 0,1 mm" }
+        if useAI {
+            if matches { return "Kiểm tra hai mép · Kéo nếu chưa khớp" }
+            if !fixed { return ready ? "Giữ nhẹ trên hình móng để AI gợi ý" : "Giữ trên hình móng rồi căn hai mép làm mẫu" }
+            if hadContact && radius == nil { return "Vùng chạm chưa rõ · Căn tay hoặc đặt lại tâm" }
+            if hadContact && !validExample { return "Ngoài khoảng học · Vẫn có thể ghi số đo" }
+            if hadContact && ready && suggestion == nil { return "Mẫu chưa khớp · Hãy căn lại hai mép" }
+            if hadContact && !ready { return "Căn sát phần rộng nhất rồi xác nhận mẫu" }
+        }
         if fixed { return "Kéo từng mép sát chỗ rộng nhất của móng" }
         return "Giữ trên hình móng để căn tâm · Kéo từng mép"
     }
@@ -126,6 +157,9 @@ struct NailSizerScreen: View {
     }
     private var next: String {
         if singleThumb { return "Thêm ngón cái" }
+        if validExample && !ready && previous == nil && slot+1 < mode.targets.count {
+            return "Xác nhận mẫu \(fit.samples.count+1)/2"
+        }
         if previous != nil { return "Xác nhận" }
         if slot+1 == mode.targets.count { return "Hoàn tất" }
         if mode.trial { return "Ghi nhận" }
@@ -154,8 +188,7 @@ struct NailSizerScreen: View {
                                 Spacer(minLength: 0)
                                 Button {
                                     sideways.toggle()
-                                    shift = 0
-                                    fixed = false
+                                    resetCenter()
                                     activeEdge = nil
                                 } label: {
                                     Label(sideways ? "Đặt dọc" : "Đặt ngang", systemImage: sideways ? "arrow.up" : (target < 5 ? "arrow.right" : "arrow.left"))
@@ -193,12 +226,15 @@ struct NailSizerScreen: View {
                 Divider()
                 Caliper(unit: unit, opening: opening, shift: shift, target: target, sideways: sideways,
                         activeEdge: activeEdge, fixed: fixed && !mode.trial)
+                    .animation(reduced || suggestion == nil ? nil : .easeOut(duration: 0.22), value: suggestion)
                     .overlay {
                         if !mode.trial {
                             GeometryReader { proxy in
                                 GlassControls(guide: Placement(size: proxy.size, unit: unit, widthMM: opening,
                                     shiftMM: shift, target: target, sideways: sideways),
-                                    opening: $opening, shift: $shift, fixed: $fixed, activeEdge: $activeEdge)
+                                    opening: $opening, shift: $shift, fixed: $fixed, activeEdge: $activeEdge,
+                                    onLock: lockContact, status: useAI ? aiStatus : nil, predicted: matches,
+                                    explain: { showAI = true })
                                     .id(slot * 2 + (sideways ? 1 : 0))
                             }
                         }
@@ -212,6 +248,9 @@ struct NailSizerScreen: View {
             shift = previous?.shift ?? 0
             sideways = previous?.sideways ?? false
             fixed = previous != nil
+            radius = nil
+            suggestion = previous?.suggestedOpening
+            hadContact = false
             activeEdge = nil
             started = ProcessInfo.processInfo.systemUptime
             updateScreen()
@@ -220,6 +259,11 @@ struct NailSizerScreen: View {
         .onChange(of: useEyes) { _,_ in updateScreen() }
         .onChange(of: phase) { _,_ in updateScreen() }
         .onChange(of: bright) { _,_ in updateScreen() }
+        .alert("AI gợi ý độ mở", isPresented: $showAI) {
+            Button("Đã hiểu") {}
+        } message: {
+            Text("Giữ nhẹ đệm ngón trên hình móng. Với hai ngón đầu, hãy tự căn hai mép và xác nhận mẫu. AI so sánh vùng chạm với các mẫu đã căn để gợi ý cho ngón sau. Chạm kính không cho biết mép móng thật. Hãy kiểm tra trước khi bấm tiếp. Bấm Đặt lại tâm để thử lại hoặc tắt AI trong Tùy chọn.")
+        }
         .alert("iPhone đang nghiêng", isPresented: $tiltWarning) {
             Button("Căn lại", role: .cancel) {}
             Button("Vẫn ghi nhận") { save(opening) }
@@ -271,8 +315,7 @@ struct NailSizerScreen: View {
             HStack(spacing: 12) {
                 control(sideways ? "arrow.up" : "arrow.left", sideways ? "Dịch lên" : "Dịch trái", disabled: sideways ? shift >= 8 : shift <= -8) { offsetCenter(sideways ? 0.5 : -0.5) }
                 Button {
-                    shift = 0
-                    fixed = false
+                    resetCenter()
                 } label: {
                     Label("Đặt lại tâm", systemImage: fixed && !mode.trial ? "lock.fill" : "scope")
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -288,6 +331,27 @@ struct NailSizerScreen: View {
             Image(systemName: symbol).font(.headline).frame(width: 46, height: 46)
                 .background(.white.opacity(0.09), in: Circle())
         }.accessibilityLabel(label).accessibilityIdentifier(symbol == "plus" ? "addWidth" : (symbol == "arrow.left" ? "shiftLeft" : symbol)).disabled(disabled)
+    }
+
+    private func resetCenter() {
+        if matches { opening = previous?.screen ?? initial }
+        shift = 0
+        fixed = false
+        radius = nil
+        suggestion = nil
+        hadContact = false
+    }
+    private func lockContact(_ mm: Double, _ signal: Double?) {
+        guard !fixed, phase == .active else { return }
+        shift = mm
+        fixed = true
+        hadContact = true
+        guard useAI, !service.tilted, let signal else { return }
+        radius = signal
+        if let width = fit.predict(target: target, radius: signal, engine: engine) {
+            suggestion = width
+            opening = width
+        }
     }
 
     private func nudge(_ delta: Double) {
@@ -318,8 +382,10 @@ struct NailSizerScreen: View {
         if value != nil { UISelectionFeedbackGenerator().selectionChanged() }
         var reading = eyes.reading(defaultMM: engine.eyeMM)
         if reading.origin == .camera { reading.customIPD = personal }
-        record(value.map { ($0*10).rounded()/10 }, shift, sideways, ProcessInfo.processInfo.systemUptime-started,
-               reading)
+        let width = value.map { ($0*10).rounded()/10 }
+        let sample = TouchFit.label(target: target, radius: useAI && !service.tilted ? radius : nil,
+                                    width: width, suggestion: suggestion, engine: engine)
+        record(width, shift, sideways, ProcessInfo.processInfo.systemUptime-started, reading, sample, suggestion)
     }
     private func updateScreen() {
         if trackEyes && phase == .active { eyes.start(ipd: personal ? pd : engine.assumedIPD) } else { eyes.stop() }

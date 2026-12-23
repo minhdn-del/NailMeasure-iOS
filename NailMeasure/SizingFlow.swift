@@ -24,6 +24,10 @@ struct SizingFlow: View {
     @State private var page = Page.measure
     @State private var finish = false
     @State private var saved = false
+    @AppStorage("screen.ai.remember") private var remember = false
+    @AppStorage("screen.ai.profile") private var profileData = Data()
+    @AppStorage("screen.ai.enabled") private var assisted = true
+    @State private var examples = [Int: TouchFit.Sample]()
     private enum Page { case measure, arch, results }
 
     var body: some View {
@@ -32,7 +36,8 @@ struct SizingFlow: View {
                 if let unit = session.display.pointsPerMM, service.display == session.display {
                     NailSizerScreen(service: service, mode: session.mode, slot: slot, unit: unit,
                         initial: engine.fingers[session.mode.targets[slot]%5].start,
-                        previous: session.latest(slot), cancel: close, back: back, engine: engine, record: record)
+                        previous: session.latest(slot), cancel: close, back: back, engine: engine, record: record,
+                        fit: TouchFit(samples: examples.values.sorted { $0.target < $1.target }))
                 } else {
                     VStack {
                         Text("Cấu hình màn hình đã thay đổi. Hãy bắt đầu lại.").multilineTextAlignment(.center)
@@ -74,6 +79,17 @@ struct SizingFlow: View {
                 }
             }
         }
+        .onChange(of: session.id, initial: true) { _, _ in
+            guard assisted, remember, !session.mode.trial else { return }
+            let savedSamples = TouchFit.Profile.restore(profileData, display: session.display, engine: engine)
+            examples = Dictionary(uniqueKeysWithValues: savedSamples.map { ($0.target, $0) })
+        }
+        .onChange(of: saved) { _, savedNow in
+            guard savedNow, assisted, remember, !session.mode.trial else { return }
+            let model = TouchFit.Profile(display: session.display, revision: engine.revision,
+                                         samples: Array(examples.values))
+            if let data = try? JSONEncoder().encode(model) { profileData = data }
+        }
         .confirmationDialog("Thoát khi chưa lưu?", isPresented: $finish, titleVisibility: .visible) {
             Button("Thoát và bỏ kết quả", role: .destructive) { dismiss() }
             Button("Ở lại", role: .cancel) {}
@@ -93,8 +109,16 @@ struct SizingFlow: View {
         editing = true
         page = .measure
     }
-    private func record(_ width: Double?, _ shift: Double, _ sideways: Bool, _ seconds: Double, _ eye: EyeReading) {
-        session.record(slot: slot, width: width, shift: shift, sideways: sideways, elapsed: seconds, engine: engine, eye: eye)
+    private func record(_ width: Double?, _ shift: Double, _ sideways: Bool, _ seconds: Double, _ eye: EyeReading,
+                        _ sample: TouchFit.Sample?, _ suggestion: Double?) {
+        let target = session.mode.targets[slot]
+        let prior = session.latest(slot)
+        session.record(slot: slot, width: width, shift: shift, sideways: sideways, elapsed: seconds,
+                       engine: engine, eye: eye, suggestion: suggestion)
+        if !session.mode.trial, assisted {
+            if let sample { examples[target] = sample }
+            else if prior != nil && prior?.screen != width { examples[target] = nil }
+        }
         saved = false
         if editing {
             editing = false

@@ -66,6 +66,9 @@ struct SizerHome: View {
     @State private var pendingTrial: SizingMode?
     @AppStorage("screen.useEyes") private var useEyes = false
     @AppStorage("screen.bright") private var bright = true
+    @AppStorage("screen.ai.enabled") private var assisted = true
+    @AppStorage("screen.ai.remember") private var remember = false
+    @AppStorage("screen.ai.profile") private var profileData = Data()
 
     var body: some View {
         NavigationStack {
@@ -75,7 +78,7 @@ struct SizerHome: View {
                         Spacer(minLength: 0)
                         NailDemo()
                         Text("Đo trên màn hình").font(.largeTitle.bold())
-                        Text("Đặt iPhone nằm phẳng. Giữ đệm ngón trên hình móng để căn tâm, mặt móng hướng lên. Dùng tay kia kéo từng vạch sát mép móng.")
+                        Text(assisted ? "Đặt máy nằm phẳng. Giữ từng ngón trên hình móng và căn hai ngón mẫu. AI sẽ gợi ý độ mở cho các ngón tiếp theo khi đủ dữ liệu." : "Đặt iPhone nằm phẳng. Giữ đệm ngón trên hình móng để căn tâm, mặt móng hướng lên. Dùng tay kia kéo từng vạch sát mép móng.")
                             .foregroundStyle(.secondary).frame(maxWidth: 350)
                         Spacer(minLength: 0)
                         if service.engine == nil || service.catalog == nil {
@@ -157,6 +160,15 @@ struct SizerHome: View {
                             }
                         } header: { Text("Thử độ lặp lại") } footer: {
                             Text("Đo ba lần từng ngón cái, trỏ và út tay trái. Nhấc ngón sau mỗi lần. Ứng dụng ẩn số đo đến khi kết thúc.")
+                        }
+                        Section {
+                            Toggle("AI gợi ý độ mở", isOn: $assisted).accessibilityIdentifier("touchAI")
+                            Toggle("Nhớ mẫu của tôi", isOn: $remember)
+                                .onChange(of: remember) { _, enabled in
+                                    if !enabled { profileData = Data() }
+                                }
+                        } header: { Text("AI trên màn hình · Thử nghiệm") } footer: {
+                            Text("AI học từ vùng chạm và độ mở bạn xác nhận. Mặc định chỉ học trong lượt đo. Bật Nhớ mẫu để giữ mẫu trên máy khi lưu hồ sơ. Tắt để xóa mẫu trước khi đổi người đo. AI không nhìn thấy mép móng.")
                         }
                     }
                     .navigationTitle("Tùy chọn").navigationBarTitleDisplayMode(.inline)

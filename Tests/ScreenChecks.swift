@@ -47,6 +47,7 @@ func screenChecks() throws {
     check(catalog.display(model: display.model, points: 390, pixels: 0).pointsPerMM == nil, "invalid native width")
     let json = try data("nail_size_charts")
     let engine = try NailSizingEngine.load(json)
+    try touchFitChecks(engine, display, zoom)
     let broken = String(decoding: json, as: UTF8.self).replacingOccurrences(of: "330", with: "0")
     check((try? NailSizingEngine.load(Data(broken.utf8))) == nil, "reject invalid rules")
     for (i,arch) in Arch.allCases.enumerated() {
@@ -106,4 +107,41 @@ func screenChecks() throws {
     let rejected = (try? store.save(s)) == nil
     let unchanged = try Data(contentsOf: file)
     check(rejected && unchanged == bad, "never overwrite unreadable file")
+}
+
+private func touchFitChecks(_ engine: NailSizingEngine, _ display: PhysicalDisplay, _ zoom: PhysicalDisplay) throws {
+    typealias Sample = TouchFit.Sample
+    check(TouchFit.radius(points: 27, tolerance: 5, unit: 6) == 4.5, "contact in display units")
+    for v in [Double.nan, .infinity, -1, 0, 100] {
+        check(TouchFit.radius(points: v, tolerance: 0, unit: 6) == nil, "reject bad radius")
+    }
+    check(TouchFit.radius(points: 27, tolerance: 20, unit: 6) == nil, "reject uncertain contact")
+    check(TouchFit.stableRadius([4.2, 4.5, 4.3]) == 4.3, "use median of touch samples")
+    check(TouchFit.stableRadius([2, 5]) == nil && TouchFit.stableRadius([]) == nil, "reject changing contact")
+    let thumb = Sample(target: 0, radius: 4.5, width: 14.2)
+    let index = Sample(target: 1, radius: 4.5, width: 11.2)
+    func predict(_ samples: [Sample], _ radius: Double = 4.5) -> Double? {
+        TouchFit(samples: samples).predict(target: 2, radius: radius, engine: engine)
+    }
+    check(predict([]) == nil && predict([thumb]) == nil && predict([thumb,thumb]) == nil, "require independent targets")
+    check(predict([thumb, index]) == 11.7, "personal size for middle finger")
+    check(predict([thumb, index], 9.9) == nil, "no similar touches")
+    check(predict([thumb, Sample(target: 1, radius: 4.5, width: 8.4)]) == nil, "decline inconsistent examples")
+    let distinct = [Sample(target: 0, radius: 5.5, width: 15), Sample(target: 1, radius: 3.5, width: 10)]
+    check((predict(distinct, 5.5) ?? 0) > (predict(distinct, 3.5) ?? 22), "contact signal changes inference")
+    check(TouchFit.label(target: 2, radius: 4.5, width: 11.7, suggestion: 11.7, engine: engine) == nil,
+          "do not train on unchanged predictions")
+    check(TouchFit.label(target: 2, radius: 4.5, width: 11.9, suggestion: 11.7, engine: engine)?.width == 11.9,
+          "learn a confirmed correction")
+    check(TouchFit.label(target: 1, radius: nil, width: 10, suggestion: nil, engine: engine) == nil, "no touch, no label")
+    let model = TouchFit.Profile(display: display, revision: engine.revision, samples: [thumb,index])
+    let encoded = try JSONEncoder().encode(model)
+    check(TouchFit.Profile.restore(encoded, display: display, engine: engine) == [thumb,index], "restore personal samples")
+    check(TouchFit.Profile.restore(encoded, display: zoom, engine: engine).isEmpty, "isolate display changes")
+    check(TouchFit.Profile.restore(Data(), display: display, engine: engine).isEmpty, "empty profile safe")
+    var s = SizingSession(mode: .left, display: display, engine: engine)
+    s.record(slot: 2, width: 11.9, shift: 0, sideways: false, elapsed: 2, engine: engine, suggestion: 11.7)
+    check(s.latest(2)?.suggestedOpening == 11.7 && s.latest(2)?.screen == 11.9, "keep prediction separate from choice")
+    s.record(slot: 2, width: nil, shift: 0, sideways: false, elapsed: 2, engine: engine, suggestion: 11.7)
+    check(s.latest(2)?.suggestedOpening == nil, "skip discards prediction")
 }

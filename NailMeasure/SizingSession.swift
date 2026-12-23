@@ -21,6 +21,7 @@ struct Alignment: Codable {
     let sideways: Bool
     let elapsed: Double
     var eye: EyeReading?
+    var suggestedOpening: Double?
 }
 
 struct SizingSession: Identifiable, Codable {
@@ -69,7 +70,7 @@ struct SizingSession: Identifiable, Codable {
     }
 
     mutating func record(slot: Int, width: Double?, shift: Double, sideways: Bool,
-                         elapsed: Double, engine: NailSizingEngine, eye: EyeReading? = nil) {
+                         elapsed: Double, engine: NailSizingEngine, eye: EyeReading? = nil, suggestion: Double? = nil) {
         guard mode.targets.indices.contains(slot), elapsed.isFinite, elapsed >= 0,
               display.pointsPerMM != nil, (-8...8).contains(shift),
               mode != .trialA || shift == 0,
@@ -81,7 +82,8 @@ struct SizingSession: Identifiable, Codable {
         if width == nil { references?[target] = nil }
         attempts.append(Alignment(slot: slot, target: target, screen: width,
                                   shift: shift, sideways: sideways, elapsed: elapsed,
-                                  eye: mode.trial || width == nil ? nil : reading))
+                                  eye: mode.trial || width == nil ? nil : reading,
+                                  suggestedOpening: mode.trial || width == nil ? nil : suggestion))
         recalculate(engine)
     }
 

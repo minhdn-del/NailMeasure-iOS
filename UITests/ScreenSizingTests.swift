@@ -81,6 +81,36 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "14,4")).firstMatch.waitForExistence(timeout: 8))
     }
 
+    func testTouchFit() {
+        app.launchArguments = ["--contact-fixture", "-screen.ai.enabled", "YES", "-screen.ai.remember", "NO"]
+        app.launch()
+        tap("left")
+        let status = app.buttons["touchFitStatus"]
+        let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.86))
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        for i in 1...2 {
+            point.press(forDuration: 0.8)
+            tap("addWidth")
+            XCTAssertTrue(app.buttons["confirmWidth"].label.contains("mẫu \(i)/2"))
+            if i == 2 { capture("learn") }
+            tap("confirmWidth")
+        }
+        XCTAssertTrue(status.label.contains("sẵn sàng"))
+        point.press(forDuration: 0.8)
+        XCTAssertTrue(status.label.contains("AI gợi ý"))
+        XCTAssertTrue(app.staticTexts["11,7 mm"].exists || app.staticTexts["Độ mở 11,7 mi li mét"].exists)
+        capture("prediction")
+        tap("centerGuide")
+        XCTAssertTrue(status.label.contains("sẵn sàng"))
+        XCTAssertTrue(app.staticTexts["11,5 mm"].exists || app.staticTexts["Độ mở 11,5 mi li mét"].exists)
+        point.press(forDuration: 0.8)
+        tap("addWidth")
+        XCTAssertTrue(status.label.contains("Đã chỉnh"))
+        tap("confirmWidth")
+        tap("previousFinger")
+        XCTAssertTrue(app.staticTexts["11,9 mm"].exists || app.staticTexts["Độ mở 11,9 mi li mét"].exists)
+    }
+
     func testHandsStayUpright() {
         app.launch()
         tap("startBoth")

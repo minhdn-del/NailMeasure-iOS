@@ -144,7 +144,7 @@ private struct CardSession: View {
             if let unit = service.display?.pointsPerMM {
                 NailSizerScreen(service:service,mode:left ? .left : .right,slot:0,unit:unit,
                     initial:thumb?.opening ?? engine.fingers[0].start,previous:nil,
-                    cancel:{showThumb = false},back:nil,engine:engine,record:{ width,_,_,_,eye in
+                    cancel:{showThumb = false},back:nil,engine:engine,record:{ width,_,_,_,eye,_,_ in
                         if let width { thumb = CardThumb(opening:width,eye:eye); saved = false }
                         showThumb = false
                     },singleThumb:true)

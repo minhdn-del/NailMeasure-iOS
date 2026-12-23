@@ -154,6 +154,10 @@ struct SizingResults: View {
                     .accessibilityIdentifier("redo\(item.slot)")
             }
             if open, let estimate, let width = item.screen {
+                if let suggestion = item.suggestedOpening {
+                    Label("AI gợi ý \(decimalMM(suggestion)) mm · Bạn chọn \(decimalMM(width)) mm",
+                          systemImage: "sparkles").font(.footnote).foregroundStyle(Color.nailMint)
+                }
                 Text("Trên kính \(decimalMM(width)) · Ngang ước tính \(decimalMM(estimate.flat)) mm")
                     .font(.footnote).foregroundStyle(.secondary)
                 details(item, estimate: estimate)
