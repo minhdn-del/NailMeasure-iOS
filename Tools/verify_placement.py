@@ -64,6 +64,6 @@ def check(folder, name, mm, horizontal=False):
 if __name__ == "__main__":
     root = Path(sys.argv[1])
     check(root, "calibration", 50)
-    check(root, "ruler", 11)
+    check(root, "ruler", 11.1)  # the index finger opens here after a 14.2 mm thumb
     check(root, "thumb-left", 14, horizontal=True)
     check(root, "thumb-right", 14, horizontal=True)

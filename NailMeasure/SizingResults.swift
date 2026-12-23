@@ -328,9 +328,8 @@ struct SizingResults: View {
             ForEach([0,1,4],id:\.self) { finger in
                 let spread = session.spread(target:finger)
                 Divider()
-                TrialLine(name:fingerNames[finger],
-                          values:session.rows.filter { $0.target == finger }.map { $0.screen.map(decimalMM) ?? "–" },
-                          last:spread.map(decimalMM) ?? "–",mark:spread.map { $0 <= 0.500001 ? .settled : .check })
+                TrialLine(name:fingerNames[finger],values:shown(finger),last:spread.map { decimalMM($0) } ?? "–",
+                          mark:spread.map { $0 <= 0.500001 ? FingerMark.settled : .check })
                     .font(.callout.weight(.semibold)).frame(minHeight:48)
             }
         }
@@ -352,30 +351,46 @@ struct SizingResults: View {
         else { failed = true }
     }
 
+    // Plain text for a chat with the salon, one finger per line.
     private var summary: String {
-        let day = Paper.date(session.date) + " " + Paper.time(session.date)
+        let day = "\(Paper.date(session.date)) \(Paper.time(session.date))"
+        var lines = [String]()
         if session.mode.trial {
-            return ([session.mode.title + " · " + day + " · mm"] + [0,1,4].map { finger in
-                let values = session.rows.filter { $0.target == finger }.map { $0.screen.map(decimalMM) ?? "–" }
-                return fingerNames[finger] + ": " + values.joined(separator:" | ")
-                    + " · dao động " + (session.spread(target:finger).map(decimalMM) ?? "–")
-            }).joined(separator:"\n")
+            lines.append("\(session.mode.title) · \(day) · mm")
+            for finger in [0,1,4] { lines.append(trialText(finger)) }
+            return lines.joined(separator:"\n")
         }
-        var lines = ["Sổ móng · " + day + " · mm"]
+        lines.append("Sổ móng · \(day) · mm")
         for row in session.rows {
             if row.target%5 == 0 {
+                let hand = row.target == 0 ? "Tay trái" : "Tay phải"
                 let set = session.setLabel(row.target/5)
-                lines.append((row.target == 0 ? "Tay trái" : "Tay phải") + (set.isEmpty ? "" : " · " + set))
+                lines.append(set.isEmpty ? hand : "\(hand) · \(set)")
             }
-            let name = fingerNames[row.target%5]
-            guard let e = session.estimates[row.target] else { lines.append(name + ": chưa đo"); continue }
-            var parts = ["ngang \(decimalMM(e.flat))","cung \(decimalMM(e.arc))"]
-            if let tip = tipWidth(row.target) { parts.append("tip \(Paper.plain(tip))") }
-            parts.append(e.code.map { "mã " + $0 } ?? "ngoài bảng")
-            if session.mark(row.slot) == .check, let issue = session.issues(row.slot).first { parts.append(issue.text.lowercased()) }
-            lines.append(name + ": " + parts.joined(separator:" | "))
+            lines.append(fingerText(row))
         }
-        return (lines + ["Ước tính theo \(session.chartName). Thử tip thật trước khi dán."]).joined(separator:"\n")
+        lines.append("Ước tính theo \(session.chartName). Thử tip thật trước khi dán.")
+        return lines.joined(separator:"\n")
+    }
+    private func trialText(_ finger: Int) -> String {
+        let values = shown(finger).joined(separator:" | ")
+        let spread = session.spread(target:finger).map { decimalMM($0) } ?? "–"
+        return "\(fingerNames[finger]): \(values) · dao động \(spread)"
+    }
+    private func fingerText(_ row: Alignment) -> String {
+        let name = fingerNames[row.target%5]
+        guard let e = session.estimates[row.target] else { return "\(name): chưa đo" }
+        var parts = ["ngang \(decimalMM(e.flat))","cung \(decimalMM(e.arc))"]
+        if let tip = tipWidth(row.target) { parts.append("tip \(Paper.plain(tip))") }
+        if let code = e.code { parts.append("mã \(code)") } else { parts.append("ngoài bảng") }
+        if session.mark(row.slot) == .check, let issue = session.issues(row.slot).first {
+            parts.append(issue.text.lowercased())
+        }
+        return "\(name): \(parts.joined(separator:" | "))"
+    }
+    // The three openings of one finger in a trial.
+    private func shown(_ finger: Int) -> [String] {
+        session.rows.filter { $0.target == finger }.map { $0.screen.map { decimalMM($0) } ?? "–" }
     }
 
     private func prepareExport() {

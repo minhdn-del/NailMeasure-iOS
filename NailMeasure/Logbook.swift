@@ -127,6 +127,47 @@ struct History: View {
             else { list.append(Day(id: day, rows: [row])) }
         }
     }
+    // How far the camera was from a ruler, over every compared entry.
+    private var errors: [Double] {
+        log.entries.compactMap { row in row.refWidth.map { abs(row.width-$0) } }
+    }
+
+    @ViewBuilder private var accuracy: some View {
+        let list = errors
+        if !list.isEmpty {
+            let mean = list.reduce(0,+)/Double(list.count)
+            Section("Lệch ngang so với thước · mm") {
+                LabeledContent("Số lần đối chứng", value: "\(list.count)")
+                LabeledContent("Trung bình", value: mm(mean))
+                LabeledContent("Nhiều nhất", value: mm(list.max() ?? 0))
+            }.monospacedDigit()
+        }
+    }
+
+    private func record(_ row: Entry) -> some View {
+        VStack(spacing: 5) {
+            ScanLine(name: row.label, note: Paper.time(row.date), width: mm(row.width), length: mm(row.length))
+            if row.refWidth != nil || row.refLength != nil { compared(row) }
+            HStack(spacing: 12) {
+                Label("\(Int(row.distance.rounded())) mm", systemImage: "arrow.up.and.down")
+                if row.depth == DepthSource.nearby.rawValue {
+                    Label("Độ sâu ở da", systemImage: "square.stack.3d.down.right")
+                }
+                if row.method != "Quét video" { Text(row.method) }
+                Spacer(minLength: 0)
+            }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+        }.padding(.vertical, 2)
+    }
+
+    @ViewBuilder private func compared(_ row: Entry) -> some View {
+        let width: String = row.refWidth.map { mm($0) } ?? "–"
+        let length: String = row.refLength.map { mm($0) } ?? "–"
+        let widthError: String = row.refWidth.map { Paper.signed(row.width-$0) } ?? "–"
+        let lengthError: String = row.refLength.map { Paper.signed(row.length-$0) } ?? "–"
+        ScanLine(name: "Thước", width: width, length: length, strong: false).foregroundStyle(.secondary)
+        ScanLine(name: "Lệch", width: widthError, length: lengthError, strong: false).foregroundStyle(.teal)
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -134,33 +175,11 @@ struct History: View {
                     ContentUnavailableView("Chưa có lần đo", systemImage: "ruler",
                         description: Text("Quét một móng để lưu kết quả đầu tiên."))
                 } else {
-                    let errors = log.entries.compactMap { r in r.refWidth.map { abs(r.width-$0) } }
-                    if !errors.isEmpty {
-                        Section("Lệch ngang so với thước · mm") {
-                            LabeledContent("Số lần đối chứng", value: "\(errors.count)")
-                            LabeledContent("Trung bình", value: mm(errors.reduce(0,+)/Double(errors.count)))
-                            LabeledContent("Nhiều nhất", value: mm(errors.max() ?? 0))
-                        }.monospacedDigit()
-                    }
+                    accuracy
                     ForEach(days) { group in
                         Section {
                             ForEach(group.rows) { row in
-                                VStack(spacing: 5) {
-                                    ScanLine(name: row.label, note: Paper.time(row.date), width: mm(row.width), length: mm(row.length))
-                                    if row.refWidth != nil || row.refLength != nil {
-                                        ScanLine(name: "Thước", width: row.refWidth.map(mm) ?? "–",
-                                                 length: row.refLength.map(mm) ?? "–", strong: false).foregroundStyle(.secondary)
-                                        ScanLine(name: "Lệch", width: row.refWidth.map { Paper.signed(row.width-$0) } ?? "–",
-                                                 length: row.refLength.map { Paper.signed(row.length-$0) } ?? "–", strong: false)
-                                            .foregroundStyle(.teal)
-                                    }
-                                    HStack(spacing: 12) {
-                                        Label("\(Int(row.distance.rounded())) mm", systemImage: "arrow.up.and.down")
-                                        if row.depth == DepthSource.nearby.rawValue { Label("Độ sâu ở da", systemImage: "square.stack.3d.down.right") }
-                                        if row.method != "Quét video" { Text(row.method) }
-                                        Spacer(minLength: 0)
-                                    }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
-                                }.padding(.vertical, 2).swipeActions {
+                                record(row).swipeActions {
                                     Button("Xóa", role: .destructive) { delete = row }
                                 }
                             }

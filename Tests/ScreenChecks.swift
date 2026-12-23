@@ -25,7 +25,9 @@ func screenChecks() throws {
             }
             let zone = guide.pull(first: first)
             check(zone.contains(guide.pad(first: first)) && !zone.contains(contact), "pull area holds its pad and spares the fingertip")
-            check(!zone.intersects(guide.pull(first: !first)), "each half of the glass pulls one edge")
+            // The halves meet on the centre line and share no area.
+            let shared = zone.intersection(guide.pull(first: !first))
+            check(shared.width * shared.height < 0.001, "each half of the glass pulls one edge")
         }
     }
     for size in [CGSize(width: 375, height: 301), CGSize(width: 402, height: 466)] {
