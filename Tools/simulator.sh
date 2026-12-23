@@ -14,6 +14,7 @@ case "$suite" in
   ) ;;
   optics) tests=(
     -only-testing:NailMeasureUITests/ScreenSizingTests/testPhaseTwo
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testCombinedOption
     -only-testing:NailMeasureUITests/ScreenSizingTests/testCalibrationAndTrial
   ) ;;
   studio) tests=(
@@ -42,7 +43,7 @@ root = pathlib.Path(sys.argv[1])
 for test in json.loads((root/'manifest.json').read_text()):
     for entry in test['attachments']:
         name = entry.get('suggestedHumanReadableName', '')
-        for scene in ['ruler', 'centered', 'adjusted', 'learn', 'prediction', 'doubt', 'arch', 'results', 'details', 'tipchart', 'journal', 'record', 'second-look', 'settled', 'resume', 'both', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'studio', 'choose-left', 'choose-right', 'camera-menu', 'profile-start', 'trace']:
+        for scene in ['ruler', 'centered', 'adjusted', 'learn', 'prediction', 'doubt', 'arch', 'results', 'details', 'tipchart', 'journal', 'record', 'second-look', 'settled', 'resume', 'both', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'studio', 'choose-left', 'choose-right', 'camera-menu', 'profile-start', 'trace', 'combined']:
             if 'sizer-' + scene in name:
                 shutil.copyfile(root/entry['exportedFileName'], 'build/sizer-' + scene + '.png')
 PY

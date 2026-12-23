@@ -64,6 +64,8 @@ struct SizerHome: View {
     @State private var editPD = false
     @AppStorage("screen.pd") private var pd = 0.0
     @State private var pendingTrial: SizingMode?
+    // The run in hand goes on to the arch photos when the glass is done.
+    @State private var combined = false
     @AppStorage("screen.useEyes") private var useEyes = false
     @AppStorage("screen.bright") private var bright = true
     @AppStorage("screen.arch") private var archChoice = ""
@@ -112,19 +114,12 @@ struct SizerHome: View {
                             Text("Máy này cần kiểm thước trước khi đo.").foregroundStyle(.orange)
                             Button("Kiểm tra thước") { calibrate = true }.buttonStyle(MintButton())
                         } else { ProgressView() }
-                        Button { camera = true } label: {
-                            HStack(spacing: 13) {
-                                Image(systemName: "camera.viewfinder").font(.title2).foregroundStyle(Color.petal)
-                                    .frame(width: 44, height: 44).background(Color.petal.opacity(0.10), in: Circle())
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Đo bằng camera").font(.headline)
-                                    Text("Quét từng móng hoặc cả bộ · Cần LiDAR")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }.multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right").foregroundStyle(Color.petal)
-                            }.padding(12).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 22))
-                        }.buttonStyle(.plain).accessibilityIdentifier("cameraMenu")
+                        if service.display?.pointsPerMM != nil, service.engine != nil {
+                            option("wand.and.stars", "Đo kết hợp", "Kính đo bề ngang, ảnh đo vòm từng móng · Mọi iPhone",
+                                   id: "startCombined") { begin(.both, combined: true) }
+                        }
+                        option("camera.viewfinder", "Đo bằng camera", "Quét từng móng hoặc cả bộ · Cần LiDAR",
+                               id: "cameraMenu") { camera = true }
                         Text(useEyes ? "Camera trước khi đo · Size tham khảo" : "Đặt máy nằm phẳng · Size chỉ để tham khảo")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
@@ -201,7 +196,7 @@ struct SizerHome: View {
             .fullScreenCover(isPresented: $camera) { MeasureHome() }
             .fullScreenCover(item: $session, onDismiss: findDraft) { run in
                 if let engine = service.engine {
-                    SizingFlow(service: service, engine: engine, session: run)
+                    SizingFlow(service: service, engine: engine, session: run, combined: combined)
                 }
             }
             .onChange(of: service.display, initial: true) { _, _ in findDraft() }
@@ -223,7 +218,7 @@ struct SizerHome: View {
 
     private func resume(_ run: SizingSession) -> some View {
         HStack(spacing: 10) {
-            Button { open(run) } label: {
+            Button { combined = false; open(run) } label: {
                 VStack(spacing: 1) {
                     HStack(spacing: 8) {
                         Image(systemName: "play.fill").font(.subheadline)
@@ -248,8 +243,26 @@ struct SizerHome: View {
         if let d = service.display { RulerCalibration(service: service, display: d) }
     }
 
-    private func begin(_ mode: SizingMode) {
+    /// One more way to measure, in the same shape as the others.
+    private func option(_ symbol: String, _ title: String, _ caption: String, id: String,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 13) {
+                Image(systemName: symbol).font(.title2).foregroundStyle(Color.petal)
+                    .frame(width: 44, height: 44).background(Color.petal.opacity(0.10), in: Circle())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline)
+                    Text(caption).font(.caption).foregroundStyle(.secondary)
+                }.multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Color.petal)
+            }.padding(12).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 22))
+        }.buttonStyle(.plain).accessibilityIdentifier(id)
+    }
+
+    private func begin(_ mode: SizingMode, combined: Bool = false) {
         guard let d = service.display, d.pointsPerMM != nil, let engine = service.engine else { return }
+        self.combined = combined
         var run = SizingSession(mode: mode, display: d, engine: engine)
         // The curve belongs to the person, so it is asked once and can change on every record.
         if let arch = Arch(rawValue: archChoice) { run.choose(arch, engine: engine) }

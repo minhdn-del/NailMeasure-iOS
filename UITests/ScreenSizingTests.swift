@@ -191,6 +191,33 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertFalse(resume.exists)
     }
 
+    func testCombinedOption() {
+        app.launchArguments = ["--fresh", "--optics-fixture"]
+        app.launch()
+        tap("startCombined")
+        XCTAssertTrue(app.buttons["confirmWidth"].waitForExistence(timeout: 10))
+        for _ in 0..<10 { tap("confirmWidth") }
+        // The glass is done, so the arch photos begin by themselves with the first finger.
+        XCTAssertTrue(text("Vòm · 1/10").waitForExistence(timeout: 12))
+        capture("combined")
+        tap("skipProfile")
+        XCTAssertTrue(text("Vòm · 2/10").waitForExistence(timeout: 10))
+        tap("loadProfilePhoto")
+        tap("markProfile")
+        let drawn = app.descendants(matching: .any)["profileImage"].firstMatch
+        XCTAssertTrue(drawn.waitForExistence(timeout: 10))
+        for point in [CGVector(dx: 0.20,dy: 0.62), CGVector(dx: 0.80,dy: 0.62)] {
+            drawn.coordinate(withNormalizedOffset: point).tap()
+        }
+        // Applying one finger leads straight to the next.
+        tap("applyProfile")
+        XCTAssertTrue(text("Vòm · 3/10").waitForExistence(timeout: 10))
+        tap("closeProfile")
+        let rest = app.buttons["archRun"]
+        XCTAssertTrue(rest.waitForExistence(timeout: 10))
+        XCTAssertTrue(rest.label.contains("9 móng"))
+    }
+
     func testPersonalFit() {
         app.launchArguments = ["--fresh", "-screen.ai.enabled", "YES", "-screen.ai.remember", "NO"]
         app.launch()

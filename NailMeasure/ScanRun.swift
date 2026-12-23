@@ -1,8 +1,9 @@
 import SwiftUI
 import AVFoundation
 
+// Shared by the scanner and the arch camera, so both speak the same way and obey the same switch.
 @MainActor
-private final class ScanVoice: ObservableObject {
+final class ScanVoice: ObservableObject {
     private let speech = AVSpeechSynthesizer()
     func stop() { speech.stopSpeaking(at:.immediate) }
     func say(_ text: String, enabled: Bool) {

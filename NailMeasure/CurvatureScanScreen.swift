@@ -34,6 +34,8 @@ struct NailPhotoCamera: View {
     let finish: (UIImage?) -> Void
     @StateObject private var camera = Camera(arch:true)
     @StateObject private var tilt = PhoneLevel()
+    @StateObject private var audio = ScanVoice()
+    @AppStorage("scanVoice") private var voice = true
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("studio.haptics") private var haptics = true
@@ -146,7 +148,14 @@ struct NailPhotoCamera: View {
             fraction = 0
             if state == .active { camera.open(); tilt.start() } else { camera.stop(); tilt.stop() }
         }
-        .onDisappear { camera.stop(); tilt.stop() }
+        .onDisappear { camera.stop(); tilt.stop(); audio.stop() }
+        .task(id:title) {
+            // A prompt that stays is spoken once. One that flickers past is not.
+            let text = title
+            do { try await Task.sleep(for:.milliseconds(650)) } catch { return }
+            if text == title, phase == .active { audio.say(text,enabled:voice) }
+        }
+        .onChange(of:voice) { _,enabled in if !enabled { audio.stop() } }
         .onChange(of:tilt.lean) { _,lean in leaning = ArchProfile.leaning(lean,was:leaning) }
         .onChange(of:leaning) { _,_ in hold = CaptureHold(); fraction = 0 }
         .onChange(of:automatic) { _,_ in hold = CaptureHold(); fraction = 0 }
@@ -207,6 +216,9 @@ struct CurvatureScanScreen: View {
     let flat: Double
     // Compares a photographed curve with the three drawings. A record under older rules has none.
     var engine: NailSizingEngine?
+    // Part of a pass over several fingers: where this one stands, and how to go on to the next.
+    var step: (number: Int, count: Int)?
+    var next: (() -> Void)?
     let apply: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -282,6 +294,10 @@ struct CurvatureScanScreen: View {
             }
             if !Task.isCancelled { photo = image }
         }
+        .onAppear {
+            // After the first finger the pose is known, so the camera opens at once.
+            if let step, step.number > 1, photo == nil, !demo { requestCamera() }
+        }
         .onChange(of: points) { _, _ in follow() }
         .onChange(of: manual) { _, _ in follow() }
         .onChange(of: marking) { _, _ in cut = nil; follow() }
@@ -298,7 +314,8 @@ struct CurvatureScanScreen: View {
         HStack(spacing: 8) {
             Button { dismiss() } label: { RoundGlyph(name: "xmark") }
                 .buttonStyle(.plain).accessibilityLabel("Đóng").accessibilityIdentifier("closeProfile")
-            FingerBanner(target: target, note: "Đo vòm móng").frame(maxWidth: .infinity)
+            FingerBanner(target: target, note: step.map { "Vòm · \($0.number)/\($0.count)" } ?? "Đo vòm móng")
+                .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("archFinger")
             if photo != nil || demo {
                 Menu {
@@ -306,6 +323,9 @@ struct CurvatureScanScreen: View {
                         Button { reframe() } label: { Label("Phóng và căn lại ảnh", systemImage: "plus.magnifyingglass") }
                     }
                     Button { reset() } label: { Label("Chọn ảnh khác", systemImage: "photo.on.rectangle") }
+                    if let next {
+                        Button { next() } label: { Label("Bỏ qua ngón này", systemImage: "forward") }
+                    }
                 } label: { RoundGlyph(name: "ellipsis") }
                     .accessibilityLabel("Tùy chọn ảnh").accessibilityIdentifier("profileOptions")
             } else {
@@ -336,6 +356,10 @@ struct CurvatureScanScreen: View {
                 Button("Ảnh mô phỏng") { photo = Self.drawnPhoto() }.accessibilityIdentifier("loadProfilePhoto")
             }
             #endif
+            if let next {
+                // A finger left out keeps the drawing chosen for the hand.
+                Button("Bỏ qua ngón này") { next() }.frame(minHeight: 44).accessibilityIdentifier("skipProfile")
+            }
             if loading { ProgressView() }
             if let message { Text(message).foregroundStyle(.yellow) }
             Text("Chỉ lưu tỉ lệ vòm, không lưu ảnh. Không rõ mép móng thì dùng ba hình vòm có sẵn.")
@@ -537,7 +561,7 @@ struct CurvatureScanScreen: View {
         }
         if haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         apply(alpha)
-        dismiss()
+        if let next { next() } else { dismiss() }
     }
 
     private var hint: String {
@@ -781,5 +805,30 @@ private struct ProfileDiagram: View {
                 ctx.draw(label, at: CGPoint(x: p.x+aside, y: i == 2 ? p.y-15 : p.y))
             }
         }.accessibilityHidden(true)
+    }
+}
+
+/// The arch of every measured nail in one pass: one finger follows the other, so nobody has to
+/// find the way back to each finger in the record.
+struct ArchRun: View {
+    let targets: [Int]
+    let flats: [Int: Double]
+    var engine: NailSizingEngine?
+    let apply: (Int, Double) -> Void
+    @State private var index = 0
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let target = targets[min(index,targets.count-1)]
+        CurvatureScanScreen(target: target, flat: flats[target] ?? 0, engine: engine,
+                            step: (index+1,targets.count), next: advance) { apply(target,$0) }
+            .id(target)
+            .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
+    }
+
+    private func advance() {
+        guard index+1 < targets.count else { dismiss(); return }
+        withAnimation(reduced ? nil : .snappy(duration: 0.3)) { index += 1 }
     }
 }

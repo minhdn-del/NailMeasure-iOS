@@ -29,6 +29,8 @@ struct SizingFlow: View {
 
     @ObservedObject var service: PhysicalDisplayService
     let engine: NailSizingEngine
+    // Glass for the width, then a photo of every nail for its arch.
+    let combined: Bool
     @State private var session: SizingSession
     @State private var slot: Int
     @State private var kept: Kept
@@ -47,9 +49,10 @@ struct SizingFlow: View {
     @AppStorage("screen.ai.enabled") private var assisted = true
 
     // An unfinished session goes on at the first finger without an answer.
-    init(service: PhysicalDisplayService, engine: NailSizingEngine, session: SizingSession) {
+    init(service: PhysicalDisplayService, engine: NailSizingEngine, session: SizingSession, combined: Bool = false) {
         self.service = service
         self.engine = engine
+        self.combined = combined
         _session = State(initialValue: session)
         _slot = State(initialValue: session.next ?? 0)
         _kept = State(initialValue: session.attempts.isEmpty ? .nothing : .draft)
@@ -78,7 +81,7 @@ struct SizingFlow: View {
             if results {
                 NavigationStack {
                     SizingResults(session: session, engine: engine, kept: kept, asking: archChoice.isEmpty,
-                                  focus: focus, close: close, retry: keep, edit: session.mode.trial ? nil : again, check: checkAll,
+                                  combined: combined && pass == .first && session.complete, focus: focus, close: close, retry: keep, edit: session.mode.trial ? nil : again, check: checkAll,
                                   change: { arch, target in
                                       session.choose(arch, target: target, engine: engine)
                                       if target == nil { archChoice = arch.rawValue }

@@ -32,6 +32,11 @@ extension SizingSession {
     }
 }
 
+private struct ArchQueue: Identifiable {
+    let id = UUID()
+    let targets: [Int]
+}
+
 struct SizingResults: View {
     let session: SizingSession
     var engine: NailSizingEngine?
@@ -39,6 +44,8 @@ struct SizingResults: View {
     var kept: SizingFlow.Kept?
     // The person has never chosen a curve, so ask once with larger drawings.
     var asking = false
+    // The combined option goes straight on to the arch photos once the glass is done.
+    var combined = false
     // The finger just measured again opens at once.
     var focus: Int?
     var close: (() -> Void)?
@@ -51,6 +58,8 @@ struct SizingResults: View {
     var remove: (() -> Bool)?
 
     @State private var scanTarget: NailTarget?
+    @State private var archRun: ArchQueue?
+    @State private var offered = false
     @State private var referenceTarget: NailTarget?
     @State private var expanded: Int?
     @State private var chosen = Leaf.both
@@ -122,6 +131,11 @@ struct SizingResults: View {
                 CurvatureScanScreen(target:target.id,flat:e.flat,engine:engine) { ratio in profile?(target.id,ratio) }
             }
         }
+        .fullScreenCover(item:$archRun) { run in
+            ArchRun(targets:run.targets,flats:session.estimates.mapValues(\.flat),engine:engine) { target,ratio in
+                profile?(target,ratio)
+            }
+        }
         .sheet(item:$referenceTarget) { target in
             ReferenceArcScreen(target:target.id,existing:session.references?[target.id]) { value in
                 setReference?(target.id,value)
@@ -136,6 +150,10 @@ struct SizingResults: View {
         .sensoryFeedback(.selection,trigger:page) { _,_ in haptics }
         .sensoryFeedback(.selection,trigger:expanded) { _,open in haptics && open != nil }
         .onAppear {
+            if combined, !offered, profile != nil, !unphotographed.isEmpty {
+                offered = true
+                archRun = ArchQueue(targets:unphotographed)
+            }
             prepareExport()
             if let focus {
                 chosen = session.mode.targets[focus] < 5 ? .left : .right
@@ -293,6 +311,14 @@ struct SizingResults: View {
     }
 
     // One curve for all fingers. A finger with its own curve is changed in its details.
+    /// Measured fingers whose arch still rests on a drawing, in the order they were measured.
+    private var unphotographed: [Int] {
+        var seen = Set<Int>()
+        return session.mode.targets.filter {
+            session.estimates[$0] != nil && session.profiles?[$0] == nil && seen.insert($0).inserted
+        }
+    }
+
     @ViewBuilder private var curve: some View {
         if let change, let engine, !session.estimates.isEmpty {
             let arches = Set(session.estimates.keys.filter { session.profiles?[$0] == nil }.map { session.arches[$0] })
@@ -307,6 +333,13 @@ struct SizingResults: View {
                     if !asking { Text("Vòm").font(.footnote.weight(.semibold)).foregroundStyle(Paper.muted) }
                     ArchStrip(selection:arches.count == 1 ? arches.first : nil,id:"arch",large:asking,photo:photo,
                               rise:{ engine.rise($0,finger:2) }) { change($0,nil) }
+                }
+                if profile != nil, !session.mode.trial, !unphotographed.isEmpty {
+                    Button { archRun = ArchQueue(targets:unphotographed) } label: {
+                        Label("Chụp vòm \(unphotographed.count) móng · máy tự dò mép",systemImage:"camera.viewfinder")
+                            .font(.footnote.bold()).frame(maxWidth:.infinity,minHeight:44)
+                            .background(Paper.berry.opacity(0.08),in:Capsule())
+                    }.buttonStyle(.plain).foregroundStyle(Paper.berry).accessibilityIdentifier("archRun")
                 }
                 // A photo of one nail checks the drawing chosen by eye for the others.
                 if let photo, let chosen = arches.first, arches.count == 1, chosen != photo {
