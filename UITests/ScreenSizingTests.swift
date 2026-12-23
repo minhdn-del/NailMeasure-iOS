@@ -35,7 +35,7 @@ final class ScreenSizingTests: XCTestCase {
         let plus = app.buttons["addWidth"]
         tap("addWidth")
         XCTAssertTrue(app.staticTexts["14,2 mm"].exists || app.staticTexts["Độ mở 14,2 mi li mét"].exists)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.24)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.78)).tap()
         XCTAssertTrue(plus.exists)
         XCTAssertTrue(app.staticTexts["14,2 mm"].exists || app.staticTexts["Độ mở 14,2 mi li mét"].exists)
         tap("confirmWidth")
@@ -44,9 +44,10 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(app.buttons["finishArch"].waitForExistence(timeout: 10))
         capture("arch")
         tap("finishArch")
-        XCTAssertTrue(app.buttons["redo0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["finger0"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["closeSizing"].waitForExistence(timeout: 8))
         capture("results")
+        tap("finger0")
         tap("redo0")
         tap("addWidth")
         tap("confirmWidth")
@@ -59,7 +60,43 @@ final class ScreenSizingTests: XCTestCase {
         app.launch()
         tap("history")
         tap("openRecord")
+        tap("finger0")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "14,4")).firstMatch.waitForExistence(timeout: 8))
+    }
+
+    func testHandsStayUpright() {
+        tap("startBoth")
+        let confirm = app.buttons["confirmWidth"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        XCTAssertLessThan(confirm.frame.maxY, app.frame.height * 0.55)
+        let direction = app.staticTexts["entryDirection"]
+        XCTAssertTrue(direction.label.contains("dưới"))
+        tap("turnThumb")
+        XCTAssertTrue(direction.label.contains("trái"))
+        tap("arrow.up")
+        XCTAssertTrue(app.buttons["centerGuide"].isEnabled)
+        tap("centerGuide")
+        capture("thumb-left")
+        tap("confirmWidth")
+        XCTAssertFalse(app.buttons["turnThumb"].exists)
+        XCTAssertTrue(direction.label.contains("dưới"))
+        tap("previousFinger")
+        XCTAssertTrue(direction.label.contains("trái"))
+        for _ in 0..<5 { tap("confirmWidth") }
+        XCTAssertTrue(direction.label.contains("dưới"))
+        tap("turnThumb")
+        XCTAssertTrue(direction.label.contains("phải"))
+        capture("thumb-right")
+        tap("turnThumb")
+        tap("confirmWidth")
+        tap("shiftLeft")
+        XCTAssertTrue(app.buttons["centerGuide"].isEnabled)
+        tap("centerGuide")
+        XCTAssertFalse(app.buttons["centerGuide"].isEnabled)
+        for _ in 0..<4 { tap("confirmWidth") }
+        tap("finishArch")
+        XCTAssertTrue(app.buttons["saveSession"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["saveSession"].isHittable)
     }
 
     func testPhaseTwo() {
@@ -76,6 +113,7 @@ final class ScreenSizingTests: XCTestCase {
         capture("eyes")
         for _ in 0..<5 { tap("confirmWidth") }
         tap("finishArch")
+        tap("finger0")
         tap("profile0")
         XCTAssertTrue(app.buttons["loadProfileFixture"].waitForExistence(timeout: 10))
         capture("photo")
@@ -104,6 +142,7 @@ final class ScreenSizingTests: XCTestCase {
         tap("exitSizing")
         tap("history")
         tap("openRecord")
+        tap("finger0")
         XCTAssertTrue(app.staticTexts["difference0"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Vòm từ ảnh")).firstMatch.exists)
     }

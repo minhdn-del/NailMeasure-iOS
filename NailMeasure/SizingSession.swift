@@ -51,9 +51,14 @@ struct SizingSession: Identifiable, Codable {
 
     func latest(_ slot: Int) -> Alignment? { attempts.last { $0.slot == slot } }
     var rows: [Alignment] { mode.targets.indices.compactMap(latest) }
+    func referenceNeedsReview(_ target: Int) -> Bool {
+        guard let reference = references?[target], let estimate = estimates[target] else { return false }
+        let error = estimate.arc - reference
+        return error < -0.300001 || error > 0.500001
+    }
     var flags: Set<Int> {
         NailSizingEngine.review(estimates.mapValues(\.arc)).union(
-            estimates.filter { $0.value.outside }.keys)
+            estimates.filter { $0.value.outside || referenceNeedsReview($0.key) }.keys)
     }
     var seconds: Double { attempts.reduce(0) { $0 + $1.elapsed } }
 

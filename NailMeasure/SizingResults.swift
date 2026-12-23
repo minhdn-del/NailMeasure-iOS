@@ -10,6 +10,7 @@ struct SizingResults: View {
     var setReference: ((Int,Double?) -> Void)?
     @State private var scanTarget: NailTarget?
     @State private var referenceTarget: NailTarget?
+    @State private var expanded: Int?
     @State private var failed = false
     @State private var copied = false
     @State private var export: URL?
@@ -20,7 +21,7 @@ struct SizingResults: View {
                 Text(session.mode.title).font(.title2.bold())
                 Text("Thời gian căn \(decimalMM(session.seconds)) giây • \(session.attempts.count) lượt")
                 if !session.mode.trial {
-                    Text("\(session.chartName) • Cộng \(mm(session.buffer)) mm khi chọn mã. Cung và size là ước tính, cần thử móng trước khi đặt.")
+                    Text("\(session.chartName) • Cộng \(mm(session.buffer)) mm khi chọn mã. Cung và mã chỉ để tham khảo. Chạm tên ngón để xem chi tiết.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
@@ -39,13 +40,6 @@ struct SizingResults: View {
                 }
             }
             Section {
-                if change != nil {
-                    Button {
-                        do { try SizingStore().save(session); saved = true }
-                        catch { failed = true }
-                    } label: { Label(saved ? "Đã lưu hồ sơ" : "Lưu hồ sơ",systemImage: "tray.and.arrow.down") }
-                        .disabled(saved).accessibilityIdentifier("saveSession")
-                }
                 Button {
                     UIPasteboard.general.string = summary
                     copied = true
@@ -55,13 +49,26 @@ struct SizingResults: View {
                 } else {
                     Button("Tạo tệp CSV") { prepareExport() }
                 }
-                if let close {
-                    Button(action: close) {
-                        Label("Về màn hình chính", systemImage: "house")
-                    }.accessibilityIdentifier("exitSizing")
-                }
             } footer: {
                 Text("CSV gồm mã máy, các lượt căn, khoảng cách mắt, tỉ lệ vòm và số đối chứng nếu có. Ảnh không được lưu.")
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if change != nil {
+                HStack(spacing: 12) {
+                    if let close {
+                        Button(action: close) {
+                            Image(systemName: "house").font(.headline).frame(width: 52, height: 52)
+                                .background(.white.opacity(0.1), in: Circle())
+                        }.accessibilityLabel("Về màn hình chính").accessibilityIdentifier("exitSizing")
+                    }
+                    Button {
+                        do { try SizingStore().save(session); saved = true }
+                        catch { failed = true }
+                    } label: {
+                        Label(saved ? "Đã lưu hồ sơ" : "Lưu hồ sơ", systemImage: saved ? "checkmark" : "tray.and.arrow.down")
+                    }.buttonStyle(MintButton()).disabled(saved).accessibilityIdentifier("saveSession")
+                }.padding(.horizontal, 20).padding(.vertical, 10).background(.regularMaterial)
             }
         }
         .fullScreenCover(item: $scanTarget) { target in
@@ -90,18 +97,42 @@ struct SizingResults: View {
 
     private func row(_ item: Alignment) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(fingerNames[item.target%5]).font(.headline)
-                Spacer()
-                if let edit {
-                    Button("Đo lại") { edit(item.slot) }.buttonStyle(.borderless)
-                        .accessibilityLabel("Đo lại \(NailTarget.all[item.target].title)")
-                        .accessibilityIdentifier("redo\(item.slot)")
+            let estimate = session.estimates[item.target]
+            let warning = session.flags.contains(item.target) || estimate?.boundary != nil ||
+                item.eye?.origin == .fallback || estimate == nil
+            let open = expanded == item.slot
+            Button {
+                expanded = open ? nil : item.slot
+            } label: {
+                HStack(spacing: 8) {
+                    Text(fingerNames[item.target%5]).font(.headline)
+                    if warning {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(.yellow).accessibilityLabel("Cần xem lại")
+                    }
+                    Spacer(minLength: 0)
+                    if let estimate {
+                        Text("\(decimalMM(estimate.arc)) mm").monospacedDigit()
+                        Text(estimate.code.map { "Mã " + $0 } ?? "Ngoài bảng")
+                            .font(.subheadline.bold()).foregroundStyle(Color.nailMint)
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(Color.nailMint.opacity(0.10), in: Capsule())
+                    } else {
+                        Text("Chưa đo").foregroundStyle(.secondary)
+                    }
+                    Image(systemName: open ? "chevron.up" : "chevron.down")
+                        .font(.caption.bold()).foregroundStyle(.secondary)
                 }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("finger\(item.slot)")
+                .accessibilityValue(open ? "Đang mở" : "Đã thu gọn")
+            if open, let edit {
+                Button("Đo lại") { edit(item.slot) }.buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Đo lại \(NailTarget.all[item.target].title)")
+                    .accessibilityIdentifier("redo\(item.slot)")
             }
-            if let estimate = session.estimates[item.target], let width = item.screen {
-                Text("Cung \(decimalMM(estimate.arc)) mm · \(estimate.code.map { "Mã " + $0 } ?? "Ngoài bảng")")
-                    .font(.headline).monospacedDigit()
+            if open, let estimate, let width = item.screen {
                 Text("Trên kính \(decimalMM(width)) · Ngang ước tính \(decimalMM(estimate.flat)) mm")
                     .font(.footnote).foregroundStyle(.secondary)
                 details(item, estimate: estimate)
@@ -133,7 +164,7 @@ struct SizingResults: View {
                     Label("Kiểm tra lại mép và vòm móng", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.yellow).font(.footnote)
                 }
-            } else { Text("Chưa đo").foregroundStyle(.secondary) }
+            }
         }.padding(.vertical, 4)
     }
 
@@ -146,6 +177,10 @@ struct SizingResults: View {
         if let eye = row.eye {
             Text(eye.label).font(.footnote).foregroundStyle(.secondary)
         }
+        if row.eye?.origin == .fallback {
+            Text("Chưa bắt được mắt lúc xác nhận. Có thể đo lại khi tín hiệu ổn định.")
+                .foregroundStyle(.yellow).font(.footnote)
+        }
         if let baseline = estimate.baselineArc,
            row.eye?.origin == .camera || row.eye?.origin == .simulation || session.profiles?[row.target] != nil {
             Text("Theo cách cũ \(mm(baseline)) mm · Hiện tại \(mm(estimate.arc)) mm")
@@ -156,7 +191,7 @@ struct SizingResults: View {
             let label = abs(error) < 0.005 ? "Trùng đến 0,01 mm" :
                 (error > 0 ? "Dư " : "Thiếu ") + mm(abs(error)) + " mm"
             Text("Đối chứng \(mm(reference)) mm · \(label)")
-                .font(.subheadline.bold()).foregroundStyle(Color.nailMint)
+                .font(.subheadline.bold()).foregroundStyle(session.referenceNeedsReview(row.target) ? Color.yellow : Color.nailMint)
                 .accessibilityIdentifier("difference\(row.slot)")
         }
     }

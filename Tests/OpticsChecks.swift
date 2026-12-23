@@ -1,6 +1,19 @@
 import Foundation
 
 func opticsChecks() throws {
+    for unit in [5.4, 6.04, 6.42] {
+        for shift in [-8.0, 0, 8] {
+            for target in [0, 1, 5, 9] {
+                let screen = CGSize(width: 320, height: 280)
+                let guide = Placement(size: screen, unit: unit, widthMM: 22, shiftMM: shift, target: target, sideways: true)
+                check(guide.entry == (target == 0 ? .left : target == 5 ? .right : .bottom), "only thumbs enter from the side")
+                check(guide.center - guide.half > 0 && guide.center + guide.half < guide.breadth, "both edges stay visible")
+                check(equal(2 * guide.half / unit, 22) && guide.tip <= guide.depth - 18 * unit + 0.0001, "physical opening and fingertip clearance")
+                let up = Placement(size: CGSize(width: 390, height: 450), unit: unit, widthMM: 11, shiftMM: shift, target: target, sideways: false)
+                check(up.entry == .bottom && equal(up.center, 195 + unit * shift) && up.tip >= 35 * unit, "bottom entry for either hand")
+            }
+        }
+    }
     func distance(_ pixels: Double, yaw: Double = 0, pitch: Double = 0) -> Double? {
         EyeFilter.distance(focalPixels: 900, separationPixels: pixels, ipd: 62, yaw: yaw, pitch: pitch)
     }

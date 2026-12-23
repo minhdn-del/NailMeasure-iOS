@@ -31,19 +31,19 @@ private struct NailDemo: View {
             Circle().fill(.radialGradient(colors: [Color.nailMint.opacity(0.16),.clear],
                                            center: .center, startRadius: 18, endRadius: 109))
             Capsule().fill(.linearGradient(colors: [.white.opacity(0.02),.white.opacity(0.18)],
-                                             startPoint: .top, endPoint: .bottom))
-                .frame(width: 106, height: 188).offset(y: -40)
+                                             startPoint: .bottom, endPoint: .top))
+                .frame(width: 106, height: 188).offset(y: 40)
             RoundedRectangle(cornerRadius: 32, style: .continuous)
                 .fill(.linearGradient(colors: [Color(red: 0.99,green: 0.86,blue: 0.78),
                         Color(red: 0.84,green: 0.47,blue: 0.49)], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.5)).frame(width: 5, height: 42).padding(.leading, 10)
                 }
-                .frame(width: 74, height: 98).offset(y: -11)
+                .frame(width: 74, height: 98).offset(y: 14)
             HStack(spacing: 0) {
                 Rectangle().frame(width: 1.5)
                 Image(systemName: "arrow.left.and.right")
-                    .resizable().frame(width: open ? 124 : 62, height: 13).padding(.horizontal, 6).offset(y: 72)
+                    .resizable().frame(width: open ? 124 : 62, height: 13).padding(.horizontal, 6).offset(y: -68)
                 Rectangle().frame(width: 1.5)
             }.foregroundStyle(Color.nailMint).frame(height: 176)
         }.frame(height: 196).clipped().accessibilityHidden(true)
@@ -72,7 +72,7 @@ struct SizerHome: View {
                         Spacer(minLength: 0)
                         NailDemo()
                         Text("Đo trên màn hình").font(.largeTitle.bold())
-                        Text("Đặt máy nằm phẳng. Đưa ngón từ cạnh trên vào vùng tối, móng hướng lên. Dùng tay kia chỉnh hai vạch sát mép móng.")
+                        Text("Đặt iPhone nằm phẳng, cạnh dưới gần bạn. Đặt ngón từ dưới lên, móng hướng lên trời. Dùng tay kia căn hai vạch sát mép móng.")
                             .foregroundStyle(.secondary).frame(maxWidth: 350)
                         Spacer(minLength: 0)
                         if service.engine == nil || service.catalog == nil {

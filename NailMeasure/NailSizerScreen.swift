@@ -2,40 +2,71 @@ import SwiftUI
 
 private struct Caliper: View {
     let unit, opening, shift: Double
-    let leaveCameraClear: Bool
-    let sideways, fromRight: Bool
+    let target: Int
+    let sideways: Bool
 
     var body: some View {
         Canvas { ctx, size in
-            let w = sideways ? size.height : size.width
-            let h = sideways ? size.width : size.height
-            if sideways {
-                ctx.translateBy(x: fromRight ? size.width : 0, y: size.height)
-                ctx.rotate(by: .degrees(-90))
-                if fromRight { ctx.scaleBy(x: 1, y: -1) }
+            let guide = Placement(size: size, unit: unit, widthMM: opening, shiftMM: shift,
+                                  target: target, sideways: sideways)
+            switch guide.entry {
+            case .bottom: break
+            case .left:
+                ctx.translateBy(x: size.width, y: 0)
+                ctx.rotate(by: .degrees(90))
+            case .right:
+                ctx.rotate(by: .degrees(90))
+                ctx.scaleBy(x: 1, y: -1)
             }
-            // Offset the entire measuring area away from the front lens. Preserve physical width.
-            let clearance = leaveCameraClear && !sideways ? min(12*unit, max(0, w/2 - 20*unit)) : 0
-            let center = w/2 + (fromRight ? clearance : -clearance) + shift * unit
-            let half = opening * unit/2
-            let tip = max(12*unit, min(h*0.46, h-35*unit))
-            let finger = CGRect(x: center-half-3*unit, y: -18*unit, width: 2*half+6*unit, height: tip+18*unit)
-            let nail = CGRect(x: center-half, y: tip-15*unit, width: 2*half, height: 12*unit)
-            ctx.fill(Path(roundedRect: finger, cornerRadius: finger.width*0.48), with: .color(.white.opacity(0.065)))
-            ctx.fill(Path(roundedRect: nail, cornerRadius: min(half,4*unit)), with: .color(.white.opacity(0.12)))
-            for i in -25...25 {
+
+            let w = guide.breadth, h = guide.depth
+            let half = guide.half, center = guide.center, tip = guide.tip
+            let finger = CGRect(x: center-half-3*unit, y: tip, width: 2*half+6*unit, height: h-tip+18*unit)
+            let nail = CGRect(x: center-half, y: tip+2*unit, width: 2*half, height: 13*unit)
+            let silhouette = Path(roundedRect: finger, cornerRadius: finger.width*0.47)
+            ctx.fill(silhouette, with: .linearGradient(Gradient(colors: [.white.opacity(0.15), .white.opacity(0.035)]),
+                     startPoint: CGPoint(x: center, y: tip), endPoint: CGPoint(x: center, y: h)))
+            ctx.stroke(silhouette, with: .color(.white.opacity(0.14)), lineWidth: 1)
+            let plate = Path(roundedRect: nail, cornerRadius: min(half, 4*unit))
+            ctx.fill(plate, with: .color(Color(red: 1, green: 0.68, blue: 0.62).opacity(0.22)))
+            ctx.stroke(plate, with: .color(.white.opacity(0.24)), lineWidth: 1)
+            let shaft = min(h - 20, tip + 22*unit)
+            var arrow = Path()
+            arrow.move(to: CGPoint(x: center, y: shaft))
+            arrow.addLine(to: CGPoint(x: center, y: shaft-22))
+            arrow.addLines([CGPoint(x: center-8, y: shaft-14), CGPoint(x: center, y: shaft-22),
+                            CGPoint(x: center+8, y: shaft-14)])
+            ctx.stroke(arrow, with: .color(.white.opacity(0.65)), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+
+            for i in -50...50 {
                 let x = w/2 + Double(i)*unit
+                guard x >= 0 && x <= w else { continue }
                 let long = i%5 == 0
-                ctx.fill(Path(CGRect(x: x-0.35, y: h-(long ? 16 : 8), width: 0.7, height: long ? 16 : 8)),
+                ctx.fill(Path(CGRect(x: x-0.35, y: 0, width: 0.7, height: long ? 16 : 8)),
                          with: .color(.white.opacity(long ? 0.42 : 0.2)))
             }
             for x in [center-half, center+half] {
-                let line = CGRect(x: x-0.5, y: 0, width: 1, height: h)
-                ctx.fill(Path(line), with: .color(.nailMint))
-                ctx.fill(Path(ellipseIn: CGRect(x: x-3, y: h-27, width: 6, height: 6)), with: .color(.nailMint))
+                ctx.fill(Path(CGRect(x: x-0.5, y: 0, width: 1, height: h)), with: .color(.nailMint))
+                ctx.fill(Path(ellipseIn: CGRect(x: x-3, y: 21, width: 6, height: 6)), with: .color(.nailMint))
             }
-        }.background(Color(red: 0.043, green: 0.051, blue: 0.071))
-        .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .background(Color(red: 0.043, green: 0.051, blue: 0.071))
+        .clipped().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+// Back of the hand, as seen by the person measuring it.
+private struct FingerCue: View {
+    let target: Int
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            ForEach(0..<5, id: \.self) { index in
+                let finger = target < 5 ? 4-index : index
+                Capsule().fill(finger == target%5 ? Color.nailMint : Color.white.opacity(0.28))
+                    .frame(width: finger == 0 ? 7 : 5, height: [13.0, 24, 28, 25, 18][finger])
+                    .rotationEffect(.degrees(finger == 0 ? (target < 5 ? 23 : -23) : 0), anchor: .bottom)
+            }
+        }.accessibilityHidden(true)
     }
 }
 
@@ -61,77 +92,74 @@ struct NailSizerScreen: View {
     @State private var started = ProcessInfo.processInfo.systemUptime
     @State private var showHelp = false
     private var target: Int { mode.targets[slot] }
-    private var title: String {
-        let base = NailTarget.all[target].title
-        return mode.trial ? "\(base) · Lần \(slot%3+1)/3" : "\(base) · \(slot+1)/\(mode.targets.count)"
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var direction: String {
+        if sideways { return target < 5 ? "Đặt ngón từ bên trái" : "Đặt ngón từ bên phải" }
+        return "Đặt ngón từ dưới lên"
+    }
+    private var next: String {
+        if previous != nil { return "Xác nhận" }
+        if slot+1 == mode.targets.count { return "Hoàn tất" }
+        if mode.trial { return "Ghi nhận" }
+        if mode == .both && slot == 4 { return "Tiếp theo · Tay phải" }
+        return "Tiếp theo · Ngón " + fingerNames[mode.targets[slot+1]%5].lowercased()
     }
 
     var body: some View {
         GeometryReader { proxy in
-            let height = max(39*unit, min(proxy.size.height*0.55, proxy.size.height-(trackEyes ? 355 : 326)))
+            let available = proxy.size.height
+            let preferred = (typeSize.isAccessibilitySize ? 420.0 : 331.0) + (trackEyes ? 24 : 0)
+            let panel = min(preferred, max(240, available - 43*unit))
             VStack(spacing: 0) {
-                Caliper(unit: unit, opening: opening, shift: shift, leaveCameraClear: trackEyes, sideways: sideways, fromRight: target >= 5)
-                    .frame(height: height)
                 ScrollView {
-                    VStack(spacing: 10) {
-                        HStack {
-                            Button(action: back ?? cancel) {
-                                Image(systemName: back == nil ? "xmark" : "chevron.left").frame(width: 44,height: 44)
-                            }.accessibilityLabel(back == nil ? "Đóng" : "Quay lại")
-                            Spacer(minLength: 0)
-                            Text(title).font(.headline).multilineTextAlignment(.center)
-                            Spacer(minLength: 0)
-                            Menu {
-                                Button("Cách đặt ngón") { showHelp = true }
-                                if target%5 == 0 {
-                                    Button(sideways ? "Đặt dọc" : "Đặt ngang") { sideways.toggle(); shift = 0 }
-                                }
-                                if !mode.trial { Toggle("Camera trước • Khoảng cách mắt", isOn: $useEyes) }
-                                Toggle("Tăng sáng", isOn: $bright)
-                                Button("Không thấy mép • Bỏ qua") { confirm(nil) }
-                                Button("Thoát lượt đo", role: .destructive, action: cancel)
-                            } label: {
-                                Image(systemName: "ellipsis.circle").frame(width: 44,height: 44)
-                            }.accessibilityLabel("Tùy chọn đo")
-                        }
+                    VStack(spacing: 5) {
+                        header
+                        if trackEyes { eyeStatus.frame(minHeight: 20) }
+                        HStack(spacing: 8) {
+                            if mode.trial {
+                                Text("Nhấc ngón, đặt lại").font(.headline)
+                            } else {
+                                Text("\(decimalMM(opening)) mm").font(.system(.largeTitle,design: .rounded).bold())
+                                    .monospacedDigit().accessibilityLabel("Độ mở \(decimalMM(opening)) mi li mét")
+                            }
+                            if target%5 == 0 {
+                                Spacer(minLength: 0)
+                                Button {
+                                    sideways.toggle()
+                                    shift = 0
+                                } label: {
+                                    Label(sideways ? "Đặt dọc" : "Đặt ngang", systemImage: sideways ? "arrow.up" : (target < 5 ? "arrow.right" : "arrow.left"))
+                                        .font(.subheadline.bold()).padding(.horizontal, 12).frame(minHeight: 44)
+                                        .background(Color.nailMint.opacity(0.1), in: Capsule())
+                                }.accessibilityIdentifier("turnThumb")
+                            }
+                        }.frame(minHeight: 44)
+                        adjust
+                        Button { confirm(opening) } label: {
+                            HStack { Text(next); Image(systemName: "checkmark") }
+                        }.buttonStyle(MintButton()).accessibilityIdentifier("confirmWidth")
                         if service.tilted {
                             Label("Đặt máy nằm phẳng", systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(.yellow).font(.subheadline)
-                        } else if service.motionUnavailable {
-                            Text("Đặt máy phẳng • Chưa có cảm biến nghiêng").font(.footnote).foregroundStyle(.secondary)
-                        }
-                        if trackEyes {
-                            eyeStatus
-                        }
-                        if mode.trial {
-                            Text("Nhấc và đặt lại ngón").font(.title3.bold())
+                                .foregroundStyle(.yellow).font(.subheadline).padding(.top, 5)
                         } else {
-                            Text("\(decimalMM(opening)) mm").font(.system(.largeTitle,design: .rounded).bold())
-                                .monospacedDigit().accessibilityLabel("Độ mở \(decimalMM(opening)) mi li mét")
+                            Label(direction, systemImage: sideways ? (target < 5 ? "arrow.right" : "arrow.left") : "arrow.up")
+                                .font(.subheadline.weight(.medium)).padding(.top, 5)
+                                .accessibilityIdentifier("entryDirection")
+                            Text(service.motionUnavailable ? "Căn mép móng · Máy cần nằm phẳng" : "Căn hai mép móng tại chỗ rộng nhất")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
-                        HStack(spacing: 14) {
-                            control("minus", "Thu 0,2 mm", disabled: opening <= 5) { nudge(-0.2) }
-                            Slider(value: $opening, in: 5...22, step: 0.1)
-                                .accessibilityLabel("Độ mở hai vạch")
-                                .accessibilityValue(mode.trial ? "Ẩn số đo" : decimalMM(opening))
-                            control("plus", "Mở 0,2 mm", disabled: opening >= 22) { nudge(0.2) }
-                        }.sensoryFeedback(.selection, trigger: opening)
-                        if mode != .trialA {
-                            HStack(spacing: 16) {
-                                control(sideways ? "arrow.up" : "arrow.left", sideways ? "Dịch lên" : "Dịch trái", disabled: sideways ? shift >= 8 : shift <= -8) { shift += sideways ? 0.5 : -0.5 }
-                                Button("Đặt lại tâm") { shift = 0 }.frame(minHeight: 44)
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                                control(sideways ? "arrow.down" : "arrow.right", sideways ? "Dịch xuống" : "Dịch phải", disabled: sideways ? shift <= -8 : shift >= 8) { shift += sideways ? -0.5 : 0.5 }
-                            }.sensoryFeedback(.selection, trigger: shift)
-                        }
-                        Button(previous != nil ? "Xác nhận" : (slot+1 == mode.targets.count ? "Hoàn tất" : "Tiếp tục")) { confirm(opening) }
-                            .buttonStyle(MintButton()).accessibilityIdentifier("confirmWidth")
-                        Text(mode.trial ? mode.title : "Căn theo hai mép móng, tránh mép da.")
-                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }.padding(.horizontal, 20).padding(.vertical, 10)
-                }.scrollBounceBehavior(.basedOnSize)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 18).padding(.vertical, 4)
+                    .frame(minHeight: panel)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: panel)
+                Divider()
+                Caliper(unit: unit, opening: opening, shift: shift, target: target, sideways: sideways)
             }
         }
+        .ignoresSafeArea(.container, edges: .bottom)
         .background(Color.nailInk.ignoresSafeArea())
         .onChange(of: slot, initial: true) { _,_ in
             opening = mode.trial ? Double(Int.random(in: 80...160))/10 : previous?.screen ?? initial
@@ -147,7 +175,51 @@ struct NailSizerScreen: View {
         .alert("Đặt ngón tay", isPresented: $showHelp) {
             Button("Đã hiểu") {}
         } message: {
-            Text("Đưa ngón từ cạnh trên vào vùng tối, đệm ngón chạm nhẹ mặt kính. Nhìn thẳng từ trên xuống. Căn vạch tại phần rộng nhất của móng. Khi có hai mũi tên, dùng chúng để dịch cả cặp vạch. Với ngón cái đặt ngang, đưa ngón từ cạnh cùng bên tay đo. Nếu bị che, chọn Bỏ qua.")
+            Text("Để iPhone nằm phẳng, cạnh dưới gần người. Đặt nhẹ đệm ngón lên hình mờ, móng hướng lên, không vuốt từ mép máy. Nhìn thẳng xuống và dùng tay kia căn hai vạch theo phần rộng nhất của móng. Mũi tên dịch cả hai vạch. Với ngón cái, bấm Đặt ngang để đưa ngón từ bên tay đang đo.")
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Button(action: back ?? cancel) {
+                Image(systemName: back == nil ? "xmark" : "chevron.left").frame(width: 44,height: 44)
+            }.accessibilityLabel(back == nil ? "Đóng" : "Quay lại").accessibilityIdentifier("previousFinger")
+            Spacer(minLength: 0)
+            FingerCue(target: target)
+            VStack(spacing: 1) {
+                Text(NailTarget.all[target].title).font(.headline)
+                Text(mode.trial ? "Lần \(slot%3+1)/3 · \(mode.title)" : "Ngón \(slot+1) / \(mode.targets.count)")
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Button("Cách đặt ngón") { showHelp = true }
+                if !mode.trial { Toggle("Camera trước • Khoảng cách mắt", isOn: $useEyes) }
+                Toggle("Tăng sáng", isOn: $bright)
+                Button("Không thấy mép • Bỏ qua") { confirm(nil) }
+                Button("Thoát lượt đo", role: .destructive, action: cancel)
+            } label: {
+                Image(systemName: "ellipsis.circle").frame(width: 44,height: 44)
+            }.accessibilityLabel("Tùy chọn đo")
+        }
+    }
+
+    @ViewBuilder private var adjust: some View {
+        HStack(spacing: 14) {
+            control("minus", "Thu 0,2 mm", disabled: opening <= 5) { nudge(-0.2) }
+            Slider(value: $opening, in: 5...22, step: 0.1)
+                .accessibilityLabel("Độ mở hai vạch")
+                .accessibilityValue(mode.trial ? "Ẩn số đo" : decimalMM(opening))
+            control("plus", "Mở 0,2 mm", disabled: opening >= 22) { nudge(0.2) }
+        }.sensoryFeedback(.selection, trigger: opening)
+        if mode != .trialA {
+            HStack(spacing: 12) {
+                control(sideways ? "arrow.up" : "arrow.left", sideways ? "Dịch lên" : "Dịch trái", disabled: sideways ? shift >= 8 : shift <= -8) { shift += sideways ? 0.5 : -0.5 }
+                Button("Đặt lại tâm") { shift = 0 }.frame(maxWidth: .infinity, minHeight: 44)
+                    .font(.subheadline).foregroundStyle(.secondary).disabled(shift == 0)
+                    .accessibilityIdentifier("centerGuide")
+                control(sideways ? "arrow.down" : "arrow.right", sideways ? "Dịch xuống" : "Dịch phải", disabled: sideways ? shift <= -8 : shift >= 8) { shift += sideways ? -0.5 : 0.5 }
+            }.sensoryFeedback(.selection, trigger: shift)
         }
     }
 
