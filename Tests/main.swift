@@ -30,7 +30,23 @@ check(recoveredCore.samples == 12 && equal(recoveredCore.width,12) && recoveredC
 var missingCore = smallGrid.meters
 for y in [44,45] { for x in [59,60] { missingCore[y*120+x] = .nan } }
 let hollowGrid = DepthGrid(width:120,height:90,meters:missingCore,lens:lens,filtered:true)
-check((try? hollowGrid.read(marks)) == nil,"never infer a missing center from surrounding skin")
+let borrowed = try hollowGrid.read(marks)
+check(borrowed.source == .nearby && equal(borrowed.width,12),
+      "a hollow center borrows the scale of the same fingertip and says so")
+check(recoveredCore.source == .interior && reading.source == .center, "each reading names where its depth came from")
+// The fingertip is the nearest surface. A desk 12 mm below must never set the scale.
+let fingertip = [Double](repeating:250,count:10), desk = [Double](repeating:262,count:20)
+check(DepthGrid.surface(fingertip+desk,of:30) == fingertip, "the nearest substantial surface wins over the desk")
+let stray = [Double](repeating:250,count:5), tabletop = [Double](repeating:262,count:25)
+check(DepthGrid.surface(stray+tabletop,of:30) == nil, "a few near points in front of another surface are ambiguous")
+check(DepthGrid.surface(fingertip,of:60) == nil && DepthGrid.surface([250,250,250,250,250,250,250],of:7) == nil,
+      "sparse returns around the nail cannot supply a scale")
+check(DepthGrid.surface((0..<30).map { 240+Double($0)*2 },of:30) == nil, "a smooth ramp has no surface to trust")
+var deskAround = [Float](repeating:0.262,count:120*90)
+for y in 43...46 { for x in 58...61 { deskAround[y*120+x] = 0.25 } }
+for y in [44,45] { for x in [59,60] { deskAround[y*120+x] = .nan } }
+let onDesk = try DepthGrid(width:120,height:90,meters:deskAround,lens:lens,filtered:true).read(marks)
+check(onDesk.source == .nearby && equal(onDesk.distance,250), "the borrowed scale is the finger, not the desk beside it")
 let broad = Marks(left:Point(0.3,0.5),right:Point(0.7,0.5),tip:Point(0.5,0.3),base:Point(0.5,0.7))
 let fold = NailSidewalls.refine(broad,pixels:250) { p in
     let x = abs(p.x-0.5)
@@ -243,9 +259,9 @@ func feed(_ s: ScanSignal, _ n: Int = 1) {
 feed(.issue(.seek), 20)
 check(scan.count == 0 && scan.result == nil, "elapsed time is never a reading")
 feed(signal(0.35), 5)
-check(scan.count == 0, "need frontal baseline")
-feed(signal(0,pitch:0.45), 6)
-check(scan.count == 0, "reject pitched nail")
+check(scan.count == 0 && scan.hint == .flat, "a rolled nail would shorten the width")
+feed(signal(0,pitch:0.62), 6)
+check(scan.count == 0, "reject a steeply pitched nail")
 feed(signal(0,distance:1350), 5)
 check(scan.hint == .closer && scan.count == 0, "reject out of range")
 feed(signal(0,width:.nan))
@@ -274,8 +290,9 @@ time += 3
 feed(signal(0))
 check(scan.result == nil && scan.count == 1, "long gap expires identity")
 scan = NailScan(target:index)
-for i in 0..<10 { feed(signal(0,width:i.isMultiple(of:2) ? 11 : 13)) }
-check(scan.count == 1 && scan.hint == .unstable && scan.result == nil, "width jitter restarts with visible reason")
+for i in 0..<12 { feed(signal(0,width:i.isMultiple(of:2) ? 11 : 13)) }
+check(scan.count < NailScan.required && scan.hint == .unstable && scan.result == nil,
+      "two widths of equal weight cannot settle on either")
 scan = NailScan(target:index)
 feed(signal(0,width:12.12))
 feed(signal(0,width:12.02))
@@ -286,6 +303,32 @@ scan = NailScan(target:index)
 feed(signal(0),3)
 feed(.issue(.wrongHand))
 check(scan.count == 0, "wrong-hand prompt discards old evidence")
+// One outlier (an edge that jumped to the finger outline for a frame) is outvoted.
+scan = NailScan(target:index)
+feed(signal(0),2)
+feed(signal(0,width:15.2))
+check(scan.result == nil && scan.count == 2 && scan.hint == .unstable, "an outlier is reported, not counted")
+feed(signal(0),2)
+check(scan.result?.width == 12 && scan.count == 4, "four agreeing samples outvote one outlier")
+// A tilt that LiDAR cannot resolve on a small nail does not block a sound scale.
+scan = NailScan(target:index)
+for _ in 0..<4 {
+    feed(.sample(NailSample(target:index,reading:reading,center:marks.center,tilt:nil,marks:marks)))
+}
+check(scan.result != nil && scan.tally.tilted == 0 && scan.slope == nil, "an unreadable tilt is recorded, not fatal")
+// A fingertip resting on a desk dips. Only the projected length is affected.
+scan = NailScan(target:index)
+feed(signal(0,pitch:0.36),4)
+check(scan.result?.width == 12 && abs((scan.slope ?? 0)-0.36) < 0.001, "a dipping fingertip still gives its width")
+// Old samples expire on their own while nothing new agrees with them.
+scan = NailScan(target:index)
+feed(signal(0),3)
+feed(.issue(.sparse),16)
+check(scan.count == 0 && scan.result == nil, "samples older than the comparison window expire")
+feed(signal(0),3)
+check(scan.result == nil && scan.count == 3, "expired samples cannot complete a later hold")
+check(scan.tally.frames == 22 && scan.tally.accepted == 6 && scan.tally.issues[.sparse] == 16 &&
+      scan.tally.leading.first?.reason == .sparse && scan.tally.best == 3, "the attempt report counts every frame once")
 
 let wrist = Point(0.5,0.8)
 check(NailTarget.handSide(index:Point(0.6,0.5),little:Point(0.3,0.5),wrist:wrist) == 0,"left dorsal hand")
@@ -335,16 +378,26 @@ check(Regions.find(mask:weak,side:128,aspect:1,axes:[],closeUp:true).isEmpty,
 for x in 0..<38 { large[60*128+x] = 0.97 }
 check(Regions.find(mask:large,side:128,aspect:1,axes:[],closeUp:true).isEmpty,"reject clipped component")
 
-for fault in [ScanHint.focus, .depth, .glare, .light, .slow, .model, .centerNail, .calibration,
-              .uneven, .sparse, .outline, .showHand, .wrongFinger] {
+// A passing failure of one frame keeps earlier samples. Evidence of another
+// subject, range or a stalled stream discards them.
+for fault in [ScanHint.focus, .depth, .glare, .light, .centerNail, .uneven, .sparse, .outline, .seek] {
     scan = NailScan(target:index)
     feed(signal(0),3)
     feed(.issue(fault))
-    check(scan.result == nil && scan.hint == fault && scan.count == 0, "clear on \(fault)")
+    check(!fault.interrupts && scan.result == nil && scan.hint == fault && scan.count == 3 && scan.marks == nil,
+          "keep samples through one \(fault) frame")
+    feed(signal(0))
+    check(scan.result != nil, "finish after one \(fault) frame")
+}
+for fault in [ScanHint.slow, .model, .calibration, .showHand, .wrongFinger, .wrongHand, .moveLeft, .upright, .closer, .farther] {
+    scan = NailScan(target:index)
+    feed(signal(0),3)
+    feed(.issue(fault))
+    check(fault.interrupts && scan.result == nil && scan.hint == fault && scan.count == 0, "clear on \(fault)")
     feed(signal(0))
     check(scan.result == nil && scan.count == 1, "recover from \(fault) without completing partial hold")
 }
-for movement in [signal(0,distance:280),signal(0,x:0.521),signal(0,length:15)] {
+for movement in [signal(0,distance:280),signal(0,x:0.53),signal(0,length:15)] {
     scan = NailScan(target:index)
     feed(signal(0),3)
     feed(movement)
@@ -353,9 +406,9 @@ for movement in [signal(0,distance:280),signal(0,x:0.521),signal(0,length:15)] {
 scan = NailScan(target:index)
 feed(signal(0),3)
 feed(signal(-0.3),30)
-check(scan.result == nil && scan.count == 0,"a tilted nail cannot count as a stable frontal view")
-feed(signal(0,pitch:0.37),5)
-check(scan.result == nil && scan.hint == .flat,"pitch cannot qualify")
+check(scan.result == nil && scan.count == 0,"a rolled nail cannot count as a stable frontal view")
+feed(signal(0,pitch:0.62),5)
+check(scan.result == nil && scan.hint == .flat,"a steep pitch cannot qualify")
 for uncertain in 0...4 {
     scan = NailScan(target:index)
     for i in 0..<4 {

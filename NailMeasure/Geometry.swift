@@ -50,10 +50,18 @@ struct Calibration {
     }
 }
 
+// Where the scale of a reading came from. `nearby` means the middle of the
+// nail returned no usable depth and the same fingertip right around it did.
+enum DepthSource: String, Codable {
+    case center, interior, nearby
+    var rank: Int { self == .center ? 0 : (self == .interior ? 1 : 2) }
+}
+
 struct Reading: Equatable {
     var width, length, distance, spread: Double
     var samples: Int
     var filtered: Bool
+    var source = DepthSource.center
 }
 
 enum MeasurementError: String, Error {
@@ -89,22 +97,28 @@ struct DepthGrid {
 
         let mid = (m.center + (m.tip + m.base) * 0.5) * 0.5
         let n = lens.native(mid)
-        let radius = Int(ceil(max(a.length, b.length) * Double(max(width, height)) * 0.42)) + 1
+        let radius = Int(ceil(max(a.length, b.length) * Double(max(width, height)) * 0.64)) + 1
         let sx = Int(n.x * Double(width)), sy = Int(n.y * Double(height))
         var depths = [Double]()
         var total = 0
         var wider = [Double]()
         var widerTotal = 0
+        var around = [Double]()
+        var aroundTotal = 0
         for y in max(0,sy-radius)...min(height-1,sy+radius) {
             for x in max(0,sx-radius)...min(width-1,sx+radius) {
                 let sensor = Point((Double(x)+0.5)/Double(width), (Double(y)+0.5)/Double(height))
                 let p = lens.rotated ? Point(1-sensor.y, sensor.x) : sensor
                 let v = p - mid
                 let u = cross(v,b)/det, t = cross(a,v)/det
-                guard hypot(u/0.39,t/0.34) <= 1 else { continue }
-                widerTotal += 1
+                // The plate ends at 0.5. A slightly larger disc reaches the folds beside it.
+                guard hypot(u,t) <= 0.62 else { continue }
+                aroundTotal += 1
                 let depth = Double(meters[y*width+x]) * 1000
                 let valid = depth.isFinite && depth > 0
+                if valid { around.append(depth) }
+                guard hypot(u/0.39,t/0.34) <= 1 else { continue }
+                widerTotal += 1
                 if valid { wider.append(depth) }
                 if hypot(u,t) <= 0.30 {
                     total += 1
@@ -112,12 +126,18 @@ struct DepthGrid {
                 }
             }
         }
-        // Widen only within the central ellipse already checked for tilt.
-        // Demand real support in the original core, and reject a hollow center.
+        // Prefer the core, then the central ellipse already checked for tilt.
+        // A hollow center (glossy plate, dropped returns) may borrow the scale of
+        // this same fingertip, never of the surface it rests on.
+        var source = DepthSource.center
         if depths.count < 6 || depths.count*2 < total {
-            guard depths.count >= 3, depths.count*3 >= total,
-                  wider.count >= 6, wider.count*2 >= widerTotal else { throw MeasurementError.coverage }
-            depths = wider
+            if depths.count >= 3, depths.count*3 >= total, wider.count >= 6, wider.count*2 >= widerTotal {
+                depths = wider
+                source = .interior
+            } else if let nearest = Self.surface(around,of:aroundTotal) {
+                depths = nearest
+                source = .nearby
+            } else { throw MeasurementError.coverage }
         }
         depths.sort()
         let z = depths[depths.count/2]
@@ -126,7 +146,24 @@ struct DepthGrid {
         guard spread <= 8 else { throw MeasurementError.uneven }
         let w = px.length * z, h = py.length * z
         guard (3...30).contains(w), (2...45).contains(h) else { throw MeasurementError.size }
-        return Reading(width: w, length: h, distance: z, spread: spread, samples: depths.count, filtered: filtered)
+        return Reading(width: w, length: h, distance: z, spread: spread, samples: depths.count,
+                       filtered: filtered, source: source)
+    }
+
+    // Mixed nail, skin and desk depths. Keep the nearest band holding a real
+    // share of the samples: a finger is nearer than whatever it rests on. If
+    // that band is not the front of the patch, the evidence is ambiguous.
+    static func surface(_ values: [Double], of total: Int, band: Double = 5) -> [Double]? {
+        guard values.count >= 8, values.count*4 >= total else { return nil }
+        let sorted = values.sorted()
+        let needed = max(6,(sorted.count*3+9)/10)
+        var end = 0
+        for start in sorted.indices {
+            guard start*10 <= sorted.count else { return nil }
+            while end < sorted.count, sorted[end]-sorted[start] <= band { end += 1 }
+            if end-start >= needed { return Array(sorted[start..<end]) }
+        }
+        return nil
     }
 }
 

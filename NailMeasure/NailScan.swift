@@ -74,7 +74,9 @@ struct NailSample {
     let target: NailTarget
     let reading: Reading
     let center: Point
-    let tilt: NailTilt
+    // Nil when the patch is too small or noisy to fit. Not a reason to discard
+    // a sample whose scale is sound.
+    let tilt: NailTilt?
     var verified = true
     var marks: Marks?
 }
@@ -84,27 +86,88 @@ enum ScanSignal {
     case sample(NailSample)
 }
 
-enum ScanHint: Equatable {
+enum ScanHint: Hashable {
     case moveLeft, moveRight, moveUp, moveDown
     case seek, centerNail, upright, showHand, wrongHand, wrongFinger, closer, farther, focus, light, glare
     case still, depth, flat, slow, model, calibration, sparse, uneven, unstable, outline
+
+    // A different subject, range or a stalled stream voids earlier samples.
+    // Every other reason is the passing failure of one frame.
+    var interrupts: Bool {
+        switch self {
+        case .moveLeft, .moveRight, .moveUp, .moveDown, .upright, .showHand, .wrongHand, .wrongFinger,
+             .closer, .farther, .slow, .model, .calibration: return true
+        default: return false
+        }
+    }
 }
 
-// The displayed dimensions are frontal projections. Only comparable, fresh,
-// frontal pairs count. Never infer roll, curvature or size from elapsed time.
+// How one scan attempt went, for the on-device report. Counts only: no
+// images, depth maps or identifiers are kept.
+struct ScanTally: Equatable {
+    private(set) var frames = 0
+    private(set) var accepted = 0
+    private(set) var issues = [ScanHint:Int]()
+    private(set) var best = 0
+    private(set) var tilted = 0
+    private(set) var nearby = 0
+    private(set) var steepest = 0.0
+    private(set) var widest = 0.0
+    private(set) var nearest = Double.infinity
+    private(set) var farthest = 0.0
+
+    mutating func note(_ reason: ScanHint) {
+        frames += 1
+        issues[reason,default:0] += 1
+    }
+    mutating func note(_ sample: NailSample, agreeing: Int) {
+        frames += 1
+        accepted += 1
+        best = max(best,agreeing)
+        if let tilt = sample.tilt {
+            tilted += 1
+            steepest = max(steepest,abs(tilt.pitch),abs(tilt.roll))
+        }
+        if sample.reading.source == .nearby { nearby += 1 }
+        widest = max(widest,sample.reading.spread)
+        nearest = min(nearest,sample.reading.distance)
+        farthest = max(farthest,sample.reading.distance)
+    }
+    // Most frequent first. Equal counts keep a fixed order between runs.
+    var leading: [(reason: ScanHint, count: Int)] {
+        issues.map { (reason:$0.key,count:$0.value) }.sorted {
+            $0.count != $1.count ? $0.count > $1.count : String(describing:$0.reason) < String(describing:$1.reason)
+        }
+    }
+}
+
+// The displayed dimensions are frontal projections. Fresh samples of the same
+// nail must agree with each other; one failed frame does not discard the
+// others. Never infer roll, curvature or size from elapsed time.
 struct NailScan {
     let target: NailTarget
     static let required = 4
     static let previewFraction = 0.24
+    // Accepted samples stay comparable for this long.
+    static let memory = 2.4
+    static let range = 190.0...420.0
     private(set) var hint = ScanHint.seek
     private(set) var result: Reading?
-    private var front = [NailSample]()
+    private(set) var marks: Marks?
+    private(set) var tally = ScanTally()
+    private var recent = [(time: Double, sample: NailSample)]()
+    private var agreed = [NailSample]()
     private var lastSeen: Double?
-    var count: Int { front.count }
-    var marks: Marks? { front.last?.marks }
+    // Enough agreeing samples that are still outvoted show as one short.
+    var count: Int { result != nil ? Self.required : min(agreed.count,Self.required-(settled ? 0 : 1)) }
     // A selected finger is not a detected identity. Close-ups without enough
     // hand context must be confirmed even if only one frame was uncertain.
-    var needsConfirmation: Bool { result != nil && front.contains { !$0.verified } }
+    var needsConfirmation: Bool { result != nil && agreed.contains { !$0.verified } }
+    // The pose seen from above. Width is unaffected by a fingertip that dips.
+    var slope: Double? {
+        let known = agreed.compactMap { $0.tilt.map { abs($0.pitch) } }
+        return known.isEmpty ? nil : median(known)
+    }
 
     init(target: NailTarget) { self.target = target }
 
@@ -113,8 +176,17 @@ struct NailScan {
         return (s[(s.count-1)/2]+s[s.count/2])/2
     }
 
-    private mutating func reject(_ reason: ScanHint) {
-        front.removeAll(keepingCapacity:true)
+    // Two modes of equal weight (an edge flipping between the nail and the
+    // finger outline) must not let either one win.
+    private var settled: Bool { agreed.count*3 >= recent.count*2 }
+
+    private mutating func drop(_ reason: ScanHint) {
+        tally.note(reason)
+        if reason.interrupts {
+            recent.removeAll(keepingCapacity:true)
+            agreed.removeAll(keepingCapacity:true)
+        }
+        marks = nil
         hint = reason
     }
 
@@ -122,39 +194,66 @@ struct NailScan {
         guard result == nil, time.isFinite else { return }
         if let previous = lastSeen {
             guard time-previous >= 0.075 else { return }
-            if time-previous > 0.75 { reject(.slow) }
+            if time-previous > 0.75 {
+                recent.removeAll(keepingCapacity:true)
+                agreed.removeAll(keepingCapacity:true)
+            }
         }
         lastSeen = time
+        recent.removeAll { time-$0.time > Self.memory }
         switch signal {
-        case .issue(let reason): reject(reason)
-        case .sample(let sample): accept(sample)
+        case .issue(let reason):
+            drop(reason)
+            if !reason.interrupts { regroup() }
+        case .sample(let sample): accept(sample,at:time)
         }
     }
 
-    private mutating func accept(_ sample: NailSample) {
-        guard sample.target.hand == target.hand else { reject(.wrongHand); return }
-        guard sample.target.finger == target.finger else { reject(.wrongFinger); return }
-        let r = sample.reading, tilt = sample.tilt
-        guard r.distance.isFinite, r.samples >= 6, (0...6).contains(r.spread),
-              (3...30).contains(r.width), (2...45).contains(r.length),
-              tilt.pitch.isFinite, tilt.roll.isFinite, sample.center.inside else { reject(.depth); return }
-        guard r.distance >= 190 else { reject(.farther); return }
-        guard r.distance <= 380 else { reject(.closer); return }
-        guard abs(tilt.roll) <= 0.13, abs(tilt.pitch) <= 0.16 else { reject(.flat); return }
-        let changed = front.contains { first in
-            abs(first.reading.width-r.width) > 0.45 ||
-            abs(first.reading.length-r.length) > 0.60 ||
-            abs(first.reading.distance-r.distance) > 9 ||
-            (first.center-sample.center).length > 0.016
+    private func agree(_ a: NailSample, _ b: NailSample) -> Bool {
+        abs(a.reading.width-b.reading.width) <= 0.30 &&
+        abs(a.reading.length-b.reading.length) <= 0.45 &&
+        abs(a.reading.distance-b.reading.distance) <= 8 &&
+        (a.center-b.center).length <= 0.024
+    }
+
+    // The largest set of recent samples around one of them. Ties go to the
+    // newest. Returns whether the latest sample belongs to that set.
+    @discardableResult
+    private mutating func regroup() -> Bool {
+        var best = [Int]()
+        for pivot in recent.indices {
+            let group = recent.indices.filter { agree(recent[pivot].sample,recent[$0].sample) }
+            if group.count >= best.count { best = group }
         }
-        if changed { front.removeAll(keepingCapacity:true) }
-        front.append(sample)
-        hint = changed ? .unstable : .still
-        guard count == Self.required else { return }
-        let values = front.map(\.reading)
+        agreed = best.map { recent[$0].sample }
+        return best.last == recent.count-1
+    }
+
+    private mutating func accept(_ sample: NailSample, at time: Double) {
+        guard sample.target.hand == target.hand else { drop(.wrongHand); return }
+        guard sample.target.finger == target.finger else { drop(.wrongFinger); return }
+        let r = sample.reading
+        guard r.distance.isFinite, r.samples >= 6, (0...6).contains(r.spread),
+              (3...30).contains(r.width), (2...45).contains(r.length), sample.center.inside,
+              sample.tilt.map({ $0.pitch.isFinite && $0.roll.isFinite }) ?? true else { drop(.depth); regroup(); return }
+        guard r.distance >= Self.range.lowerBound else { drop(.farther); return }
+        guard r.distance <= Self.range.upperBound else { drop(.closer); return }
+        // Roll shortens the width, so it stays strict. A fingertip resting on a
+        // desk dips by 15-25 degrees, which only shortens the projected length.
+        if let tilt = sample.tilt {
+            guard abs(tilt.roll) <= 0.20, abs(tilt.pitch) <= 0.50 else { drop(.flat); regroup(); return }
+        }
+        recent.append((time:time,sample:sample))
+        let follows = regroup()
+        marks = sample.marks
+        hint = follows && settled ? .still : .unstable
+        tally.note(sample,agreeing:agreed.count)
+        guard agreed.count >= Self.required, settled else { return }
+        let values = agreed.map(\.reading)
         result = Reading(width:median(values.map(\.width)),length:median(values.map(\.length)),
                          distance:median(values.map(\.distance)),spread:values.map(\.spread).max() ?? 0,
-                         samples:values.map(\.samples).min() ?? 0,filtered:values.contains { $0.filtered })
+                         samples:values.map(\.samples).min() ?? 0,filtered:values.contains { $0.filtered },
+                         source:values.map(\.source).max { $0.rank < $1.rank } ?? .center)
     }
 }
 

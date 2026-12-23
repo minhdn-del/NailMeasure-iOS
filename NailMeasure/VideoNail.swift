@@ -138,11 +138,10 @@ extension Detection {
     static func measure(_ marks: Marks, grid: DepthGrid, requested: NailTarget, verified: Bool) -> ScanSignal {
         do {
             let reading = try grid.read(marks)
-            guard let tilt = grid.tilt(at:marks,reading:reading) else {
-                return .issue(reading.samples < 12 ? .sparse : .uneven)
-            }
-            return .sample(NailSample(target:requested,reading:reading,center:marks.center,tilt:tilt,
-                                      verified:verified,marks:marks))
+            // LiDAR resolves a nail with very few true returns. An unreadable
+            // tilt is recorded, never a reason to refuse a sound scale.
+            return .sample(NailSample(target:requested,reading:reading,center:marks.center,
+                                      tilt:grid.tilt(at:marks,reading:reading),verified:verified,marks:marks))
         } catch MeasurementError.range {
             if let cm = grid.centerCentimeters { return .issue(cm < 19 ? .farther : .closer) }
             return .issue(.depth)
