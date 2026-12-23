@@ -1,14 +1,30 @@
 # Đo móng · NailMeasure
 
-[![Kiểm tra số đo](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/geometry.yml/badge.svg?branch=feature%2Fiphone-ergonomics&event=workflow_dispatch)](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/geometry.yml)
-[![Mô phỏng iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/simulator.yml/badge.svg?branch=feature%2Fiphone-ergonomics&event=workflow_dispatch)](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/simulator.yml)
-[![Dựng ứng dụng iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/ios.yml/badge.svg?branch=feature%2Fiphone-ergonomics&event=workflow_dispatch)](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/ios.yml)
+[![Kiểm tra số đo](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/geometry.yml/badge.svg?branch=feature%2Fiphone-phase3&event=workflow_dispatch)](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/geometry.yml)
+[![Mô phỏng iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/simulator.yml/badge.svg?branch=feature%2Fiphone-phase3&event=workflow_dispatch)](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/simulator.yml)
+[![Dựng ứng dụng iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/ios.yml/badge.svg?branch=feature%2Fiphone-phase3&event=workflow_dispatch)](https://github.com/minhdn-del/NailMeasure-iOS/actions/workflows/ios.yml)
 
 [So sánh từng phiên bản](CHANGELOG.md) · [Các bản đã công bố](https://github.com/minhdn-del/NailMeasure-iOS/releases)
 
-**0.5.1 (15) · Phase 2.5 · iPhone từ iOS 17.** Đặt máy nằm phẳng, cạnh dưới gần người. Đọc chữ xuôi trong suốt lượt đo. Không cần LiDAR khi căn trên kính hoặc chụp vòm.
+**0.6.0 (16) · Phase 3 · iPhone từ iOS 17.** Chọn **Chụp 4 ngón với thẻ** để thử đo bốn móng từ một ảnh và xem màu sơn trên tay. Cả chế độ này và cách căn trên kính đều dùng được trên iPhone không có LiDAR.
+
+## Một ảnh cho bốn ngón
+
+| Kiểm tra thẻ | Căn mép | Thử màu | Thêm ngón cái |
+|---|---|---|---|
+| ![Bốn góc thẻ](docs/0.6.0-16/sizer-card-corners.png) | ![Hai mép](docs/0.6.0-16/sizer-card-edges.png) | ![Màu minh họa](docs/0.6.0-16/sizer-card-color.png) | ![Kết quả năm ngón](docs/0.6.0-16/sizer-card-five.png) |
+
+1. Chọn đúng tay. Đặt bốn đầu ngón hướng lên, móng hướng về camera. Đặt thẻ trống [ID-1 cỡ 85,60 × 53,98 mm](https://www.iso.org/standard/31432.html) nằm ngang phía trên các đầu ngón. Kê mặt thẻ ngang tầm mặt móng. Tránh dùng giấy tờ, thẻ có số hoặc thông tin cá nhân.
+2. Chụp thẳng từ trên xuống hoặc lấy ảnh có sẵn. Kiểm tra đủ bốn góc rồi xác nhận thẻ. Nếu cần, bấm **Đặt lại** và chạm lần lượt từ góc trên trái theo chiều kim đồng hồ.
+3. Làm từ trái qua phải trên ảnh. Mỗi móng cần hai mốc ở phần rộng nhất. Kiểm tra mốc gợi ý, kéo để chỉnh hoặc chạm hai mép nếu chưa có mốc. Dùng nút mũi tên để dịch từng điểm.
+4. Chọn **Mộc** để xem ảnh gốc hoặc chạm một trong năm màu. Vùng tô mô phỏng theo viền nhận diện hoặc hình bo tròn khi đặt tay. Chọn độ cong chung rồi bấm **Xem kết quả**.
+5. Có thể đo thêm ngón cái trên kính. Bấm **Lưu hồ sơ ảnh** để lưu kết quả vào máy. Mở lại bằng nút đồng hồ trong **Chụp 4 ngón với thẻ**. Sao chép và chia sẻ chỉ dùng văn bản. Ảnh gốc không nằm trong hồ sơ.
+
+Ảnh trên là mẫu mô phỏng. [Hướng dẫn kiểm tra trên iPhone](docs/0.6.0-16/KIEM-THU.md) mô tả cách đặt thẻ, hạn chế của phép đo và cách đối chứng. Hiện chưa có số đo trên tay thật để xác nhận sai số.
 
 ## Đo khi iPhone nằm xuôi
+
+Đặt máy nằm phẳng, cạnh dưới gần người. Đọc chữ xuôi trong suốt lượt đo. Ảnh dưới đây là giao diện cách đo trên kính của bản 15.
 
 | Đặt ngón từ dưới | Ngón cái trái | Ngón cái phải | Kết quả |
 |---|---|---|---|
@@ -42,7 +58,7 @@ Chỉ mục **Đo bằng camera và LiDAR** của các bản cũ cần iPhone c�
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.5.1-15.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.5.1 (15)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.6.0-16.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.6.0 (16)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
@@ -105,7 +121,7 @@ CSV lưu cả số tự động ban đầu nếu có (`auto_width_mm`, `auto_len
 
 ## Kiểm tra và đóng gói
 
-Xem [bàn giao 0.5.1 (15)](docs/0.5.1-15/RELEASE.md) và [lượt kiểm thử và bàn giao 0.5.0 (14)](docs/0.5.0-14/RELEASE.md).
+Xem [bàn giao 0.6.0 (16)](docs/0.6.0-16/RELEASE.md), [bàn giao 0.5.1 (15)](docs/0.5.1-15/RELEASE.md) và [lượt kiểm thử và bàn giao 0.5.0 (14)](docs/0.5.0-14/RELEASE.md).
 
 Các lượt chạy của **0.4.0 (13)** trên GitHub Actions gồm [kiểm tra thuật toán](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51193406785), [dựng ứng dụng iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51193401780) và [thử giao diện](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51193394884). Xem [ghi chú bản thử](docs/0.4.0-13/RELEASE.md).
 
