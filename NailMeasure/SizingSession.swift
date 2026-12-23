@@ -182,3 +182,34 @@ struct SizingStore {
         try JSONEncoder().encode(sessions).write(to: file, options: [.atomic, .completeFileProtection])
     }
 }
+
+// Older versions saved measurements only. Opening history never rewrites this file.
+struct ArchivedMeasurement: Decodable, Identifiable {
+    struct Value: Decodable {
+        let finger: Int
+        let flat, arc: Double
+        let code: String?
+        let review: Bool
+    }
+    let id: UUID
+    let date: Date
+    let left: Bool
+    let rows: [Value]
+    let shade: String?
+    let simulated: Bool
+    let chart: String
+    let set: String?
+
+    static func load(file: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("card-sessions.json")) throws -> [Self] {
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        let records = try JSONDecoder().decode([Self].self, from: Data(contentsOf: file))
+        for record in records {
+            let fingers = record.rows.map(\.finger)
+            guard fingers == [1,2,3,4] || fingers == [0,1,2,3,4],
+                  record.rows.allSatisfy({ $0.flat > 0 && $0.flat <= 22 && $0.arc > 0 && $0.arc.isFinite })
+            else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        return records
+    }
+}

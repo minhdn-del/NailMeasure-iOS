@@ -2,7 +2,7 @@ import SwiftUI
 
 extension Color {
     static let nailMint = Color(red:0.39,green:0.95,blue:0.75)
-    static let nailInk = Color(white:0.032)
+    static let nailInk = Color(red: 0.078, green: 0.051, blue: 0.084)
 }
 
 extension NailTarget {
@@ -25,6 +25,7 @@ struct MeasureHome: View {
     @StateObject private var log = Logbook()
     @State private var mode: MeasureMode?
     @State private var choose = false
+    @State private var digit = NailTarget(hand: 0, finger: 1)
     @State private var selection: NailTarget?
     @State private var history = false
 
@@ -51,47 +52,40 @@ struct MeasureHome: View {
         NavigationStack {
             GeometryReader { proxy in
                 ScrollView {
-                    VStack(spacing:20) {
-                        Spacer(minLength:10)
-                        ZStack {
-                            ScanRing(coverage:AngleCoverage(front:1,left:1,right:0))
-                            Image(systemName:"hand.raised")
-                                .resizable().scaledToFit().padding(38)
-                                .foregroundStyle(.white).accessibilityHidden(true)
+                    VStack(spacing: 16) {
+                        Spacer(minLength: 4)
+                        Manicure(hand: digit.hand, fingers: [digit.finger])
+                            .frame(height: min(226, max(144, proxy.size.height*0.30)))
+                            .background(Circle().fill(Color.petal.opacity(0.06)))
+                            .accessibilityHidden(true)
+                        VStack(spacing: 8) {
+                            Text("Đo bằng camera").font(.system(.largeTitle, design: .serif, weight: .semibold))
+                            Text("Chọn móng trên hình bàn tay. Đưa móng được đánh dấu vào vòng rồi lăn nhẹ sang hai bên.")
+                                .foregroundStyle(.secondary).frame(maxWidth: 340)
                         }
-                        .frame(width:152,height:152)
-                        VStack(spacing:12) {
-                            Text("Đo móng").font(.largeTitle.bold())
-                            Text("Đưa từng móng vào vòng rồi lăn nhẹ sang hai bên. Máy tự lưu khi đủ dữ liệu.")
-                                .font(.body).foregroundStyle(.secondary).frame(maxWidth:325)
-                        }
-                        Spacer(minLength:12)
-                        VStack(spacing:10) {
-                            Button { mode = .video(nil) } label: {
-                                Label("Quét 10 móng",systemImage:"viewfinder")
-                                    .font(.headline).frame(maxWidth:.infinity,minHeight:54)
-                                    .background(Color.nailMint,in:Capsule()).foregroundStyle(.black)
-                            }.buttonStyle(.plain)
-                            Button { choose = true } label: {
-                                Text("Quét một móng").font(.headline)
-                                    .frame(maxWidth:.infinity,minHeight:48).contentShape(Rectangle())
-                            }
-                            Button { mode = .photo } label: {
-                                Label("Đo bằng ảnh",systemImage:"camera").frame(minHeight:48)
-                                    .contentShape(Rectangle())
-                            }.foregroundStyle(.secondary)
-                        }
-                        Text("Đo ngang thẳng và chiều dài. Video được xử lý trên iPhone và không lưu lại.")
-                            .font(.footnote).foregroundStyle(.secondary).frame(maxWidth:320)
+                        Spacer(minLength: 4)
+                        Button { choose = true } label: {
+                            Label("Quét một móng", systemImage: "hand.tap")
+                        }.buttonStyle(StudioButton()).accessibilityIdentifier("chooseNail")
+                        Button { mode = .video(nil) } label: {
+                            Label("Quét 10 móng", systemImage: "viewfinder")
+                                .font(.headline).frame(maxWidth: .infinity,minHeight: 52)
+                                .background(Color.petal.opacity(0.10), in: Capsule())
+                        }.buttonStyle(.plain).foregroundStyle(Color.petal)
+                        Button { mode = .photo } label: {
+                            Label("Đo bằng ảnh", systemImage: "camera").frame(minHeight: 44)
+                        }.foregroundStyle(Color.petal)
+                        Text("Cần iPhone có LiDAR. Ảnh và video được xử lý trên máy, chỉ lưu số đo.")
+                            .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: 332)
                     }
                     .multilineTextAlignment(.center).padding(.horizontal,26).padding(.bottom,20)
                     .frame(maxWidth:.infinity,minHeight:proxy.size.height)
                 }.scrollBounceBehavior(.basedOnSize)
             }
-            .background(Color.nailInk.ignoresSafeArea())
+            .background(StudioBackground())
             .toolbar {
                 ToolbarItem(placement:.topBarLeading) {
-                    Button("Đóng") { dismiss() }
+                    Button("Đóng") { dismiss() }.accessibilityIdentifier("closeCameraMenu")
                 }
                 ToolbarItem(placement:.topBarTrailing) {
                     Button { history = true } label: {
@@ -106,26 +100,15 @@ struct MeasureHome: View {
                 selection = nil
             }) {
                 NavigationStack {
-                    List {
-                        ForEach(0..<2,id:\.self) { side in
-                            Section(side == 0 ? "Tay trái" : "Tay phải") {
-                                ForEach(NailTarget.all.filter { $0.hand == side }) { target in
-                                    Button {
-                                        selection = target
-                                        choose = false
-                                    } label: {
-                                        HStack {
-                                            Text(target.title)
-                                            Spacer()
-                                            Image(systemName:"viewfinder").foregroundStyle(Color.nailMint)
-                                        }.frame(minHeight:40).contentShape(Rectangle())
-                                    }.buttonStyle(.plain)
-                                }
-                            }
+                    FingerPicker(digit: $digit) {
+                        selection = digit
+                        choose = false
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Hủy") { choose = false }.accessibilityIdentifier("cancelPicker")
                         }
                     }
-                    .navigationTitle("Chọn móng").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("Đóng") { choose = false } }
                 }.presentationDragIndicator(.visible)
             }
             .fullScreenCover(item:$mode) { item in

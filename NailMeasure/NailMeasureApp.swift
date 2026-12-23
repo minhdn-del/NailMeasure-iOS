@@ -31,6 +31,7 @@ enum ShutterMode: String, CaseIterable {
 
 struct Home: View {
     @StateObject private var camera = Camera()
+    @AppStorage("studio.haptics") private var haptics = true
     @ObservedObject var log: Logbook
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -120,6 +121,8 @@ struct Home: View {
         .onChange(of: history) { _, _ in resetCapture() }
         .onChange(of: help) { _, _ in resetCapture() }
         .onChange(of: camera.guideFrame?.time) { _, _ in evaluate() }
+        .sensoryFeedback(.selection, trigger: step) { _, _ in haptics && !previewOnly }
+        .sensoryFeedback(.success, trigger: camera.shot != nil) { _, captured in haptics && captured }
         .onChange(of: camera.busy) { _, busy in if busy { resetCapture() } }
     }
 
@@ -209,9 +212,11 @@ struct Home: View {
                     .clipShape(RoundedRectangle(cornerRadius:22))
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
             }.padding(.horizontal,12)
-            Text(step.hint)
-                .font(.subheadline).multilineTextAlignment(.center).padding(.horizontal)
-                .fixedSize(horizontal:false,vertical:true)
+            HStack(spacing: 10) {
+                Manicure(hand: step.hand, fingers: step.fingers)
+                    .frame(width: 50, height: 58).accessibilityHidden(true)
+                Text(step.hint).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            }.padding(.horizontal, 18)
             controls
         }
         .navigationTitle(step.title).navigationBarTitleDisplayMode(.inline)

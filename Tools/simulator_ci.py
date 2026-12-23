@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FLOW = "simulator.yml"
 ARM, INTEL = "macos-26", "macos-26-intel"
-SUITES = ("full", "smoke", "photo", "scan", "card", "ruler", "optics")
+SUITES = ("full", "smoke", "photo", "scan", "studio", "ruler", "optics")
 
 
 def call(*args):

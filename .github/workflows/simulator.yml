@@ -10,7 +10,7 @@ on:
         description: "Full before release. For iteration select the feature under test."
         type: choice
         default: full
-        options: [full, smoke, photo, scan, card, ruler, optics]
+        options: [full, smoke, photo, scan, studio, ruler, optics]
       runner:
         description: "Simulator host"
         type: choice

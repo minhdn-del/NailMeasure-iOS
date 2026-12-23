@@ -325,5 +325,3 @@ check(abs((endToEnd.result?.width ?? 0)-12) < 0.01 &&
 
 try screenChecks()
 try opticsChecks()
-try cardChecks()
-cardGuideChecks()

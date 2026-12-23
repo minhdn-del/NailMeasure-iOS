@@ -37,6 +37,7 @@ struct GlassControls: View {
     @Binding var fixed: Bool
     @Binding var activeEdge: Int?
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @AppStorage("studio.haptics") private var haptics = true
     let onLock: (Double, Double?) -> Void
     let status: String?
     let predicted: Bool
@@ -128,7 +129,7 @@ struct GlassControls: View {
         }
         .onChange(of: phase) { _, _ in anchor = nil; radii = [] }
         .onChange(of: fixed) { _, _ in anchor = nil; radii = [] }
-        .sensoryFeedback(.alignment, trigger: centered)
+        .sensoryFeedback(.alignment, trigger: centered) { _, _ in haptics }
     }
 
     private func padPosition(_ edge: Int) -> CGPoint {

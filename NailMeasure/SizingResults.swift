@@ -267,34 +267,62 @@ struct SizingResults: View {
 struct SizingHistory: View {
     @Environment(\.dismiss) private var dismiss
     @State private var records = [SizingSession]()
-    var profile: ((Int,Double) -> Void)?
-    var setReference: ((Int,Double?) -> Void)?
-    @State private var scanTarget: NailTarget?
-    @State private var referenceTarget: NailTarget?
+    @State private var archives = [ArchivedMeasurement]()
+    @State private var archiveFailed = false
     @State private var failed = false
     var body: some View {
         NavigationStack {
-            List(records) { item in
-                NavigationLink {
-                    SizingResults(session: item, saved: .constant(true))
-                        .navigationTitle("Hồ sơ").navigationBarTitleDisplayMode(.inline)
-                } label: {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(item.mode.title).font(.headline)
-                        Text(item.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+            List {
+                ForEach(records) { item in
+                    NavigationLink {
+                        SizingResults(session: item, saved: .constant(true))
+                            .navigationTitle("Hồ sơ").navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(item.mode.title).font(.headline)
+                            Text(item.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                        }
+                    }.accessibilityIdentifier("openRecord")
+                }
+                if !archives.isEmpty {
+                    Section("Hồ sơ ảnh cũ · Chỉ xem") {
+                        ForEach(archives) { item in
+                            NavigationLink {
+                                List {
+                                    if item.simulated { Text("Dữ liệu mô phỏng").foregroundStyle(.yellow) }
+                                    Text(item.chart)
+                                    if let set = item.set { Text("Bộ \(set)") }
+                                    if let shade = item.shade { Text("Màu \(shade)") }
+                                    ForEach(item.rows, id: \.finger) { row in
+                                        VStack(alignment: .leading) {
+                                            Text("\(fingerNames[row.finger]) · \(row.code.map { "Mã " + $0 } ?? "Ngoài bảng")")
+                                                .font(.headline)
+                                            Text("Ngang \(decimalMM(row.flat)) mm · Cung \(decimalMM(row.arc)) mm")
+                                            if row.review { Text("Cần xem lại").foregroundStyle(.yellow) }
+                                        }
+                                    }
+                                }.navigationTitle(item.left ? "Tay trái" : "Tay phải")
+                            } label: {
+                                Text(item.left ? "Tay trái" : "Tay phải")
+                                Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.caption)
+                            }
+                        }
                     }
-                }.accessibilityIdentifier("openRecord")
+                }
+                if archiveFailed { Text("Không đọc được hồ sơ ảnh cũ. Dữ liệu vẫn được giữ lại.") }
+                if failed && (!archives.isEmpty || archiveFailed) { Text("Không đọc được hồ sơ đo trên màn hình.") }
             }
             .overlay {
-                if records.isEmpty {
+                if records.isEmpty && archives.isEmpty && !archiveFailed {
                     ContentUnavailableView(failed ? "Không đọc được hồ sơ" : "Chưa lưu lượt đo nào",
-                                           systemImage: "tray", description: Text("Lịch sử camera nằm trong mục đo bằng camera và LiDAR."))
+                                           systemImage: "tray", description: Text("Mở Đo bằng camera để xem lịch sử quét."))
                 }
             }
             .navigationTitle("Hồ sơ trên màn hình").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Đóng") { dismiss() } }
             .onAppear {
                 do { records = try SizingStore().load() } catch { failed = true }
+                do { archives = try ArchivedMeasurement.load() } catch { archiveFailed = true }
             }
         }
     }

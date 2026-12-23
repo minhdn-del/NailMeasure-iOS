@@ -31,10 +31,11 @@ if CommandLine.arguments.contains("--home") {
     for y in h/2 ..< h*9/10 {
         for x in w/5 ..< w*4/5 {
             let i = (y*w+x)*4
-            if pixels[i] < 160 && pixels[i+1] > 210 && pixels[i+2] > 150 { button += 1 }
+            // The primary action now uses a peach-to-rose gradient.
+            if pixels[i] > 230 && (166...231).contains(pixels[i+1]) && (160...230).contains(pixels[i+2]) { button += 1 }
         }
     }
-    print("Scan menu • button pixels \(button), dark background \(dark)")
+    print("Studio • rose button pixels \(button), dark background \(dark)")
     exit(dark > w*h/5 && button > w*h/100 ? 0 : 1)
 }
 if CommandLine.arguments.contains("--results") || CommandLine.arguments.contains("--large-type") {

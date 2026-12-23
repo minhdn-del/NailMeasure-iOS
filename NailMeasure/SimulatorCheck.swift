@@ -76,19 +76,6 @@ enum SimulatorCheck {
         }
         do { _ = try Detection.mask(image.cgImage!) }
         catch { fatalError("Core ML smoke test failed: \(error)") }
-        let blank = UIGraphicsImageRenderer(size: CGSize(width:750,height:1000),format:fmt).image { ctx in
-            UIColor.black.setFill()
-            ctx.fill(CGRect(x:0,y:0,width:750,height:1000))
-            UIColor.white.setFill()
-            ctx.fill(CGRect(x:118,y:70,width:514,height:324))
-        }
-        guard let data = blank.pngData(), let normalized = CardPhoto.fromLibrary(data),
-              let cg = blank.cgImage,
-              let rotated = CardPhoto.fromCamera(UIImage(cgImage:cg,scale:1,orientation:.right)) else {
-            fatalError("Image import failed")
-        }
-        precondition(abs(normalized.aspect-0.75) < 0.001 && abs(rotated.aspect-4.0/3.0) < 0.001)
-        precondition(CardPhoto.fromLibrary(Data([0,1,2])) == nil)
         let lens = Calibration(width:900,height:1200,fx:3000,fy:3000,cx:450,cy:600,
                                center:Point(450,600),table:[],rotated:false)
         let grid = DepthGrid(width:300,height:400,meters:Array(repeating:0.25,count:120000),lens:lens,filtered:false)
@@ -97,7 +84,7 @@ enum SimulatorCheck {
         precondition(abs(reading.width-12)<0.01 && abs(reading.length-14)<0.01)
         try! testHistory(reading)
         let ok = URL.documentsDirectory.appendingPathComponent("simulator-pass.txt")
-        try! Data("Core ML, rectangle, save, reload, CSV and write protection OK. Photo import, rotation and bad data OK. Card corners on synthetic target: \(normalized.corners.count)\n".utf8).write(to:ok)
+        try! Data("Core ML, rectangle, save, reload, CSV and write protection OK.\n".utf8).write(to:ok)
         return Capture(image:image,grid:grid,proposals:[Proposal(marks:m,outline:[
             Point(0.42,0.43),Point(0.58,0.43),Point(0.58,0.57),Point(0.42,0.57)],finger:1)])
     }

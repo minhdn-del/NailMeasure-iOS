@@ -118,9 +118,14 @@ struct ScanScreen<Feed: View>: View {
     private var top: some View {
         HStack(spacing:8) {
             Button(action:close) { control("xmark") }.accessibilityLabel("Dừng quét")
-            VStack(spacing:3) {
-                Text(digit.title).font(.title3.bold())
-                Text(position).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).monospacedDigit()
+            HStack(spacing: 10) {
+                Manicure(hand: digit.hand, fingers: [digit.finger])
+                    .frame(width: 78, height: 92)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(digit.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    Text(position).font(.subheadline.weight(.medium)).foregroundStyle(Color.petal).monospacedDigit()
+                }.multilineTextAlignment(.leading)
             }
             .frame(maxWidth:.infinity)
             .accessibilityElement(children:.combine)
@@ -141,8 +146,9 @@ struct ScanScreen<Feed: View>: View {
             feed().frame(width:side*0.88,height:side*0.88).clipShape(Circle())
                 .accessibilityHidden(true)
             if coverage.front == 0 && !saved {
-                Image(systemName:"viewfinder")
-                    .font(.system(size:side*0.25,weight:.ultraLight))
+                RoundedRectangle(cornerRadius: side*0.095, style: .continuous)
+                    .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [5, 5]))
+                    .frame(width: side*0.19, height: side*0.26)
                     .foregroundStyle(.white.opacity(0.85))
                     .shadow(color:.black.opacity(0.7),radius:1.5)
                     .accessibilityHidden(true)
@@ -157,8 +163,10 @@ struct ScanScreen<Feed: View>: View {
                     .frame(width:48,height:48).foregroundStyle(.black)
                     .background(Color.nailMint,in:Circle())
                     .overlay(Circle().stroke(Color.nailInk,lineWidth:3)).offset(y:15)
+                    .transition(reduced ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
             }
         }
+        .animation(reduced ? nil : .spring(response: 0.25, dampingFraction: 0.78), value: saved)
         .accessibilityElement(children:.ignore)
         .accessibilityLabel("Tiến độ quét")
         .accessibilityValue(saved ? "Đã lưu" : "\(Int(coverage.total*100)) phần trăm")
@@ -195,7 +203,7 @@ struct ScanScreen<Feed: View>: View {
             ScrollView {
                 VStack(spacing:0) {
                     top.padding(.top,10)
-                    Spacer(minLength:22)
+                    Spacer(minLength:12)
                     dial(side)
                     instruction.padding(.top,25)
                     Spacer(minLength:12)

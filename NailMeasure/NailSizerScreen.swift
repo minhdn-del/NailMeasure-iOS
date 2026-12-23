@@ -74,21 +74,6 @@ private struct Caliper: View, Animatable {
     }
 }
 
-// Back of the hand, as seen by the person measuring it.
-private struct FingerCue: View {
-    let target: Int
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(0..<5, id: \.self) { index in
-                let finger = target < 5 ? 4-index : index
-                Capsule().fill(finger == target%5 ? Color.nailMint : Color.white.opacity(0.28))
-                    .frame(width: finger == 0 ? 7 : 5, height: [13.0, 24, 28, 25, 18][finger])
-                    .rotationEffect(.degrees(finger == 0 ? (target < 5 ? 23 : -23) : 0), anchor: .bottom)
-            }
-        }.accessibilityHidden(true)
-    }
-}
-
 struct NailSizerScreen: View {
     @ObservedObject var service: PhysicalDisplayService
     let mode: SizingMode
@@ -100,14 +85,13 @@ struct NailSizerScreen: View {
     let back: (() -> Void)?
     let engine: NailSizingEngine
     let record: (Double?, Double, Bool, Double, EyeReading, TouchFit.Sample?, Double?) -> Void
-    var singleThumb = false
     var fit = TouchFit(samples: [])
     @AppStorage("screen.ai.enabled") private var assisted = true
     @State private var radius: Double?
     @State private var suggestion: Double?
     @State private var showAI = false
     @State private var hadContact = false
-    private var useAI: Bool { assisted && !mode.trial && !singleThumb }
+    private var useAI: Bool { assisted && !mode.trial }
     private var ready: Bool { fit.samples.count >= 2 }
     private var validExample: Bool {
         guard useAI, let radius, !service.tilted else { return false }
@@ -119,6 +103,7 @@ struct NailSizerScreen: View {
         if fixed && (!hadContact || !validExample || ready) { return "Căn tay" }
         return ready ? "AI sẵn sàng" : "AI · Mẫu \(fit.samples.count+1)/2"
     }
+    @AppStorage("studio.haptics") private var haptics = true
     @StateObject private var eyes = EyeParallaxService()
     @AppStorage("screen.useEyes") private var useEyes = false
     @AppStorage("screen.pd") private var pd = 0.0
@@ -156,7 +141,6 @@ struct NailSizerScreen: View {
         return "Đặt ngón từ dưới lên"
     }
     private var next: String {
-        if singleThumb { return "Thêm ngón cái" }
         if validExample && !ready && previous == nil && slot+1 < mode.targets.count {
             return "Xác nhận mẫu \(fit.samples.count+1)/2"
         }
@@ -170,7 +154,7 @@ struct NailSizerScreen: View {
     var body: some View {
         GeometryReader { proxy in
             let available = proxy.size.height
-            let preferred = (typeSize.isAccessibilitySize ? 420.0 : 331.0) + (trackEyes ? 24 : 0)
+            let preferred = (typeSize.isAccessibilitySize ? 428.0 : 344.0) + (trackEyes ? 24 : 0)
             let panel = min(preferred, max(240, available - 43*unit))
             VStack(spacing: 0) {
                 ScrollView {
@@ -204,7 +188,7 @@ struct NailSizerScreen: View {
                                     .transaction { $0.animation = nil }
                                 Image(systemName: "checkmark")
                             }
-                        }.buttonStyle(MintButton()).accessibilityLabel(next).accessibilityIdentifier("confirmWidth")
+                        }.buttonStyle(StudioButton()).accessibilityLabel(next).accessibilityIdentifier("confirmWidth")
                         if service.tilted {
                             Label("Đặt máy nằm phẳng", systemImage: "exclamationmark.triangle")
                                 .foregroundStyle(.yellow).font(.subheadline).padding(.top, 5)
@@ -242,7 +226,7 @@ struct NailSizerScreen: View {
             }
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        .background(Color.nailInk.ignoresSafeArea())
+        .background(StudioBackground())
         .onChange(of: slot, initial: true) { _,_ in
             opening = mode.trial ? Double(Int.random(in: 80...160))/10 : previous?.screen ?? initial
             shift = previous?.shift ?? 0
@@ -283,11 +267,11 @@ struct NailSizerScreen: View {
                 Image(systemName: back == nil ? "xmark" : "chevron.left").frame(width: 44,height: 44)
             }.accessibilityLabel(back == nil ? "Đóng" : "Quay lại").accessibilityIdentifier("previousFinger")
             Spacer(minLength: 0)
-            FingerCue(target: target)
-                .animation(reduced ? nil : .easeOut(duration: 0.2), value: target)
+            Manicure(hand: target/5, fingers: [target%5])
+                .frame(width: 47, height: 55).accessibilityHidden(true)
             VStack(spacing: 1) {
                 Text(NailTarget.all[target].title).font(.headline)
-                Text(singleThumb ? "Bổ sung cho ảnh" : mode.trial ? "Lần \(slot%3+1)/3 · \(mode.title)" : "Ngón \(slot+1) / \(mode.targets.count)")
+                Text(mode.trial ? "Lần \(slot%3+1)/3 · \(mode.title)" : "Ngón \(slot+1) / \(mode.targets.count)")
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer(minLength: 0)
@@ -310,7 +294,9 @@ struct NailSizerScreen: View {
                 .accessibilityLabel("Độ mở hai vạch")
                 .accessibilityValue(mode.trial ? "Ẩn số đo" : decimalMM(opening))
             control("plus", "Mở 0,2 mm", disabled: opening >= 22) { nudge(0.2) }
-        }.sensoryFeedback(.selection, trigger: opening)
+        }.sensoryFeedback(.selection, trigger: opening) { old, new in
+            haptics && !matches && Int(old * 2) != Int(new * 2)
+        }
         if mode != .trialA {
             HStack(spacing: 12) {
                 control(sideways ? "arrow.up" : "arrow.left", sideways ? "Dịch lên" : "Dịch trái", disabled: sideways ? shift >= 8 : shift <= -8) { offsetCenter(sideways ? 0.5 : -0.5) }
@@ -379,7 +365,10 @@ struct NailSizerScreen: View {
         save(value)
     }
     private func save(_ value: Double?) {
-        if value != nil { UISelectionFeedbackGenerator().selectionChanged() }
+        if haptics && value != nil {
+            if slot+1 == mode.targets.count { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            else { UISelectionFeedbackGenerator().selectionChanged() }
+        }
         var reading = eyes.reading(defaultMM: engine.eyeMM)
         if reading.origin == .camera { reading.customIPD = personal }
         let width = value.map { ($0*10).rounded()/10 }

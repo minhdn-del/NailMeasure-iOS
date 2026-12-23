@@ -14,9 +14,9 @@ case "$suite" in
     -only-testing:NailMeasureUITests/ScreenSizingTests/testPhaseTwo
     -only-testing:NailMeasureUITests/ScreenSizingTests/testCalibrationAndTrial
   ) ;;
-  card) tests=(
-    -only-testing:NailMeasureUITests/ScreenSizingTests/testCardCameraAndQuickReview
-    -only-testing:NailMeasureUITests/ScreenSizingTests/testFourWithCard
+  studio) tests=(
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testStudioSelection
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testStudioSettings
   ) ;;
   *) echo "::error::Unknown simulator suite"; exit 2 ;;
 esac
@@ -155,7 +155,7 @@ root = pathlib.Path(sys.argv[1])
 for test in json.loads((root/'manifest.json').read_text()):
     for entry in test['attachments']:
         name = entry.get('suggestedHumanReadableName', '')
-        for scene in ['ruler', 'centered', 'adjusted', 'learn', 'prediction', 'arch', 'results', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'card-start', 'card-corners', 'card-edges', 'card-color', 'card-four', 'card-five', 'live-aim', 'live-ready', 'quick-check']:
+        for scene in ['ruler', 'centered', 'adjusted', 'learn', 'prediction', 'arch', 'results', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'studio', 'choose-left', 'choose-right', 'camera-menu', 'profile-start']:
             if 'sizer-' + scene in name:
                 shutil.copyfile(root/entry['exportedFileName'], 'build/sizer-' + scene + '.png')
 PY

@@ -23,32 +23,30 @@ extension SizingMode {
     }
 }
 
-private struct NailDemo: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var open = true
+private struct StudioCover: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var gleam = false
     var body: some View {
-        ZStack {
-            Circle().fill(.radialGradient(colors: [Color.nailMint.opacity(0.16),.clear],
-                                           center: .center, startRadius: 18, endRadius: 109))
-            Capsule().fill(.linearGradient(colors: [.white.opacity(0.02),.white.opacity(0.18)],
-                                             startPoint: .bottom, endPoint: .top))
-                .frame(width: 106, height: 188).offset(y: 40)
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(.linearGradient(colors: [Color(red: 0.99,green: 0.86,blue: 0.78),
-                        Color(red: 0.84,green: 0.47,blue: 0.49)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.5)).frame(width: 5, height: 42).padding(.leading, 10)
+        Image("Studio").resizable().scaledToFit()
+            .overlay {
+                if !reduced {
+                    GeometryReader { g in
+                        Image(systemName: "sparkle").font(.system(size: 24)).foregroundStyle(.white)
+                            .shadow(color: .peach, radius: 6)
+                            .scaleEffect(gleam ? 1 : 0.48).opacity(gleam ? 1 : 0)
+                            .position(x: g.size.width*0.43, y: g.size.height*0.76)
+                    }
                 }
-                .frame(width: 74, height: 98).offset(y: 14)
-            HStack(spacing: 0) {
-                Rectangle().frame(width: 1.5)
-                Image(systemName: "arrow.left.and.right")
-                    .resizable().frame(width: open ? 124 : 62, height: 13).padding(.horizontal, 6).offset(y: -68)
-                Rectangle().frame(width: 1.5)
-            }.foregroundStyle(Color.nailMint).frame(height: 176)
-        }.frame(height: 196).clipped().accessibilityHidden(true)
-            .onAppear {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.2).delay(0.3)) { open = false }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(.white.opacity(0.13)))
+            .accessibilityHidden(true)
+            .task {
+                guard !reduced else { return }
+                do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
+                withAnimation(.easeOut(duration: 0.23)) { gleam = true }
+                do { try await Task.sleep(for: .milliseconds(290)) } catch { return }
+                withAnimation(.easeOut(duration: 0.24)) { gleam = false }
             }
     }
 }
@@ -57,7 +55,7 @@ struct SizerHome: View {
     @StateObject private var service = PhysicalDisplayService()
     @State private var session: SizingSession?
     @State private var camera = false
-    @State private var card = false
+    @AppStorage("studio.haptics") private var haptics = true
     @State private var history = false
     @State private var calibrate = false
     @State private var options = false
@@ -74,25 +72,37 @@ struct SizerHome: View {
         NavigationStack {
             GeometryReader { proxy in
                 ScrollView {
-                    VStack(spacing: 13) {
-                        Spacer(minLength: 0)
-                        NailDemo()
-                        Text("Đo trên màn hình").font(.largeTitle.bold())
-                        Text(assisted ? "Đặt máy nằm phẳng. Giữ từng ngón trên hình móng và căn hai ngón mẫu. AI sẽ gợi ý độ mở cho các ngón tiếp theo khi đủ dữ liệu." : "Đặt iPhone nằm phẳng. Giữ đệm ngón trên hình móng để căn tâm, mặt móng hướng lên. Dùng tay kia kéo từng vạch sát mép móng.")
-                            .foregroundStyle(.secondary).frame(maxWidth: 350)
+                    VStack(spacing: 14) {
+                        StudioCover().frame(maxWidth: min(410, max(272, proxy.size.height * 0.46)))
+                        VStack(spacing: 8) {
+                            if assisted {
+                                Label("AI CÁ NHÂN", systemImage: "sparkles")
+                                    .font(.caption.bold()).tracking(1.4).foregroundStyle(Color.petal)
+                            }
+                            Text("Đo trên màn hình")
+                                .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                                .minimumScaleFactor(0.8)
+                            Text(assisted ? "Giữ ngón trên hình móng. Căn hai ngón mẫu để AI gợi ý cho những ngón sau." : "Đặt máy nằm phẳng, móng hướng lên. Dùng tay kia căn hai vạch ở phần rộng nhất.")
+                                .font(.subheadline).foregroundStyle(.white.opacity(0.76)).frame(maxWidth: 334)
+                        }
                         Spacer(minLength: 0)
                         if service.engine == nil || service.catalog == nil {
                             Text("Thiếu dữ liệu thước. Cần cài lại ứng dụng.").foregroundStyle(.orange)
                         } else if service.display?.pointsPerMM != nil {
                             Button { begin(.both) } label: {
-                                Label("Đo cả hai tay", systemImage: "hand.raised.fingers.spread")
-                            }.buttonStyle(MintButton()).accessibilityIdentifier("startBoth")
+                                HStack { Text("Đo cả hai tay"); Image(systemName: "arrow.right") }
+                            }.buttonStyle(StudioButton()).accessibilityIdentifier("startBoth")
                             HStack(spacing: 12) {
                                 ForEach([SizingMode.left,.right], id: \.self) { mode in
                                     Button { begin(mode) } label: {
-                                        Text(mode.title).font(.headline).padding(.vertical, 10)
+                                        HStack(spacing: 8) {
+                                            Image(systemName: "hand.raised.fill").foregroundStyle(Color.petal)
+                                                .scaleEffect(x: mode == .left ? -1 : 1, y: 1)
+                                            Text(mode.title).font(.headline)
+                                        }.padding(.vertical, 6)
                                             .frame(maxWidth: .infinity, minHeight: 48)
-                                            .background(.white.opacity(0.08), in: Capsule())
+                                            .background(Color.petal.opacity(0.09), in: Capsule())
+                                            .overlay(Capsule().stroke(Color.petal.opacity(0.24)))
                                     }.buttonStyle(.plain).accessibilityIdentifier(mode.rawValue)
                                 }
                             }
@@ -100,25 +110,31 @@ struct SizerHome: View {
                             Text("Máy này cần kiểm thước trước khi đo.").foregroundStyle(.orange)
                             Button("Kiểm tra thước") { calibrate = true }.buttonStyle(MintButton())
                         } else { ProgressView() }
-                        Text(useEyes ? "Camera trước khi đo • Size tham khảo" : "Bản thử nghiệm • Size chỉ để tham khảo").font(.footnote).foregroundStyle(.secondary)
-                        if service.engine != nil {
-                            Button { card = true } label: {
-                                Label("Chụp 4 ngón với thẻ", systemImage: "rectangle.on.rectangle.angled")
-                                    .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
-                                    .background(Color.nailMint.opacity(0.1), in: Capsule())
-                            }.accessibilityIdentifier("startCard")
-                        }
                         Button { camera = true } label: {
-                            Label("Đo bằng camera và LiDAR", systemImage: "camera").frame(minHeight: 44)
-                        }.font(.subheadline)
+                            HStack(spacing: 13) {
+                                Image(systemName: "camera.viewfinder").font(.title2).foregroundStyle(Color.petal)
+                                    .frame(width: 44, height: 44).background(Color.petal.opacity(0.10), in: Circle())
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Đo bằng camera").font(.headline)
+                                    Text("Quét từng móng hoặc cả bộ · Cần LiDAR")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }.multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").foregroundStyle(Color.petal)
+                            }.padding(12).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 22))
+                        }.buttonStyle(.plain).accessibilityIdentifier("cameraMenu")
+                        Text(useEyes ? "Camera trước khi đo · Size tham khảo" : "Đặt máy nằm phẳng · Size chỉ để tham khảo")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                    .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.bottom, 12)
+                    .multilineTextAlignment(.center).padding(.horizontal, 21).padding(.vertical, 10)
                     .frame(maxWidth: 460, minHeight: proxy.size.height)
                     .frame(maxWidth: .infinity)
                 }.scrollBounceBehavior(.basedOnSize)
             }
-            .background(Color.nailInk.ignoresSafeArea())
+            .background(StudioBackground())
             .navigationTitle("Đo móng").navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .tint(Color.petal)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { history = true } label: { Label("Hồ sơ", systemImage: "clock.arrow.circlepath") }.accessibilityIdentifier("history")
@@ -137,8 +153,9 @@ struct SizerHome: View {
                         Section {
                             Button("Kiểm tra thước") { calibrate = true }.accessibilityIdentifier("calibration").disabled(service.display == nil)
                             Toggle("Tăng sáng khi đo", isOn: $bright)
+                            Toggle("Rung khi thao tác", isOn: $haptics).accessibilityIdentifier("studioHaptics")
                         } footer: {
-                            Text("Độ sáng sẽ được khôi phục khi rời màn đo.")
+                            Text(haptics ? "Đã bật rung nhẹ. Độ sáng sẽ được khôi phục khi rời màn đo." : "Đã tắt rung. Độ sáng sẽ được khôi phục khi rời màn đo.")
                         }
                         Section {
                             Toggle("Ước tính khoảng cách mắt", isOn: $useEyes)
@@ -179,9 +196,6 @@ struct SizerHome: View {
             }
             .sheet(isPresented: Binding(get: { calibrate && !options }, set: { if !$0 { calibrate = false } })) { calibration }
             .sheet(isPresented: $history) { SizingHistory() }
-            .fullScreenCover(isPresented: $card) {
-                if let engine = service.engine { CardFlow(service:service,engine:engine) }
-            }
             .fullScreenCover(isPresented: $camera) { MeasureHome() }
             .fullScreenCover(item: $session) { run in
                 if let engine = service.engine {
@@ -199,6 +213,7 @@ struct SizerHome: View {
 
     private func begin(_ mode: SizingMode) {
         guard let d = service.display, d.pointsPerMM != nil, let engine = service.engine else { return }
+        if haptics { UISelectionFeedbackGenerator().selectionChanged() }
         session = SizingSession(mode: mode, display: d, engine: engine)
     }
 }

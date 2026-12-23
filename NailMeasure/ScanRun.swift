@@ -24,6 +24,7 @@ struct ScanRun: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @AppStorage("studio.haptics") private var haptics = true
     @AppStorage("scanVoice") private var voice = true
     @StateObject private var audio = ScanVoice()
     @StateObject private var camera = Camera(scanning:true)
@@ -100,6 +101,10 @@ struct ScanRun: View {
             }
         }
         .onDisappear { audio.stop(); camera.stop() }
+        .onChange(of: targetProgress) { before, after in
+            guard haptics, receiving, before/10 == after/10, after > before, scan.result == nil else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
         .onChange(of:camera.scanFrame?.received) { _, _ in process() }
         .task(id:receiving ? lastFreshFrame : nil) {
             guard receiving else { return }
@@ -205,7 +210,7 @@ struct ScanRun: View {
         }
         camera.aim(at:nil)
         savingFailed = false
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        if haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     }
 
     private func reset() {

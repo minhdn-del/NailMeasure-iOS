@@ -290,6 +290,12 @@ struct Editor: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:13) {
+                    HStack(spacing: 12) {
+                        Manicure(hand: hand, fingers: finger < 0 ? [] : [finger])
+                            .frame(width: 60, height: 70).accessibilityHidden(true)
+                        Text(finger < 0 ? "Chọn ngón cần căn" : NailTarget(hand: hand, finger: finger).title)
+                            .font(.headline)
+                    }
                     Picker("Chọn ngón",selection:$finger) {
                         Text("Chọn").tag(-1)
                         ForEach(0..<5,id:\.self) { i in Text(fingerNames[i]).tag(i) }

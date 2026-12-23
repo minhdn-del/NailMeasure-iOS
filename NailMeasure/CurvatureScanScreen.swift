@@ -3,6 +3,7 @@ import PhotosUI
 import AVFoundation
 
 struct NailPhotoCamera: UIViewControllerRepresentable {
+    let target: Int
     let finish: (UIImage?) -> Void
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         let finish: (UIImage?) -> Void
@@ -20,6 +21,22 @@ struct NailPhotoCamera: UIViewControllerRepresentable {
         picker.cameraDevice = .rear
         picker.cameraCaptureMode = .photo
         picker.delegate = context.coordinator
+        // Keep the guide outside the centre of the photo and the shutter controls.
+        let badge = VStack(spacing: 4) {
+            Manicure(hand: target / 5, fingers: [target % 5]).frame(width: 74, height: 87)
+            Text(NailTarget.all[target].title).font(.system(size: 12, weight: .semibold))
+                .multilineTextAlignment(.center).foregroundStyle(.white)
+        }.padding(7).frame(width: 106).background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 18))
+        let renderer = ImageRenderer(content: badge)
+        renderer.scale = 3
+        let overlay = UIView(frame: picker.view.bounds)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.isUserInteractionEnabled = false
+        let image = UIImageView(image: renderer.uiImage)
+        image.contentMode = .scaleAspectFit
+        image.frame = CGRect(x: 10, y: 110, width: 106, height: 140)
+        overlay.addSubview(image)
+        picker.cameraOverlayView = overlay
         return picker
     }
     func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
@@ -42,6 +59,7 @@ struct CurvatureScanScreen: View {
     @State private var points: [CGPoint] = []
     @State private var selected = 0
     @State private var demo = false
+    @AppStorage("studio.haptics") private var haptics = true
 
     var body: some View {
         NavigationStack {
@@ -49,7 +67,15 @@ struct CurvatureScanScreen: View {
                 let side = min(proxy.size.width-32, max(245, proxy.size.height*0.50))
                 ScrollView {
                     VStack(spacing: 14) {
-                        Text(NailTarget.all[target].title).font(.headline)
+                        HStack(spacing: 12) {
+                            Manicure(hand: target / 5, fingers: [target % 5])
+                                .frame(width: 70, height: 82).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(NailTarget.all[target].title).font(.headline)
+                                Text("Móng có dấu tích").font(.subheadline).foregroundStyle(Color.petal)
+                            }
+                        }.accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("archFinger")
                         if photo != nil || demo {
                             viewport(side: side)
                             if marking { markers(side: side) } else { adjustments }
@@ -63,9 +89,9 @@ struct CurvatureScanScreen: View {
             }
             .navigationTitle("Đo vòm móng").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } } }
-            .background(Color.nailInk.ignoresSafeArea())
+            .background(StudioBackground())
             .fullScreenCover(isPresented: $camera) {
-                NailPhotoCamera { image in
+                NailPhotoCamera(target: target) { image in
                     camera = false
                     if let image { photo = image }
                 }.ignoresSafeArea()
@@ -82,17 +108,19 @@ struct CurvatureScanScreen: View {
                 if !Task.isCancelled { photo = image }
             }
         }.preferredColorScheme(.dark).tint(.nailMint)
+            .sensoryFeedback(.selection, trigger: points.count) { old, new in haptics && new > old }
+            .sensoryFeedback(.success, trigger: photo != nil) { _, taken in haptics && taken }
     }
 
     private var instructions: some View {
         VStack(spacing: 16) {
-            ProfileDiagram().frame(width: 260, height: 145)
+            ProfileDiagram().frame(width: 240, height: 112)
             Text("Chụp ngang đầu móng").font(.title2.bold())
             Text("Hướng đầu ngón thẳng vào camera sau, mặt móng ở trên. Giữ hai mép và đỉnh vòm rõ nét. Nếu ảnh mờ, lùi máy rồi phóng ảnh ở bước sau.")
                 .foregroundStyle(.secondary)
             Button { requestCamera() } label: {
                 Label("Chụp đầu móng", systemImage: "camera")
-            }.buttonStyle(MintButton()).accessibilityIdentifier("captureProfile")
+            }.buttonStyle(StudioButton()).accessibilityIdentifier("captureProfile")
             PhotosPicker(selection: $selection, matching: .images) {
                 Label("Chọn ảnh có sẵn", systemImage: "photo")
                     .frame(minHeight: 44)

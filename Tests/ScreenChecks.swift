@@ -96,6 +96,16 @@ func screenChecks() throws {
     check(trial.valid && trial.estimates.isEmpty && equal(trial.spread(target: 0)!, 0.4) && trial.spread(target: 1) == nil, "blind trial and incomplete groups")
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
+    let oldPhoto = Data("""
+    [{"id":"7E1EF71E-4422-42F0-9E3F-78986B0D3D21","date":100,"left":true,"chart":"test","simulated":false,
+      "rows":[{"finger":1,"flat":10,"arc":11,"review":false},{"finger":2,"flat":11,"arc":12,"review":false},
+              {"finger":3,"flat":9,"arc":10,"review":false},{"finger":4,"flat":8,"arc":9,"review":false}]}]
+    """.utf8)
+    try oldPhoto.write(to: file)
+    let decodedPhoto = try ArchivedMeasurement.load(file: file)
+    check(decodedPhoto.first?.rows.first?.flat == 10, "read old photo sizes")
+    check(try Data(contentsOf: file) == oldPhoto, "preserve old photo file exactly")
+    try FileManager.default.removeItem(at: file)
     let store = SizingStore(file: file)
     try store.save(s)
     try store.save(s)
