@@ -8,7 +8,9 @@
 
 **Tiếp nhận phát triển** · [Bắt đầu với Claude](CLAUDE.md) · [Bản đồ mã nguồn và việc còn mở](docs/0.11.0-23/BAN-GIAO.md) · [Kiểm chứng trên iPhone](docs/0.11.0-23/THU-IPHONE.md) · [CI và IPA](docs/0.11.0-23/CI-IPA.md)
 
-**[0.14.0 (26) · Tự lưu từng ngón, đo kiểm ngón sát ranh, hồ sơ thành dòng số](docs/0.14.0-26/RELEASE.md)** · Bản thử ở dạng mã nguồn, chưa có IPA. Mỗi ngón bấm xong được ghi ngay. Lượt dở mở lại bằng **Đo tiếp**. Hồ sơ là bảng **Ngang · Cung · Tip · Mã**. Chưa thử trên iPhone thật.
+**[0.15.0 (27) · Đo kết hợp, máy tự dò mép vòm trên ảnh](docs/0.15.0-27/RELEASE.md)** · Đã dựng trên CI, có IPA chưa ký. Trang chủ có thêm **Đo kết hợp**: đo bề ngang trên kính rồi chụp vòm từng móng nối tiếp, dùng được trên mọi iPhone chạy iOS 17. Trên ảnh chỉ cần chạm hai mép móng, máy tự dò mép trên. Phần dò mép mới được kiểm trên ảnh vẽ. Chưa thử trên iPhone thật.
+
+**[0.14.0 (26) · Tự lưu từng ngón, đo kiểm ngón sát ranh, hồ sơ thành dòng số](docs/0.14.0-26/RELEASE.md)** · Đã dựng trên CI, có IPA chưa ký. Một bài Simulator hỏng, đã sửa ở bản 27. Mỗi ngón bấm xong được ghi ngay. Lượt dở mở lại bằng **Đo tiếp**. Hồ sơ là bảng **Ngang · Cung · Tip · Mã**. Chưa thử trên iPhone thật.
 
 **[0.13.0 (25) · Thước kẹp trên kính bám theo ngón và AI cá nhân mới](docs/0.13.0-25/RELEASE.md)** · Đặt ngón lên kính, hai vạch tự chạy tới và bám theo. Từ ngón thứ hai, AI mở sẵn thước theo bàn tay bạn và hỏi lại khi một số đo khác thường. Chưa thử trên iPhone thật.
 
@@ -58,7 +60,7 @@ Trong **Tùy chọn**, tắt **Rung khi thao tác** nếu muốn. Chạm biểu 
 | ![Cài đặt](docs/0.5.1-15/sizer-optics.png) | ![Kính lúp khi đặt mốc](docs/0.5.1-15/sizer-points.png) | ![Kiểm tra độ chênh](docs/0.5.1-15/sizer-comparison.png) |
 
 - **Tùy chọn → Ước tính khoảng cách mắt** mặc định tắt. Khi bật, camera trước dùng khoảng cách hai đồng tử (PD) mặc định 62 mm. Nếu đã biết PD hai mắt của mình, có thể nhập riêng. Hãy chờ tín hiệu ổn định. Khi thiếu tín hiệu, ứng dụng dùng 330 mm và ghi rõ ở chi tiết từng ngón.
-- **Kết quả → Tên ngón → Đo vòm** dùng ảnh đầu ngón. Đặt bàn tay lên mép bàn, dựng máy thẳng đứng ngang tầm đầu ngón, đặt vòm theo nét đứt trên nền tương phản và giữ yên để tự chụp. Thẻ **Nghiêng** báo khi máy chúi quá 15°, lúc đó máy không tự chụp. Có thể bấm **Chụp ngay** hoặc chọn ảnh có sẵn. Chạm mép trái, mép phải rồi một điểm trên mép trên của móng, gần giữa. App tính vòng tròn đi qua cả ba mốc. Kính lúp 2,5× theo mốc đang chỉnh, mũi tên dịch mốc từng nửa điểm. Kéo mốc cho đường xanh trùng mép móng rồi áp dụng. Vòm khác xa ba hình có sẵn thì app hỏi lại một lần.
+- **Kết quả → Tên ngón → Đo vòm** dùng ảnh đầu ngón. Đặt bàn tay lên mép bàn, dựng máy thẳng đứng ngang tầm đầu ngón, đặt vòm theo nét đứt trên nền tương phản và giữ yên để tự chụp. Thẻ **Nghiêng** báo khi máy chúi quá 15°, lúc đó máy không tự chụp. Có thể bấm **Chụp ngay** hoặc chọn ảnh có sẵn. Chạm mép trái rồi mép phải, chỗ móng gặp da. App dò mép trên của móng giữa hai mốc, vẽ đường xanh và tính cung theo độ dài đường đó. Kính lúp 2,5× theo mốc đang chỉnh, mũi tên dịch mốc từng nửa điểm. Đường xanh trùng mép móng thì áp dụng. Lệch thì kéo hai mốc, hoặc bấm **Đường xanh lệch? Tự đặt mốc 3** để app tính vòng tròn qua ba mốc như bản 26. **Đo kết hợp** ở trang chủ chạy bước này lần lượt cho mọi ngón sau khi đo trên kính. Vòm khác xa ba hình có sẵn thì app hỏi lại một lần.
 - **Đối chứng** nhận độ dài băng đã đánh dấu dọc theo vòm. [Hướng dẫn thử trên iPhone](docs/0.5.1-15/KIEM-THU.md) có cách kiểm tra cả tư thế và số đo.
 
 Các hình trên lấy từ Simulator, số liệu là minh họa. Độ mở trên kính, bề ngang ước tính và chiều rộng theo cung là ba đại lượng khác nhau. Vòm được xấp xỉ bằng cung tròn, nên móng vuông hơn có cung thật dài hơn số ước tính. Mã 0–9 và bộ XS–L theo bảng mẫu với mức đệm 0,25 mm. Hãy thử với phom móng của shop. Chưa xác nhận sai số trên iPhone thật.
@@ -73,7 +75,7 @@ Các lựa chọn trong **Đo bằng camera** cần iPhone có LiDAR phía sau. 
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.13.0-25.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.13.0 (25)** được bàn giao riêng và là bản cài được mới nhất. Bản 0.14.0 (26) chưa có IPA. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.15.0-27.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.15.0 (27)** được bàn giao riêng và là bản cài được mới nhất. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
