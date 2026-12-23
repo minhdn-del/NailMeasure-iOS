@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 
 // Only nudge existing estimates. Require a coherent contrast transition along
@@ -51,6 +52,32 @@ struct Edges {
         let result = Point(winner.x/Double(w),winner.y/Double(h))
         return result.inside ? result : start
     }
+    // Apply a bounded contrast blend only for the segmentation pass. Both
+    // the original photo and all coordinates stay unchanged.
+    private static let toneContext = CIContext()
+    func balanced(_ image: CGImage) -> CGImage? {
+        let samples = stride(from:0,to:luma.count,by:max(1,luma.count/1500)).map { Int(luma[$0]) }.sorted()
+        guard samples.count > 12 else { return nil }
+        let median = samples[samples.count/2]
+        let span = samples[samples.count*9/10] - samples[samples.count/10]
+        let amount = span < 85 ? 0.62 : 0.30
+        let brightness = min(0.11,max(-0.08,(132-Double(median))/670))
+        let raw = CIImage(cgImage:image)
+        let corrected = raw.applyingFilter("CIHighlightShadowAdjust",parameters:[
+            "inputHighlightAmount":0.72, "inputShadowAmount":0.24
+        ]).applyingFilter("CIColorControls",parameters:[
+            "inputContrast":1.12, "inputBrightness":brightness, "inputSaturation":1.02
+        ])
+        let blend = raw.applyingFilter("CIDissolveTransition",parameters:[
+            kCIInputTargetImageKey:corrected,kCIInputTimeKey:amount
+        ])
+        return Self.toneContext.createCGImage(blend,from:raw.extent)
+    }
+
+    var arch: ArchContour? {
+        ArchContour.find(w:w,h:h) { x,y in Int(luma[y*w+x]) }
+    }
+
     var exposureIssue: ScanHint? {
         let stride = max(1,min(w,h)/50)
         var values = [UInt8]()

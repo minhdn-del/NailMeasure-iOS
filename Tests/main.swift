@@ -337,5 +337,24 @@ for (i,rise) in [0.0,0.02,-0.01,0.01].enumerated() {
 check(abs((endToEnd.result?.width ?? 0)-12) < 0.01 &&
       abs((endToEnd.result?.length ?? 0)-14) < 0.01, "end-to-end synthetic straight measurements")
 
+var autoHold = CaptureHold()
+for i in 0...5 {
+    check(autoHold.update(center:Point(0.5,0.5),width:0.23,at:Double(i)*0.16) < 1, "no early shutter \(i)")
+}
+check(autoHold.update(center:Point(0.5,0.5),width:0.23,at:0.91) == 1,"auto shutter on stable silhouette")
+check(autoHold.update(center:Point(0.5,0.5),width:0.23,at:0.91) == 0,"duplicate cannot trigger capture")
+check(autoHold.update(center:Point(0.5,0.5),width:0.23,at:2) == 0,"stale contour resets auto shutter")
+check(autoHold.update(center:Point(0.65,0.5),width:0.23,at:2.1) == 0,"translation cancels automatic capture")
+check(autoHold.update(center:Point(0.65,0.5),width:0.35,at:2.2) == 0,"distance cancels automatic capture")
+check(autoHold.update(center:nil,width:0.35,at:2.3) == 0,"loss of nail clears auto shutter")
+let matchingArch = ArchContour.find(w:100,h:100) { x,y in
+    let dx = x-50
+    return y >= 43+dx*dx/43 ? 180 : 45
+}
+check(matchingArch != nil,"arched silhouette in the target")
+check(ArchContour.find(w:100,h:100) { _,y in y > 45 ? 175 : 80 } == nil,"straight line cannot trigger arch")
+check(ArchContour.find(w:100,h:100) { _,_ in 30 } == nil,"empty scene cannot trigger arch")
+check(ArchContour.find(w:100,h:100) { x,y in y >= 16+(x-50)*(x-50)/43 ? 180 : 45 } == nil,
+      "off-center silhouette cannot trigger arch")
 try screenChecks()
 try opticsChecks()

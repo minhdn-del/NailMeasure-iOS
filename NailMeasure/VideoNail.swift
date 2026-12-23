@@ -79,11 +79,17 @@ extension Detection {
     }
 
     static func centeredNails(_ image: CGImage, axes: [FingerAxis]) throws -> [Proposal] {
-        try regions(image,axes:axes,closeUp:true).filter { ($0.marks.center-Point(0.5,0.5)).length <= 0.19 }
+        func centered(_ source: CGImage) throws -> [Proposal] {
+            try regions(source,axes:axes,closeUp:true).filter { ($0.marks.center-Point(0.5,0.5)).length <= 0.19 }
+        }
+        let original = try centered(image)
+        guard original.isEmpty, let edges = Edges(image), edges.exposureIssue == nil,
+              let adjusted = edges.balanced(image) else { return original }
+        return try centered(adjusted)
     }
 
     static func inspect(_ buffer: CVPixelBuffer, full: CIImage, grid: DepthGrid, context: CIContext,
-                        requested: NailTarget) -> ScanSignal {
+                        requested: NailTarget, located: (Marks) -> Void = { _ in }) -> ScanSignal {
         let cm = grid.centerCentimeters
         if let cm {
             if cm < 19 { return .issue(.farther) }
@@ -124,7 +130,9 @@ extension Detection {
         guard (local.center-center).length < 0.18,
               local.points.allSatisfy({ ($0-center).length < 0.445 }) else { return .issue(.centerNail) }
         if let issue = edges.scanIssue(local) { return .issue(issue) }
-        return measure(crop.global(local),grid:grid,requested:requested,verified:verified)
+        let marks = crop.global(local)
+        located(marks)
+        return measure(marks,grid:grid,requested:requested,verified:verified)
     }
 
     static func measure(_ marks: Marks, grid: DepthGrid, requested: NailTarget, verified: Bool) -> ScanSignal {

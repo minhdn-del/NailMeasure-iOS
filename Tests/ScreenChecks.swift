@@ -50,6 +50,19 @@ func screenChecks() throws {
     check(catalog.display(model: display.model, points: 390, pixels: 0).pointsPerMM == nil, "invalid native width")
     let json = try data("nail_size_charts")
     let engine = try NailSizingEngine.load(json)
+    let journal = SizingSession(mode:.left,display:display,engine:engine)
+    check(journal.widths(matching:nil)["1"] == 16 && journal.widths(matching:nil)["9"] == 8,
+          "journal freezes actual chart widths")
+    var oldJournal = try JSONSerialization.jsonObject(with:JSONEncoder().encode(journal)) as! [String:Any]
+    oldJournal.removeValue(forKey:"tipWidths")
+    func historical() throws -> SizingSession {
+        try JSONDecoder().decode(SizingSession.self,from:JSONSerialization.data(withJSONObject:oldJournal))
+    }
+    let original = try historical()
+    check(original.widths(matching:engine)["1"] == 16,"compatible older journal uses matching chart")
+    oldJournal["revision"] = "unknown"
+    let different = try historical()
+    check(different.widths(matching:engine).isEmpty,"unknown archived chart never receives a guessed size")
     try touchFitChecks(engine, display, zoom)
     let broken = String(decoding: json, as: UTF8.self).replacingOccurrences(of: "330", with: "0")
     check((try? NailSizingEngine.load(Data(broken.utf8))) == nil, "reject invalid rules")

@@ -64,6 +64,9 @@ enum Detection {
     static func mask(_ image: CGImage) throws -> [Proposal] {
         var result = try regions(image,axes:fingers(image),closeUp:false)
         if let edges = Edges(image) {
+            if result.isEmpty, let adjusted = edges.balanced(image) {
+                result = (try? regions(adjusted,axes:fingers(image),closeUp:false)) ?? []
+            }
             for i in result.indices { result[i].marks = edges.adjust(result[i].marks) }
         }
         return result

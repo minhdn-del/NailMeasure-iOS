@@ -32,6 +32,14 @@ struct SizingSession: Identifiable, Codable {
     let revision: String
     let chartName: String
     let buffer: Double
+    // Preserve the nominal tip sizes from the chart used on this date.
+    private(set) var tipWidths: [String:Double]?
+    func widths(matching engine: NailSizingEngine?) -> [String:Double] {
+        if let tipWidths { return tipWidths }
+        guard let engine, engine.revision == revision, engine.chart.name == chartName,
+              engine.chart.buffer == buffer else { return [:] }
+        return engine.chart.widths
+    }
     private(set) var attempts = [Alignment]()
     private(set) var arches = [Arch](repeating: .normal, count: 10)
     private(set) var estimates = [Int: NailSizingEngine.Estimate]()
@@ -48,6 +56,7 @@ struct SizingSession: Identifiable, Codable {
         revision = engine.revision
         chartName = engine.chart.name
         buffer = engine.chart.buffer
+        tipWidths = engine.chart.widths
     }
 
     func latest(_ slot: Int) -> Alignment? { attempts.last { $0.slot == slot } }
@@ -154,6 +163,7 @@ struct SizingSession: Identifiable, Codable {
 
     var valid: Bool {
         arches.count == 10 && display.pointsPerMM != nil &&
+        (tipWidths ?? [:]).values.allSatisfy { (1...50).contains($0) } &&
         (profiles ?? [:]).allSatisfy { estimates[$0.key] != nil && (0...0.5).contains($0.value) } &&
         (references ?? [:]).allSatisfy { estimates[$0.key] != nil && (1...40).contains($0.value) } &&
         attempts.allSatisfy { mode.targets.indices.contains($0.slot) && mode.targets[$0.slot] == $0.target &&

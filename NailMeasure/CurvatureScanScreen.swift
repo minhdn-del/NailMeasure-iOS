@@ -2,44 +2,100 @@ import SwiftUI
 import PhotosUI
 import AVFoundation
 
-struct NailPhotoCamera: UIViewControllerRepresentable {
+struct CaptureMeter: View {
+    let value: Double
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    var body: some View {
+        HStack(spacing:10) {
+            GeometryReader { proxy in
+                Capsule().fill(Color.white.opacity(0.24)).overlay(alignment:.leading) {
+                    Capsule().fill(Color.nailMint).frame(width:proxy.size.width*min(1,max(0,value)))
+                }
+            }.frame(height:7)
+            Text("\(Int(value*100))%").monospacedDigit().font(.footnote.bold()).foregroundStyle(.white)
+        }.animation(reduced ? nil : .easeOut(duration:0.14),value:value)
+            .accessibilityElement(children:.combine).accessibilityLabel("Tự chụp").accessibilityValue("\(Int(value*100))%")
+    }
+}
+
+struct NailPhotoCamera: View {
     let target: Int
     let finish: (UIImage?) -> Void
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let finish: (UIImage?) -> Void
-        init(_ finish: @escaping (UIImage?) -> Void) { self.finish = finish }
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { finish(nil) }
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            finish(info[.originalImage] as? UIImage)
+    @StateObject private var camera = Camera(arch:true)
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("studio.haptics") private var haptics = true
+    @State private var hold = CaptureHold()
+    @State private var fraction = 0.0
+    @State private var hint = "Căn vòm móng theo nét đứt"
+    @State private var automatic = true
+    private var canShoot: Bool {
+        phase == .active && camera.ready && !camera.busy && camera.error == nil && camera.archImage == nil
+    }
+    var body: some View {
+        GeometryReader { proxy in
+            let side = min(proxy.size.width-34,max(185,proxy.size.height*0.52))
+            ScrollView {
+                VStack(spacing:16) {
+                    HStack {
+                        Button("Đóng") { finish(nil) }.frame(minHeight:44)
+                        Spacer()
+                        Manicure(hand:target/5,fingers:[target%5]).frame(width:59,height:70)
+                        Text(NailTarget.all[target].title).font(.headline)
+                        Spacer()
+                    }
+                    ZStack {
+                        Color.black
+                        if camera.ready {
+                            LivePreview(session:camera.session,fill:true).scaleEffect(1/Camera.archFraction)
+                            Path { path in
+                                path.move(to:CGPoint(x:side*0.28,y:side*0.55))
+                                path.addQuadCurve(to:CGPoint(x:side*0.72,y:side*0.55),
+                                                  control:CGPoint(x:side/2,y:side*0.31))
+                            }.stroke(fraction > 0 ? Color.nailMint : .white,
+                                     style:StrokeStyle(lineWidth:3,lineCap:.round,dash:[7,5])).shadow(radius:2)
+                        }
+                        if let issue = camera.error {
+                            VStack {
+                                Text(issue)
+                                Button("Thử lại") { camera.open() }.buttonStyle(.borderedProminent)
+                            }.padding().background(.black.opacity(0.8))
+                        } else if !camera.ready || camera.busy { ProgressView().tint(.white) }
+                    }.frame(width:side,height:side).clipShape(RoundedRectangle(cornerRadius:24))
+                    if automatic && camera.canTrack { CaptureMeter(value:fraction).frame(width:side-10) }
+                    Text(camera.busy ? "Đang chụp…" : hint).font(.headline)
+                    Text("Hướng đầu ngón vào camera, mặt móng ở trên. Dùng nền trơn tương phản với ngón.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button { camera.capture(filtered:false) } label: {
+                        Label("Chụp ngay",systemImage:"camera.fill")
+                    }.buttonStyle(StudioButton()).disabled(!canShoot)
+                    if camera.canTrack {
+                        Toggle("Tự chụp khi giữ yên",isOn:$automatic).tint(.nailMint)
+                    }
+                }.padding(16).frame(maxWidth:.infinity,minHeight:proxy.size.height)
+            }
         }
+        .multilineTextAlignment(.center).background(StudioBackground())
+        .onChange(of:phase,initial:true) { _,state in
+            hold = CaptureHold()
+            fraction = 0
+            if state == .active { camera.open() } else { camera.stop() }
+        }
+        .onDisappear { camera.stop() }
+        .onChange(of:automatic) { _,_ in hold = CaptureHold(); fraction = 0 }
+        .onChange(of:camera.archImage) { _,image in if let image { finish(image) } }
+        .task(id:camera.archFrame?.time) {
+            guard canShoot, let frame = camera.archFrame else { return }
+            let fresh = ProcessInfo.processInfo.systemUptime-frame.time < 0.5
+            let contour = fresh && automatic ? frame.contour : nil
+            fraction = hold.update(center:contour?.center,width:contour?.span ?? 0,at:frame.time)
+            hint = frame.issue?.message(for:NailTarget.all[target]) ??
+                (contour == nil ? "Căn vòm móng theo nét đứt" : "Giữ yên để tự chụp")
+            if fraction >= 1 { camera.capture(filtered:false); return }
+            do { try await Task.sleep(for:.milliseconds(540)) } catch { return }
+            if !Task.isCancelled { hold = CaptureHold(); fraction = 0; hint = "Căn vòm móng theo nét đứt" }
+        }
+        .sensoryFeedback(.selection,trigger:fraction > 0) { _,started in started && haptics }
     }
-    func makeCoordinator() -> Coordinator { Coordinator(finish) }
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.cameraDevice = .rear
-        picker.cameraCaptureMode = .photo
-        picker.delegate = context.coordinator
-        // Keep the guide outside the centre of the photo and the shutter controls.
-        let badge = VStack(spacing: 4) {
-            Manicure(hand: target / 5, fingers: [target % 5]).frame(width: 74, height: 87)
-            Text(NailTarget.all[target].title).font(.system(size: 12, weight: .semibold))
-                .multilineTextAlignment(.center).foregroundStyle(.white)
-        }.padding(7).frame(width: 106).background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 18))
-        let renderer = ImageRenderer(content: badge)
-        renderer.scale = 3
-        let overlay = UIView(frame: picker.view.bounds)
-        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        overlay.isUserInteractionEnabled = false
-        let image = UIImageView(image: renderer.uiImage)
-        image.contentMode = .scaleAspectFit
-        image.frame = CGRect(x: 10, y: 110, width: 106, height: 140)
-        overlay.addSubview(image)
-        picker.cameraOverlayView = overlay
-        return picker
-    }
-    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
 }
 
 struct CurvatureScanScreen: View {
@@ -93,8 +149,8 @@ struct CurvatureScanScreen: View {
             .fullScreenCover(isPresented: $camera) {
                 NailPhotoCamera(target: target) { image in
                     camera = false
-                    if let image { photo = image }
-                }.ignoresSafeArea()
+                    if let image { photo = image; zoom = 1/Camera.archFraction }
+                }
             }
             .task(id: selection) {
                 guard let selection else { return }
@@ -116,7 +172,7 @@ struct CurvatureScanScreen: View {
         VStack(spacing: 16) {
             ProfileDiagram().frame(width: 240, height: 112)
             Text("Chụp ngang đầu móng").font(.title2.bold())
-            Text("Hướng đầu ngón thẳng vào camera sau, mặt móng ở trên. Giữ hai mép và đỉnh vòm rõ nét. Nếu ảnh mờ, lùi máy rồi phóng ảnh ở bước sau.")
+            Text("Căn vòm vào khung và giữ yên để máy tự chụp. Hướng đầu ngón thẳng vào camera sau, mặt móng ở trên. Giữ hai mép và đỉnh vòm rõ nét. Nếu ảnh mờ, lùi máy rồi phóng ảnh ở bước sau.")
                 .foregroundStyle(.secondary)
             Button { requestCamera() } label: {
                 Label("Chụp đầu móng", systemImage: "camera")

@@ -38,7 +38,7 @@ enum ShotStep: Int, CaseIterable, Identifiable {
 
 enum Prompt: Equatable {
     case missing, partial, wrongHand, level, near, far, left, right, up, down, spread, close
-    case straight, adjust, depth, hold, manual
+    case straight, adjust, depth, hold, manual, light, glare, focus
     func text(_ step: ShotStep) -> String {
         switch self {
         case .missing: return step.thumb ? "Đặt móng cái vào ô" : "Đặt 4 ngón theo hình"
@@ -57,6 +57,9 @@ enum Prompt: Equatable {
         case .adjust: return "Căn ngón vào ô chưa khớp"
         case .depth: return "Đang tìm độ sâu LiDAR"
         case .hold: return "Đã khớp · Giữ yên"
+        case .light: return "Thêm ánh sáng dịu"
+        case .glare: return "Tránh ánh đèn phản chiếu"
+        case .focus: return "Giữ yên để lấy nét"
         case .manual: return "Căn theo hình rồi bấm chụp"
         }
     }
@@ -166,5 +169,67 @@ struct HoldStill {
         last = time
         count += 1
         return min(1, Double(count-1)/4, max(0,time-(start ?? time))/1.2)
+    }
+}
+
+// A shutter may fire only on a fresh observation in the same place.
+// Loss of the contour, a scale change, movement or pause cancels the hold.
+struct CaptureHold {
+    private var anchor: Point?
+    private var span = 0.0
+    private var first = 0.0
+    private var last = 0.0
+    private var count = 0
+    mutating func update(center: Point?, width: Double, at time: Double) -> Double {
+        guard let center, center.inside, width.isFinite, width > 0, time.isFinite else {
+            self = CaptureHold()
+            return 0
+        }
+        if let anchor, time > last && time-last < 0.52,
+           (anchor-center).length < 0.042, abs(width/span-1) < 0.15 {
+            count += 1
+        } else {
+            anchor = center
+            span = width
+            first = time
+            count = 1
+        }
+        last = time
+        return min(1,Double(count-1)/4,(time-first)/0.85)
+    }
+}
+
+// Side-on shot: match a shallow, continuous rising and falling edge in
+// the middle of the view. This only triggers the shutter, never sets arch points.
+struct ArchContour {
+    let center: Point
+    let span: Double
+    static func find(w:Int,h:Int,sample:(Int,Int)->Int) -> ArchContour? {
+        guard w >= 48, h >= 48 else { return nil }
+        let step = max(1,h/96)
+        var heights = [Double]()
+        var polarity = 0
+        for i in -3...3 {
+            let x = Int((0.50+Double(i)*0.060)*Double(w))
+            var best = 0, top = 0
+            for y in stride(from:h*3/10, through:h*65/100, by:step) {
+                var diff = 0
+                for dx in [-step,0,step] {
+                    diff += sample(x+dx,y+step*2)-sample(x+dx,y-step*2)
+                }
+                if abs(diff) > abs(best) { best = diff; top = y }
+            }
+            guard abs(best) >= 36 else { return nil }
+            polarity += best > 0 ? 1 : -1
+            heights.append(Double(top)/Double(h))
+        }
+        guard abs(polarity) >= 5 else { return nil }
+        let y = (heights[2]+heights[3]+heights[4])/3
+        let rise = (heights[0]+heights[6])*0.5-y
+        guard (0.34...0.53).contains(y), (0.018...0.18).contains(rise),
+              abs(heights[0]-heights[6]) < 0.075,
+              heights[0] > y, heights[6] > y else { return nil }
+        for i in 1..<7 where abs(heights[i]-heights[i-1]) > 0.10 { return nil }
+        return ArchContour(center:Point(0.5+(heights[0]-heights[6])*0.5,y),span:0.25+rise)
     }
 }

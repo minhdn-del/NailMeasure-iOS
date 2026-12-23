@@ -53,7 +53,7 @@ struct SizingFlow: View {
                                 page = .results
                             }
                         } else {
-                            SizingResults(session: session, saved: $saved, close: close, edit: session.mode.trial ? nil : edit,
+                            SizingResults(session: session, saved: $saved, engine:engine, close: close, edit: session.mode.trial ? nil : edit,
                                 change: { target, arch in
                                     session.choose(arch, target: target, engine: engine)
                                     saved = false
@@ -66,7 +66,7 @@ struct SizingFlow: View {
                                 })
                         }
                     }
-                    .navigationTitle(page == .arch ? "Độ cong móng" : "Kết quả")
+                    .navigationTitle(page == .arch ? "Độ cong móng" : (session.mode.trial ? "Kết quả" : "Hồ sơ móng"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         if page == .arch {

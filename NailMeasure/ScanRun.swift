@@ -42,6 +42,8 @@ struct ScanRun: View {
     @State private var lastFreshFrame = 0.0
     @State private var savingFailed = false
     @State private var longerHint = false
+    @State private var shutterHold = CaptureHold()
+    @State private var captureProgress = 0.0
     @State private var lastHaptic = 0.0
     @State private var cm: Int?
     @State private var frozen: CGImage?
@@ -67,7 +69,7 @@ struct ScanRun: View {
         if route.saved != nil { return "Đã lưu số đo" }
         if scan.needsConfirmation { return "Kiểm tra đúng \(target.title.lowercased()) trước khi lưu" }
         guard camera.ready, pending == nil else { return "" }
-        if longerHint && scan.count == 0 && guide != .calibration {
+        if longerHint && captureProgress == 0 && scan.count == 0 && guide != .calibration {
             return "Bạn có thể bấm Chụp móng này để kiểm tra các mép"
         }
         return guide == .seek ? "Đưa móng \(target.title.lowercased()) vào khung" : guide.message(for:target)
@@ -92,7 +94,7 @@ struct ScanRun: View {
                     interrupted("Không nhận được ảnh mới kèm độ sâu LiDAR. Thử mở lại camera hoặc chọn Đo trên màn hình ở trang chủ.")
                 } else {
                     ScanScreen(scan:scan,position:route.targets.count == 1 ? "Một móng" : "\(target.id+1) / 10",
-                               hint:guide,cm:cm,ready:camera.ready || frozen != nil,waiting:pending != nil,
+                               hint:guide,cm:cm,captureProgress:captureProgress,ready:camera.ready || frozen != nil,waiting:pending != nil,
                                longerHint:longerHint,saved:route.saved != nil,next:route.next,
                                voice:$voice,close:close,skip:skip,help:{ help = true },capture:shutter,
                                confirm:persist,retry:restart) { preview }
@@ -134,7 +136,13 @@ struct ScanRun: View {
         .onChange(of:camera.scanFrame?.received) { _, _ in process() }
         .task(id:receiving && pending == nil ? lastFreshFrame : nil) {
             guard receiving, pending == nil else { return }
-            do { try await Task.sleep(for:.seconds(4)) } catch { return }
+            do {
+                try await Task.sleep(for:.milliseconds(550))
+                guard receiving, !Task.isCancelled else { return }
+                captureProgress = 0
+                shutterHold = CaptureHold()
+                try await Task.sleep(for:.milliseconds(3450))
+            } catch { return }
             guard receiving, !Task.isCancelled else { return }
             stalled = true
             pending = nil
@@ -246,7 +254,17 @@ struct ScanRun: View {
         cm = frame.cm
         let previous = scan.count
         scan.ingest(frame.signal,at:frame.time)
-        guide = scan.hint
+        let allowPhoto: Bool
+        switch scan.hint {
+        case .still, .unstable, .depth, .uneven, .sparse, .outline: allowPhoto = true
+        default: allowPhoto = false
+        }
+        let m = allowPhoto ? frame.located : nil
+        let window = NailWindow(aspect:0.75,fraction:NailScan.previewFraction)
+        let stable = shutterHold.update(center:m.map { window.local($0.center) },
+            width:m.map { ($0.right-$0.left).length } ?? 0,at:frame.time)
+        captureProgress = max(stable,Double(scan.count)/Double(NailScan.required))
+        guide = stable > 0 && scan.result == nil ? .still : scan.hint
         if scan.result != nil {
             guard let image = frame.preview else { reset(); return }
             frozen = image
@@ -254,6 +272,8 @@ struct ScanRun: View {
             if scan.needsConfirmation {
                 if haptics { UIImpactFeedbackGenerator(style:.medium).impactOccurred() }
             } else { persist() }
+        } else if stable >= 1 {
+            shutter()
         } else if haptics && previous == 0 && scan.count == 1 && now-lastHaptic > 1.6 {
             lastHaptic = now
             UISelectionFeedbackGenerator().selectionChanged()
@@ -278,6 +298,8 @@ struct ScanRun: View {
     }
 
     private func reset() {
+        shutterHold = CaptureHold()
+        captureProgress = 0
         frozen = nil
         cm = nil
         pending = nil
@@ -316,7 +338,7 @@ struct ScanHelp: View {
                     Text("Số cm là khoảng cách ở giữa khung hình. Dấu gạch ngang nghĩa là chưa đọc được khoảng cách.")
                 }
                 Section("Giữ yên, không lăn ngón") {
-                    Text("Hai chấm xanh đánh dấu bề ngang. Máy lấy 4 mẫu chính diện ổn định. Nếu khung chưa đủ để nhận biết tay và ngón, hãy kiểm tra ảnh dừng rồi xác nhận tên ngón.")
+                    Text("Hai chấm xanh đánh dấu bề ngang. Máy lấy 4 mẫu chính diện ổn định. Nếu viền đã ổn định nhưng video thiếu điểm, máy tự chụp ảnh để kiểm tra. Nếu khung chưa đủ để nhận biết tay và ngón, hãy kiểm tra ảnh dừng rồi xác nhận tên ngón.")
                     Text("Ngang thẳng và chiều dài chưa tính độ cong. Kiểm tra lại trước khi chọn size.")
                 }
                 Section("Nếu chưa đo được") {

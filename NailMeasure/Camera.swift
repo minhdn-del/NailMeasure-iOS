@@ -10,9 +10,10 @@ final class Viewfinder: UIView {
 }
 struct LivePreview: UIViewRepresentable {
     var session: AVCaptureSession
+    var fill = false
     func makeUIView(context: Context) -> Viewfinder {
         let view = Viewfinder()
-        view.preview.videoGravity = .resizeAspect
+        view.preview.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         view.preview.session = session
         if let c = view.preview.connection, c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
         return view
@@ -28,12 +29,20 @@ struct ScanFrame {
     var preview: CGImage?
     var shutter: UUID?
     var capture: Capture?
+    var located: Marks?
 }
 
 struct GuideFrame {
     let axes: [FingerAxis]
     let level: Bool
     let time: Double
+    var quality: [Int:Prompt] = [:]
+}
+
+struct ArchFrame {
+    let time: Double
+    let contour: ArchContour?
+    let issue: ScanHint?
 }
 
 final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
@@ -45,7 +54,12 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     private var active = false
     private var lastSampleTime: Double?
 
-    init(scanning: Bool = false) {
+    static let archFraction = 0.20
+    private let arch: Bool
+    @Published private(set) var archFrame: ArchFrame?
+    @Published private(set) var archImage: UIImage?
+    init(scanning: Bool = false, arch: Bool = false) {
+        self.arch = arch
         self.scanning = scanning
         super.init()
     }
@@ -181,6 +195,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
         active = false
         ready = false
         scanFrame = nil
+        archFrame = nil
         if scanning { aim(at:nil) }
         guideFrame = nil
         motion.stopAccelerometerUpdates()
@@ -189,8 +204,8 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     }
 
     private func configure() throws {
-        guard let device = AVCaptureDevice.default(.builtInLiDARDepthCamera, for: .video, position: .back)
-        else { throw Problem.unsupported }
+        guard let device = AVCaptureDevice.default(arch ? .builtInWideAngleCamera : .builtInLiDARDepthCamera, for: .video, position: .back)
+        else { throw arch ? Problem.picture : Problem.unsupported }
         let input = try AVCaptureDeviceInput(device: device)
         session.beginConfiguration()
         defer { session.commitConfiguration() }
@@ -198,6 +213,22 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
         for item in session.inputs { session.removeInput(item) }
         guard session.canAddInput(input) else { throw Problem.config }
         session.addInput(input)
+        if arch {
+            if session.canSetSessionPreset(.photo) { session.sessionPreset = .photo }
+            guard session.canAddOutput(output) else { throw Problem.picture }
+            session.addOutput(output)
+            if session.canAddOutput(video) {
+                session.addOutput(video)
+                video.alwaysDiscardsLateVideoFrames = true
+                video.automaticallyConfiguresOutputBufferDimensions = false
+                video.deliversPreviewSizedOutputBuffers = false
+                if let c = video.connection(with:.video), c.isVideoRotationAngleSupported(0) { c.videoRotationAngle = 0 }
+                video.setSampleBufferDelegate(self,queue:poseQueue)
+            }
+            configurePhotos(device)
+            configured = true
+            return
+        }
         let formats = device.formats.filter { f in
             let d = f.formatDescription.dimensions
             return !f.supportedDepthDataFormats.isEmpty && d.width*3 == d.height*4 &&
@@ -273,7 +304,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
     }
 
     private func configurePhotos(_ device: AVCaptureDevice) {
-        output.isDepthDataDeliveryEnabled = true
+        if !arch { output.isDepthDataDeliveryEnabled = true }
         output.maxPhotoQualityPrioritization = .quality
         if let maxSize = device.activeFormat.supportedMaxPhotoDimensions.max(by: { $0.width < $1.width }) {
             output.maxPhotoDimensions = maxSize
@@ -309,16 +340,62 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
         let time = ProcessInfo.processInfo.systemUptime
         guard time - lastPose >= 0.135, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastPose = time
+        let rotated = CVPixelBufferGetWidth(buffer) > CVPixelBufferGetHeight(buffer)
+        if arch {
+            let result: ArchFrame = autoreleasepool {
+                let full = CIImage(cvPixelBuffer:buffer).oriented(rotated ? .right : .up)
+                guard let image = Detection.square(full,context:context,fraction:Self.archFraction),
+                      let edges = Edges(image) else { return ArchFrame(time:time,contour:nil,issue:.focus) }
+                let problem = edges.exposureIssue
+                return ArchFrame(time:time,contour:problem == nil ? edges.arch : nil,issue:problem)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.ready, !self.busy, self.archImage == nil else { return }
+                self.archFrame = result
+            }
+            return
+        }
         let pose = autoreleasepool {
             Detection.fingers(VNImageRequestHandler(cvPixelBuffer:buffer,
                 orientation: CVPixelBufferGetWidth(buffer) > CVPixelBufferGetHeight(buffer) ? .right : .up))
         }
+        let quality = Self.exposure(buffer,axes:pose,rotated:rotated)
         DispatchQueue.main.async { [weak self] in
             guard let self, self.ready, !self.busy, self.shot == nil else { return }
             let a = self.motion.accelerometerData?.acceleration
             let level = a.map { $0.z < -0.85 && hypot($0.x,$0.y) < 0.20 } ?? true
-            self.guideFrame = GuideFrame(axes:pose, level:level, time:time)
+            self.guideFrame = GuideFrame(axes:pose, level:level, time:time,quality:quality)
         }
+    }
+
+    // Inspect only the nail neighbourhoods. Bright or dark backgrounds must
+    // not veto an otherwise usable four-finger photograph.
+    private static func exposure(_ pixels: CVPixelBuffer, axes: [FingerAxis], rotated: Bool) -> [Int:Prompt] {
+        guard CVPixelBufferGetPlaneCount(pixels) == 2,
+              CVPixelBufferLockBaseAddress(pixels,.readOnly) == kCVReturnSuccess else { return [:] }
+        defer { CVPixelBufferUnlockBaseAddress(pixels,.readOnly) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(pixels,0) else { return [:] }
+        let w = CVPixelBufferGetWidthOfPlane(pixels,0), h = CVPixelBufferGetHeightOfPlane(pixels,0)
+        let pitch = CVPixelBufferGetBytesPerRowOfPlane(pixels,0)
+        let delta = max(1,min(w,h)/360)
+        var problems = [Int:Prompt]()
+        for axis in axes {
+            let center = axis.tip*0.7 + axis.joint*0.3
+            let native = rotated ? Point(center.y,1-center.x) : center
+            var values = [Int]()
+            for i in -4...4 {
+                for j in -4...4 {
+                    let x = Int(native.x*Double(w))+i*delta, y = Int(native.y*Double(h))+j*delta
+                    guard (0..<w).contains(x), (0..<h).contains(y) else { continue }
+                    values.append(Int(base.load(fromByteOffset:y*pitch+x,as:UInt8.self)))
+                }
+            }
+            guard values.count >= 40 else { continue }
+            values.sort()
+            if values[values.count/2] < 36 { problems[axis.finger] = .light }
+            else if values[values.count*3/4] > 242 { problems[axis.finger] = .glare }
+        }
+        return problems
     }
 
     func capture(filtered: Bool) {
@@ -326,11 +403,13 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
         error = nil
         busy = true
         queue.async { [self] in
-            guard session.isRunning, output.isDepthDataDeliveryEnabled else { fail(Problem.config); return }
+            guard session.isRunning, arch || output.isDepthDataDeliveryEnabled else { fail(Problem.config); return }
             let settings = AVCapturePhotoSettings()
             settings.maxPhotoDimensions = output.maxPhotoDimensions
-            settings.isDepthDataDeliveryEnabled = true
-            settings.isDepthDataFiltered = filtered
+            if !arch {
+                settings.isDepthDataDeliveryEnabled = true
+                settings.isDepthDataFiltered = filtered
+            }
             settings.photoQualityPrioritization = .quality
             pending = true
             output.capturePhoto(with: settings, delegate: self)
@@ -353,6 +432,19 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
             guard pending else { return }
             if let error { fail(error); return }
             do {
+                if arch {
+                    guard let data = photo.fileDataRepresentation(), let image = UIImage(data:data) else {
+                        throw Problem.picture
+                    }
+                    pending = false
+                    session.stopRunning()
+                    DispatchQueue.main.async {
+                        self.busy = false
+                        self.ready = false
+                        if self.active { self.archImage = image }
+                    }
+                    return
+                }
                 let result = try decode(photo)
                 pending = false
                 session.stopRunning()
@@ -458,8 +550,9 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate,
                 return ScanFrame(signal:.issue(.sparse),time:stamp,received:received,cm:cm,
                                  shutter:id,capture:usable ? capture : nil)
             }
-            let signal = Detection.inspect(pixels,full:full,grid:data,context:context,requested:requestedNail)
-            var pair = ScanFrame(signal:signal,time:stamp,received:received,cm:cm)
+            var found: Marks?
+            let signal = Detection.inspect(pixels,full:full,grid:data,context:context,requested:requestedNail) { found = $0 }
+            var pair = ScanFrame(signal:signal,time:stamp,received:received,cm:cm,located:found)
             if case .sample = signal {
                 pair.preview = Detection.square(full,context:context,fraction:NailScan.previewFraction)
             }

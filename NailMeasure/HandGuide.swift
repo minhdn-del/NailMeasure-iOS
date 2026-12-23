@@ -94,6 +94,10 @@ struct GuideOverlay: View {
                     .padding(.horizontal,14).padding(.vertical,9)
                     .background(.black.opacity(0.65), in:Capsule())
                     Spacer()
+                    if auto {
+                        CaptureMeter(value:progress).padding(.horizontal,12).padding(.vertical,6)
+                            .background(.black.opacity(0.65),in:Capsule()).padding(.bottom,8)
+                    }
                     HStack(spacing:8) {
                         Image(systemName:result.prompt.symbol)
                             .font(.title3.bold()).foregroundStyle(aligned ? good : .white)

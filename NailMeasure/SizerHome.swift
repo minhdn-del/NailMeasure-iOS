@@ -195,7 +195,7 @@ struct SizerHome: View {
                 }
             }
             .sheet(isPresented: Binding(get: { calibrate && !options }, set: { if !$0 { calibrate = false } })) { calibration }
-            .sheet(isPresented: $history) { SizingHistory() }
+            .sheet(isPresented: $history) { SizingHistory(engine:service.engine) }
             .fullScreenCover(isPresented: $camera) { MeasureHome() }
             .fullScreenCover(item: $session) { run in
                 if let engine = service.engine {

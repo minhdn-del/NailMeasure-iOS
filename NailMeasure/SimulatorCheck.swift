@@ -114,6 +114,8 @@ enum SimulatorCheck {
             UIColor.systemPink.setFill()
             ctx.fill(CGRect(x:378,y:516,width:144,height:168))
         }
+        guard let balanced = Edges(image.cgImage!)?.balanced(image.cgImage!),
+              balanced.width == 900, balanced.height == 1200 else { fatalError("Tone blend changed geometry") }
         do { _ = try Detection.mask(image.cgImage!) }
         catch { fatalError("Core ML smoke test failed: \(error)") }
         let lens = Calibration(width:900,height:1200,fx:3000,fy:3000,cx:450,cy:600,

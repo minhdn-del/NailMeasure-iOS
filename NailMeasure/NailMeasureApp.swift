@@ -40,7 +40,7 @@ struct Home: View {
     @State private var step = ShotStep.leftFour
     @State private var sessionStart = Date()
     @State private var finished = false
-    @State private var filtered = false
+    @State private var filtered = true
     @State private var mode = ShutterMode.automatic
     @State private var countdown = 0
     @State private var pending: Task<Void, Never>?
@@ -121,6 +121,7 @@ struct Home: View {
         .onChange(of: history) { _, _ in resetCapture() }
         .onChange(of: help) { _, _ in resetCapture() }
         .onChange(of: camera.guideFrame?.time) { _, _ in evaluate() }
+        .sensoryFeedback(.selection,trigger:progress > 0) { _,started in haptics && started && !previewOnly }
         .sensoryFeedback(.selection, trigger: step) { _, _ in haptics && !previewOnly }
         .sensoryFeedback(.success, trigger: camera.shot != nil) { _, captured in haptics && captured }
         .onChange(of: camera.busy) { _, busy in if busy { resetCapture() } }
@@ -158,6 +159,9 @@ struct Home: View {
               now-frame.time < 0.48 else { return }
         let distance = now-camera.depthTime < 0.62 ? camera.distance : nil
         guide = GuideResult.assess(step,axes:frame.axes,cm:distance,level:frame.level)
+        if guide.prompt == .hold, let issue = step.fingers.compactMap({ frame.quality[$0] }).first {
+            guide.prompt = issue
+        }
         stale?.cancel()
         stale = Task { @MainActor in
             do { try await Task.sleep(for:.milliseconds(650)) } catch { return }
@@ -343,7 +347,7 @@ struct Help: View {
                 }
                 Section {
                     Toggle("Lọc độ sâu",isOn:$filtered)
-                } footer: { Text("Thử bật nếu LiDAR thường xuyên thiếu điểm. Cách lọc có thể ảnh hưởng số đo và được ghi trong CSV.") }
+                } footer: { Text("Bật sẵn để giảm điểm khuyết. Cách lọc có thể ảnh hưởng số đo và được ghi trong CSV.") }
             }.navigationTitle("Cách đo").navigationBarTitleDisplayMode(.inline)
              .toolbar { Button("Xong") { dismiss() } }
         }

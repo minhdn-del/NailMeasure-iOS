@@ -115,6 +115,7 @@ struct ScanScreen<Feed: View>: View {
     let position: String
     let hint: ScanHint
     let cm: Int?
+    var captureProgress = 0.0
     var ready = true
     var waiting = false
     var longerHint = false
@@ -141,10 +142,12 @@ struct ScanScreen<Feed: View>: View {
     }
     private var detail: String {
         if saved && scan.result == nil { return "Bạn có thể xem lại trong lịch sử." }
+        if waiting { return "Giữ yên trong lúc máy chọn ảnh có đủ dữ liệu." }
+        if captureProgress > 0 && scan.count == 0 { return "Đã thấy viền móng. Máy sẽ tự chụp để kiểm tra độ sâu." }
         if let result = scan.result {
             return "Ngang \(mm(result.width)) × dài \(mm(result.length)) mm"
         }
-        if longerHint && hint != .calibration && scan.count == 0 {
+        if longerHint && captureProgress == 0 && hint != .calibration && scan.count == 0 {
             return "Nếu chưa đo được, chụp ngay để kiểm tra các mép."
         }
         return hint.assistance
@@ -197,15 +200,11 @@ struct ScanScreen<Feed: View>: View {
     }
 
     private var progress: some View {
-        HStack(spacing:6) {
-            ForEach(0..<NailScan.required,id:\.self) { index in
-                Capsule().fill(index < scan.count ? Color.nailMint : .white.opacity(0.18)).frame(height:6)
-            }
-            Text("\(scan.count)/\(NailScan.required) mẫu").font(.subheadline.weight(.medium))
-                .monospacedDigit().padding(.leading,6)
+        HStack(spacing:10) {
+            Text("Tự chụp").font(.footnote.bold()).foregroundStyle(Color.petal)
+            CaptureMeter(value:max(captureProgress,Double(scan.count)/Double(NailScan.required)))
+            Text("\(scan.count)/\(NailScan.required) mẫu").font(.footnote.weight(.medium)).monospacedDigit()
         }
-        .animation(reduced ? nil : .easeOut(duration:0.14),value:scan.count)
-        .accessibilityElement(children:.combine)
     }
 
     @ViewBuilder private var actions: some View {
@@ -218,7 +217,7 @@ struct ScanScreen<Feed: View>: View {
             Button("Quét lại",action:retry).frame(minHeight:44)
         } else {
             Button(action:hint == .calibration ? retry : capture) {
-                Label(hint == .calibration ? "Mở lại camera" : "Chụp móng này",
+                Label(hint == .calibration ? "Mở lại camera" : (waiting ? "Đang chụp…" : "Chụp móng này"),
                       systemImage:hint == .calibration ? "arrow.clockwise" : "camera.fill")
             }.buttonStyle(StudioButton()).disabled(!ready || waiting).opacity(!ready || waiting ? 0.5 : 1)
             HStack {
