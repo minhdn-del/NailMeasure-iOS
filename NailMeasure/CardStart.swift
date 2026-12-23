@@ -1,13 +1,11 @@
 import SwiftUI
 import PhotosUI
-import AVFoundation
 
 struct CardStart: View {
     @Binding var left: Bool
     let accept: (CardPhoto) -> Void
     @State private var library: PhotosPickerItem?
-    @State private var camera = false
-    @State private var captured: UIImage?
+    let launch: () -> Void
     @State private var working = false
     @State private var message: String?
     @State private var history = false
@@ -21,15 +19,15 @@ struct CardStart: View {
                 }.pickerStyle(.segmented).accessibilityIdentifier("cardHand")
                 CardDiagram(left:left).frame(height:208).clipShape(RoundedRectangle(cornerRadius:20))
                 Text("Một ảnh, bốn ngón").font(.title2.bold())
-                Text("Đặt thẻ trống nằm ngang phía trên bốn đầu ngón. Kê mặt thẻ ngang tầm mặt móng và chụp thẳng từ trên xuống.")
+                Text("Đặt thẻ ngang phía trên các đầu ngón, kê ngang tầm mặt móng. Đưa thẻ và bốn ngón vào khung. Giữ yên khi khung chuyển xanh.")
                     .multilineTextAlignment(.center)
-                Text("Dùng thẻ ID-1 85,60 × 53,98 mm, thấy đủ bốn góc. Tránh thẻ có số hoặc thông tin cá nhân.")
+                Text("Dùng thẻ trống 85,60 × 53,98 mm. Tránh thẻ có thông tin cá nhân.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if working {
                     ProgressView("Đang tìm thẻ và viền móng…").padding()
                 } else {
-                    Button { requestCamera() } label: {
-                        Label("Chụp bốn ngón",systemImage:"camera")
+                    Button(action:launch) label: {
+                        Label("Mở khung chụp",systemImage:"camera")
                     }.buttonStyle(MintButton()).accessibilityIdentifier("captureCard")
                     PhotosPicker(selection:$library,matching:.images) {
                         Label("Chọn ảnh có sẵn",systemImage:"photo").frame(minHeight:44)
@@ -53,15 +51,6 @@ struct CardStart: View {
             }
         }
         .sheet(isPresented:$history) { CardHistory() }
-        .fullScreenCover(isPresented:$camera,onDismiss: {
-            if let image = captured {
-                captured = nil
-                working = true
-                Task { finish(await Task.detached(priority:.userInitiated) { CardPhoto.fromCamera(image) }.value) }
-            }
-        }) {
-            NailPhotoCamera { image in captured = image; camera = false }.ignoresSafeArea()
-        }
         .task(id:library) {
             guard let library else { return }
             working = true
@@ -80,17 +69,6 @@ struct CardStart: View {
         else {
             library = nil
             message = "Chọn ảnh rõ, có cạnh ngắn ít nhất 480 pixel và thấy đủ thẻ cùng bốn móng."
-        }
-    }
-    private func requestCamera() {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera),
-              UIImagePickerController.isCameraDeviceAvailable(.rear) else {
-            message = "Không có camera sau. Bạn có thể chọn ảnh có sẵn."
-            return
-        }
-        Task {
-            if await AVCaptureDevice.requestAccess(for:.video) { camera = true }
-            else { message = "Chọn ảnh có sẵn hoặc bật quyền camera trong Cài đặt." }
         }
     }
 }

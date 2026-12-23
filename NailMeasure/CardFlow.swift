@@ -6,15 +6,17 @@ struct CardFlow: View {
     @Environment(\.dismiss) private var dismiss
     @State private var left = true
     @State private var photo: CardPhoto?
+    @State private var camera = false
+    @State private var sessionID = UUID()
 
     var body: some View {
         NavigationStack {
             Group {
                 if let photo {
                     CardSession(service:service,engine:engine,photo:photo,left:left,
-                        retake:{ self.photo = nil }, close:{ dismiss() })
+                        retake:{ self.photo = nil }, shoot:{ camera = true }, close:{ dismiss() }).id(sessionID)
                 } else {
-                    CardStart(left:$left) { photo = $0 }
+                    CardStart(left:$left,accept:{ photo = $0 },launch:{ camera = true })
                         .navigationTitle("Đo bằng thẻ")
                         .toolbar {
                             ToolbarItem(placement:.cancellationAction) { Button("Đóng") { dismiss() } }
@@ -23,6 +25,15 @@ struct CardFlow: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .background(Color.nailInk.ignoresSafeArea())
+        }
+        .fullScreenCover(isPresented:$camera) {
+            GuidedCardCamera(left:left) { result in
+                if let result {
+                    sessionID = UUID()
+                    photo = result
+                }
+                camera = false
+            }
         }
         .preferredColorScheme(.dark).tint(.nailMint)
     }
@@ -33,7 +44,7 @@ private struct CardSession: View {
     let engine: NailSizingEngine
     let photo: CardPhoto
     let left: Bool
-    let retake, close: () -> Void
+    let retake, shoot, close: () -> Void
     private enum Step { case card, edges, polish, results }
     @State private var step = Step.card
     @State private var id = UUID()
@@ -174,7 +185,13 @@ private struct CardSession: View {
             move("arrow.down",0,1)
             move("arrow.right",1,0)
         }
-        Button("Chọn ảnh khác") { leave(start:true) }.font(.subheadline).frame(minHeight:44)
+        HStack(spacing:20) {
+            if usingCard && confirmed.isEmpty {
+                Button { shoot() } label: { Label("Chụp lại",systemImage:"camera.rotate") }
+                    .frame(minHeight:44).accessibilityIdentifier("retakeCard")
+            }
+            Button("Chọn ảnh khác") { leave(start:true) }.frame(minHeight:44)
+        }.font(.subheadline)
     }
 
     private func move(_ symbol: String, _ x: Double, _ y: Double) -> some View {
