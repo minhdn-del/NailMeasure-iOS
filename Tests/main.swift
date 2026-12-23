@@ -27,9 +27,9 @@ let smallGrid = DepthGrid(width:120,height:90,meters:Array(repeating:0.25,count:
 let recoveredCore = try smallGrid.read(marks)
 check(recoveredCore.samples == 12 && equal(recoveredCore.width,12) && recoveredCore.filtered,
       "recover a small four-pixel core using valid interior neighbours")
-var hollow = smallGrid.meters
-for y in [44,45] { for x in [59,60] { hollow[y*120+x] = .nan } }
-let hollowGrid = DepthGrid(width:120,height:90,meters:hollow,lens:lens,filtered:true)
+var missingCore = smallGrid.meters
+for y in [44,45] { for x in [59,60] { missingCore[y*120+x] = .nan } }
+let hollowGrid = DepthGrid(width:120,height:90,meters:missingCore,lens:lens,filtered:true)
 check((try? hollowGrid.read(marks)) == nil,"never infer a missing center from surrounding skin")
 let broad = Marks(left:Point(0.3,0.5),right:Point(0.7,0.5),tip:Point(0.5,0.3),base:Point(0.5,0.7))
 let fold = NailSidewalls.refine(broad,pixels:250) { p in
