@@ -1,5 +1,53 @@
 # Theo dõi các bản Đo móng
 
+## 0.13.0 · Bản 25 · Thước kẹp trên kính bám theo ngón và AI cá nhân mới
+
+**Cách dùng** · Ở màn hình chính chọn **Đo cả hai tay**, **Tay trái** hoặc **Tay phải**. Đặt iPhone nằm phẳng ở nơi đủ sáng. Đặt đệm ngón lên hình móng, móng ngửa lên, giữ yên nửa giây. Hai vạch xanh chạy tới ngón. Nhắm một mắt và nhìn thẳng từ trên xuống. Dùng tay kia kéo ô **Mép trái** và **Mép phải** cho từng vạch chạm chỗ móng gặp da ở nơi rộng nhất, rồi bấm nút hồng. Từ ngón thứ hai, hai vạch đã mở sẵn theo bàn tay bạn.
+
+**Khi số đo lạ** · Nếu một ngón cách xa các ngón đã đo, nút hồng đổi thành **Vẫn ghi … mm** và dòng nhắc chuyển màu cam. Xem lại hai mép, hoặc bấm lần nữa để giữ số đó.
+
+| Hạng mục | Cách dùng 0.12.0 (24) | Thay đổi ở 0.13.0 (25) | Lợi ích cụ thể |
+|---|---|---|---|
+| AI gợi ý độ mở | Dựa vào độ lớn vùng chạm. Phải tự căn hai ngón mẫu, từ ngón thứ ba mới có gợi ý, và gợi ý có thể không hiện | Mô hình theo bàn tay: mười móng của một người to nhỏ theo nhau. Gợi ý có từ ngón thứ hai, luôn hiện, kèm khoảng chưa chắc dạng **±** | Ít phải kéo xa. Tay thứ hai thường chỉ cần kiểm tra lại |
+| Vùng chạm | Dùng để đoán bề ngang | Chỉ dùng để biết ngón nằm ở đâu | iPhone báo độ lớn vùng chạm theo bậc khoảng 4 mm bề ngang, thô hơn khoảng cách 1 mm giữa hai cỡ móng |
+| Lấy tâm | Giữ 0,38 giây, khóa một lần. Xê dịch ngón thì phải bấm **Đặt lại tâm** | Giữ 0,3 giây. Hai vạch bám theo khi ngón trượt quá 0,5 mm hoặc nhấc lên đặt lại, giữ nguyên độ mở và phần đã chỉnh | Không mất công căn lại khi lỡ xê dịch ngón |
+| Thói quen nhìn lệch | Không xét | Khi các ngón trước đều cần dịch về một phía, ngón sau lệch sẵn về phía đó, tối đa 2 mm | Bớt một lần kéo cho mỗi ngón khi mắt không nằm đúng trên ngón |
+| Điều khiển | Thanh trượt, nút −/+ 0,2 mm, hai mũi tên dịch, **Đặt lại tâm**, hai ô **Mép**, nút AI nằm giữa vùng đo | Thước cuộn 0,1 mm, nút −/+ 0,1 mm, hai ô **Mép**, một nút đặt lại. Nhãn AI chuyển lên cạnh số đo | Bỏ thanh trượt và hai mũi tên dịch. Nút đặt lại chỉ hiện khi đã chỉnh. Vùng đo chỉ còn hai vạch và hai ô kéo |
+| Rung | Một nhịp mỗi 0,5 mm | Một nhịp mỗi 0,1 mm khi kéo chậm, thưa bớt khi kéo nhanh. Thêm một nhịp khi vạch bắt được ngón và một nhịp cảnh báo khi số lạ | Chỉnh từng nấc mà không cần nhìn số |
+| Số đo khác thường | Chỉ gắn dấu cảnh báo ở trang kết quả | Hỏi lại một lần ngay lúc bấm, khi đã có ít nhất hai ngón khác để so | Thấy lỗi căn nhầm viền ngón trước khi sang ngón sau |
+| Nhìn thẳng | Một dòng nhắc | Vòng ngắm phía trên đầu ngón, hướng dẫn nhắm một mắt, và dòng nhắc liếc lại cả hai mép trước khi bấm | Giảm lệch do nhìn xiên và do dịch đầu giữa hai lần chỉnh |
+| Tiến độ | Chữ **Ngón 3 / 10** | Thêm hàng vạch nhỏ, mỗi ngón một vạch | Nhìn là biết đã đo đến đâu |
+| Chuyển động | Vạch đổi chỗ tức thì | Vạch và thước cuộn trượt sang cỡ của ngón mới, số đo đổi kiểu đồng hồ, vòng sáng mời đặt ngón. Trên iOS 26 các nút dùng nền kính | Dễ theo dõi máy vừa làm gì |
+| Cạnh dưới màn hình | Vuốt nhầm có thể về màn hình chính | Trong màn đo, cử chỉ cạnh dưới cần vuốt hai lần và thanh Home được ẩn | Đặt ngón từ dưới lên ít bị thoát app |
+| Nhớ mẫu | Lưu mẫu vùng chạm | Lưu độ mở đã xác nhận. Lần sau hai vạch mở gần đúng cỡ cũ. Vẫn mặc định tắt. Mẫu lưu từ bản cũ vẫn dùng được | Đo lại cho cùng một người nhanh hơn |
+| Thử độ lặp lại | A và B đều dùng thanh trượt | A dùng thước cuộn, tâm cố định. B có thêm hai ô **Mép** và vạch bám ngón | Vẫn so được hai cách căn |
+
+Tùy chọn **Rung khi thao tác** và **Giảm chuyển động** của máy được tôn trọng. Hồ sơ cũ, Sổ móng, bảng mã tip, chọn vòm, đo vòm bằng ảnh và chế độ camera không đổi. Hai đại lượng **ngang ước tính** và **cung ước tính** vẫn tách riêng.
+
+**Giới hạn**
+
+- **Chưa thử trên iPhone thật.** Chưa có số đo đối chứng, nên chưa kết luận được sai số tăng hay giảm so với bản 24.
+- AI chỉ mở sẵn thước. Sau một ngón, khoảng chưa chắc của ngón kế còn khoảng ±1 mm. Người đo vẫn căn hai mép và quyết định.
+- Tham số AI lấy từ tài liệu nhân trắc, chưa phải từ hồ sơ đo thật của app.
+- Vạch bám ngón, vòng ngắm và nhịp rung chỉ kiểm được trên máy thật.
+
+Cả ba lượt đều đạt trên [6a9c4fd](https://github.com/moc-sinh/NailMeasure-iOS/commit/6a9c4fd8bc2f9ce5a789a6495fba91d93f13bef6), gồm bản sửa để nút **Đặt lại** không hiện chỉ vì thước bám theo ngón. Không dùng lại lượt bị hủy trên mã trước đó.
+
+| Kiểm tra | Kết quả | Chờ máy | Thực thi |
+|---|---|---:|---:|
+| [Thuật toán · full](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51314540256) · Incredibuild Linux x64 | 550 kiểm tra Swift, 13 bài Python đạt | 4 giây | 10 giây |
+| [SDK iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51314540256) · macos-26 | Đạt | 7 giây | 52 giây |
+| [iPhone build](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51314554380) · macos-26 | Gói ARM64 đạt | 9 giây | 111 giây |
+| [Simulator · full](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51314547906) · macos-26 | 7 bài giao diện đạt, 0 lỗi | 4 giây | 1.040 giây |
+
+**IPA bàn giao riêng** · `NailMeasure-0.13.0-25.ipa` · 12.289.650 byte · iOS 17 trở lên, chưa ký. Đã kiểm tra cấu trúc ZIP, phiên bản, kiến trúc, mô hình Core ML, tài nguyên và đối chiếu SHA-256 với nhật ký dựng iPhone.
+
+`b30887a5cf58ba5faf6004578ce76bf3b108e4a06b664f1ebe9a9b32a0ae9f75`
+
+Ảnh minh họa lấy từ lượt Simulator đầy đủ. Chưa kiểm tra cảm ứng, rung, độ bám ngón và sai số trên iPhone thật.
+
+Chi tiết, lý do đổi, công nghệ đã xem xét và bảng kiểm tra ở [ghi chú bản 25](docs/0.13.0-25/RELEASE.md).
+
 ## 0.12.0 · Bản 24 · Quét LiDAR theo nhóm mẫu khớp nhau
 
 **Cách dùng** · Vào **Đo bằng camera → Quét một móng**. Úp tay trên bàn, giữ máy cách móng khoảng 30 cm sao cho chấm trắng nằm trong vạch sáng ở góc trên bên trái khung hình. Giữ yên đến khi đủ 4 đèn xanh. Thẻ **Ngang thẳng · Dài** hiện ngay trên khung hình khi xong.

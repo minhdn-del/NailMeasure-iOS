@@ -8,6 +8,8 @@
 
 **Tiếp nhận phát triển** · [Bắt đầu với Claude](CLAUDE.md) · [Bản đồ mã nguồn và việc còn mở](docs/0.11.0-23/BAN-GIAO.md) · [Kiểm chứng trên iPhone](docs/0.11.0-23/THU-IPHONE.md) · [CI và IPA](docs/0.11.0-23/CI-IPA.md)
 
+**[0.13.0 (25) · Thước kẹp trên kính bám theo ngón và AI cá nhân mới](docs/0.13.0-25/RELEASE.md)** · Đặt ngón lên kính, hai vạch tự chạy tới và bám theo. Từ ngón thứ hai, AI mở sẵn thước theo bàn tay bạn và hỏi lại khi một số đo khác thường. Chưa thử trên iPhone thật.
+
 **[0.12.0 (24) · Quét LiDAR theo nhóm mẫu khớp nhau](docs/0.12.0-24/RELEASE.md)** · Giữ máy cách móng khoảng 30 cm và chờ đủ 4 đèn xanh. Khi chưa đo được, mở **Cách quét** để xem và sao chép báo cáo. Chưa thử trên iPhone thật.
 
 **[0.11.0 (23) · Sổ móng và tự chụp](docs/0.11.0-23/RELEASE.md) · iPhone từ iOS 17.** Đặt máy nằm phẳng, chọn tay và giữ ngón trên hình móng. Căn hai ngón mẫu để AI gợi ý cho các ngón tiếp theo. Hãy kiểm tra hai mép trước khi xác nhận. Chế độ này không cần camera hay LiDAR.
@@ -32,15 +34,15 @@ Trong **Tùy chọn**, tắt **Rung khi thao tác** nếu muốn. Chạm biểu 
 
 ## Đo khi iPhone nằm xuôi
 
-Đặt máy nằm phẳng, cạnh dưới gần người. Đọc chữ xuôi trong suốt lượt đo. Ảnh dưới đây là giao diện cách đo trên kính của bản 15.
+Đặt máy nằm phẳng, cạnh dưới gần người. Đọc chữ xuôi trong suốt lượt đo. Ảnh dưới đây là giao diện cách đo trên kính của bản 25.
 
-| Đặt ngón từ dưới | Ngón cái trái | Ngón cái phải | Kết quả |
+| Đặt ngón từ dưới | AI mở sẵn | Ngón cái trái | Hỏi lại số lạ |
 |---|---|---|---|
-| ![Căn hai mép](docs/0.5.1-15/sizer-ruler.png) | ![Đặt từ trái](docs/0.5.1-15/sizer-thumb-left.png) | ![Đặt từ phải](docs/0.5.1-15/sizer-thumb-right.png) | ![Mở chi tiết từng ngón](docs/0.5.1-15/sizer-results.png) |
+| ![Chờ đặt ngón](docs/0.13.0-25/sizer-ruler.png) | ![AI gợi ý](docs/0.13.0-25/sizer-prediction.png) | ![Đặt từ trái](docs/0.13.0-25/sizer-thumb-left.png) | ![Hỏi lại](docs/0.13.0-25/sizer-doubt.png) |
 
-1. Chọn **Tay trái**, **Tay phải** hoặc **Đo cả hai tay**. Nhìn sơ đồ ngón ở đầu màn hình. Đặt nhẹ đệm ngón lên bóng mờ phía dưới, đầu ngón hướng lên trên màn hình. Tránh vuốt từ sát cạnh dưới vì iOS có cử chỉ về màn hình chính.
+1. Chọn **Tay trái**, **Tay phải** hoặc **Đo cả hai tay**. Nhìn sơ đồ ngón và hàng vạch tiến độ ở đầu màn hình. Đặt nhẹ đệm ngón lên bóng mờ phía dưới, đầu ngón hướng lên trên màn hình. Trong màn đo, cử chỉ về màn hình chính ở cạnh dưới cần vuốt hai lần.
 2. Với ngón cái, có thể chạm **Đặt ngang** để đưa ngón từ bên cùng tay. Chạm **Đặt dọc** để trở lại. Mỗi ngón tiếp theo bắt đầu từ dưới.
-3. Giữ khoảng 0,38 giây để lấy tâm. Kéo từng ô **Mép** để chỉnh riêng một vạch. Khi đặt ngang, kéo lên xuống. Thanh trượt và nút −/+ vẫn chỉnh cả hai vạch. Mũi tên dịch cả cặp. Bấm **Đặt lại tâm** nếu muốn đặt lại ngón. Chạm nút xác nhận để ghi nhận hoặc vào **… → Bỏ qua** nếu không rõ mép.
+3. Giữ khoảng 0,3 giây để hai vạch bắt ngón. Vạch bám theo khi ngón xê dịch hoặc nhấc lên đặt lại. Nhắm một mắt, nhìn thẳng xuống. Kéo từng ô **Mép** để chỉnh riêng một vạch tới chỗ móng gặp da. Khi đặt ngang, kéo lên xuống. Thước cuộn và nút −/+ chỉnh cả hai vạch, mỗi nấc 0,1 mm. Nút mũi tên vòng đưa hai vạch về chỗ ban đầu. Từ ngón thứ hai, nhãn **AI gợi ý** cho biết hai vạch đã mở sẵn và còn chưa chắc bao nhiêu. Chạm nút hồng để ghi nhận hoặc vào **… → Bỏ qua** nếu không rõ mép.
 4. Chọn vòm chung, rồi mở từng ngón để đo lại, chụp vòm hoặc nhập số đối chứng. Bấm **Lưu hồ sơ** ở thanh dưới. Nút đồng hồ tại màn hình chính mở lại hồ sơ.
 5. Trong **Tùy chọn**, có thể kiểm tra thước, thay đổi độ sáng và thử độ lặp lại A hoặc B. Máy chưa có trong bảng mật độ điểm ảnh cần kiểm thước thật trước.
 
@@ -66,7 +68,7 @@ Các lựa chọn trong **Đo bằng camera** cần iPhone có LiDAR phía sau. 
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.12.0-24.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.12.0 (24)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.13.0-25.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.13.0 (25)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
