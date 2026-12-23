@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FLOW = "simulator.yml"
 ARM, INTEL = "macos-26", "macos-26-intel"
+SUITES = ("full", "smoke", "photo", "scan", "card", "ruler", "optics")
 
 
 def call(*args):
@@ -20,12 +21,34 @@ def remote_head(branch):
     return value.split()[0]
 
 
-def reuse(runs, suite):
-    # A focused run can never stand in for the full release suite.
-    allowed = {"Simulator - full", f"Simulator - {suite}"}
-    matches = [r for r in runs if r["displayTitle"] in allowed]
-    done = next((r for r in matches if r["conclusion"] == "success"), None)
-    return done or next((r for r in matches if r["status"] != "completed"), None)
+def same_inputs(previous, sha):
+    if previous == sha:
+        return True
+    # Only reuse a local ancestor. Unknown commits (including shallow clones)
+    # or any changed build input require a fresh run.
+    try:
+        call("git", "merge-base", "--is-ancestor", previous, sha)
+        return not call("git", "diff", "--name-only", previous, sha, "--", ".",
+                        ":(exclude)docs/**", ":(exclude)README.md", ":(exclude)CHANGELOG.md",
+                        ":(exclude)AGENTS.md", ":(exclude)Tools/simulator_ci.py",
+                        ":(exclude)Tests/test_simulator_ci.py")
+    except subprocess.CalledProcessError:
+        return False
+
+
+def reuse(runs, suite, sha):
+    # Newest first. A failed check must not be hidden by an older success.
+    for run in runs:
+        if run["event"] not in ("workflow_dispatch", "push"):
+            continue
+        if run["displayTitle"] not in ("Simulator - full", f"Simulator - {suite}"):
+            continue
+        if not same_inputs(run["headSha"], sha):
+            continue
+        if run["status"] != "completed" or run["conclusion"] == "success":
+            return run
+        return None
+    return None
 
 
 def launch(branch, sha, suite, host):
@@ -54,11 +77,14 @@ def waiting(state):
 
 
 def start(branch, sha, suite, queue_seconds):
-    runs = json.loads(call("gh", "run", "list", "--workflow", FLOW, "--commit", sha,
-                           "--branch", branch, "--json", "displayTitle,status,conclusion,url"))
-    existing = reuse(runs, suite)
+    if remote_head(branch) != sha:
+        raise SystemExit("The remote branch differs from HEAD. Check the revision first.")
+    runs = json.loads(call("gh", "run", "list", "--workflow", FLOW, "--limit", "30",
+                           "--branch", branch, "--json", "displayTitle,status,conclusion,url,headSha,event"))
+    existing = reuse(runs, suite, sha)
     if existing:
-        print("Reusing", existing["url"])
+        print("Reusing", existing["displayTitle"], existing["headSha"][:10],
+              existing["conclusion"] or existing["status"], existing["url"])
         return
     run = launch(branch, sha, suite, ARM)
     deadline = time.monotonic() + queue_seconds
@@ -88,13 +114,13 @@ def start(branch, sha, suite, queue_seconds):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=("full", "card"), default="full", nargs="?")
+    parser.add_argument("suite", choices=SUITES, default="full", nargs="?")
     parser.add_argument("--queue-seconds", type=int, default=120)
     args = parser.parse_args()
     if args.queue_seconds < 1:
         parser.error("--queue-seconds must be positive")
     if call("git", "status", "--porcelain", "--", "NailMeasure", "UITests", "Tools",
-            "project.yml", ".github/workflows/simulator.yml"):
+            "project.yml", "THIRD_PARTY.md", ".github/workflows/simulator.yml"):
         raise SystemExit("Commit local simulator inputs before running CI.")
     start(call("git", "symbolic-ref", "--short", "HEAD"), call("git", "rev-parse", "HEAD"),
           args.suite, args.queue_seconds)
