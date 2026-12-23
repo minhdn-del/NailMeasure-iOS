@@ -5,30 +5,49 @@ enum Paper {
     static let ink = Color(red:0.235,green:0.098,blue:0.148)
     static let berry = Color(red:0.56,green:0.14,blue:0.245)
     static let muted = Color(red:0.43,green:0.30,blue:0.32)
-    static func size(_ width: Double) -> String {
-        width == width.rounded() ? "\(Int(width)) mm" : "\(decimalMM(width)) mm"
+    static let rose = Color(red:0.76,green:0.455,blue:0.51)
+    static let amber = Color(red:0.66,green:0.333,blue:0.03)
+    static let green = Color(red:0.03,green:0.36,blue:0.29)
+    static func plain(_ width: Double) -> String {
+        width == width.rounded() ? "\(Int(width))" : decimalMM(width)
+    }
+    static func size(_ width: Double) -> String { plain(width) + " mm" }
+    static func signed(_ value: Double) -> String {
+        abs(value) < 0.005 ? "0,00" : (value > 0 ? "+" : "−") + mm(abs(value))
     }
     static func date(_ date: Date) -> String {
         date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().locale(Locale(identifier:"vi_VN")))
+    }
+    static func time(_ date: Date) -> String {
+        date.formatted(.dateTime.hour(.twoDigits(amPM:.omitted)).minute(.twoDigits).locale(Locale(identifier:"vi_VN")))
     }
 }
 
 struct BookCover: View {
     let caption: String
+    // Records keep the picture low, so the numbers start near the top of the screen.
+    var slim = false
     var body: some View {
-        Image("Journal").resizable().scaledToFit()
-            .overlay(alignment:.leading) {
-                VStack(alignment:.leading,spacing:5) {
-                    Image(systemName:"sparkles").font(.footnote).foregroundStyle(Color.peach)
-                    Text("Sổ móng").font(.system(.title,design:.serif,weight:.semibold))
-                    Text(caption).font(.footnote).foregroundStyle(Color.petal)
-                }.lineLimit(1).minimumScaleFactor(0.65).padding(.leading,22)
-                    .frame(maxWidth:164,alignment:.leading)
+        Group {
+            if slim {
+                Color.clear.frame(height:76)
+                    .overlay { Image("Journal").resizable().scaledToFill().offset(y:3) }
+            } else {
+                Image("Journal").resizable().scaledToFit()
+                    .overlay(RoundedRectangle(cornerRadius:16).inset(by:6)
+                        .stroke(Color.peach.opacity(0.46),style:StrokeStyle(lineWidth:0.75,dash:[3,3])))
             }
-            .foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius:21))
-            .overlay(RoundedRectangle(cornerRadius:16).inset(by:6)
-                .stroke(Color.peach.opacity(0.46),style:StrokeStyle(lineWidth:0.75,dash:[3,3])))
-            .accessibilityElement(children:.combine)
+        }
+        .overlay(alignment:.leading) {
+            VStack(alignment:.leading,spacing:slim ? 2 : 5) {
+                if !slim { Image(systemName:"sparkles").font(.footnote).foregroundStyle(Color.peach) }
+                Text("Sổ móng").font(.system(slim ? .title2 : .title,design:.serif,weight:.semibold))
+                Text(caption).font(.footnote.monospacedDigit()).foregroundStyle(Color.petal)
+            }.lineLimit(1).minimumScaleFactor(0.65).padding(.leading,slim ? 18 : 22)
+                .frame(maxWidth:slim ? 176 : 164,alignment:.leading)
+        }
+        .foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius:21))
+        .accessibilityElement(children:.combine)
     }
 }
 
@@ -69,43 +88,289 @@ struct PaintedTip: View {
     }
 }
 
-struct TipLine: View {
-    let item: Alignment
-    let estimate: NailSizingEngine.Estimate?
-    let width: Double?
-    let review: Bool
-    var expanded: Bool? = nil
+/// What a finger still needs. The shape differs as well as the colour.
+enum FingerMark {
+    case check, settled
+    var text: String { self == .check ? "Nên đo kiểm" : "Đã đo kiểm" }
+    var symbol: String { self == .check ? "exclamationmark.triangle.fill" : "checkmark.seal.fill" }
+    var color: Color { self == .check ? Paper.amber : Paper.green }
+}
+
+struct MarkIcon: View {
+    let mark: FingerMark
     var body: some View {
-        HStack(spacing:8) {
-            PaintedTip(width:width).frame(width:32,height:45)
-            VStack(alignment:.leading,spacing:3) {
-                HStack(spacing:4) {
-                    Text(fingerNames[item.target%5]).font(.headline)
-                    if review {
-                        Image(systemName:"exclamationmark.triangle.fill").font(.caption)
-                            .foregroundStyle(Paper.berry).accessibilityLabel("Cần xem lại")
-                    }
-                }
-                if let estimate {
-                    Text("Cung \(decimalMM(estimate.arc)) mm").font(.footnote).foregroundStyle(Paper.muted)
-                } else { Text("Chưa đo").font(.footnote).foregroundStyle(Paper.muted) }
+        Image(systemName:mark.symbol).font(.caption).foregroundStyle(mark.color).accessibilityLabel(mark.text)
+    }
+}
+
+struct CodeBadge: View {
+    let code: String?
+    @ScaledMetric(relativeTo:.callout) private var side: CGFloat = 33
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius:10,style:.continuous)
+        Text(code ?? "–").font(.system(.headline,design:.rounded,weight:.heavy))
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .foregroundStyle(code == nil ? Paper.muted : .white)
+            .frame(width:side,height:side*0.92)
+            .background(code == nil ? Color.clear : Paper.berry,in:shape)
+            .overlay {
+                if code == nil { shape.stroke(Paper.muted.opacity(0.5),style:StrokeStyle(lineWidth:1,dash:[3,2])) }
             }
-            Spacer(minLength:1)
-            if let estimate {
-                VStack(alignment:.trailing,spacing:2) {
-                    Text(estimate.code.map { "Mã " + $0 } ?? "Ngoài bảng")
-                        .font(.system(.headline,design:.serif,weight:.bold)).foregroundStyle(Paper.berry)
-                    if let width { Text("Tip " + Paper.size(width)).font(.footnote).foregroundStyle(Paper.muted) }
-                }
+    }
+}
+
+/// Column titles for the finger lines below.
+struct FingerHead: View {
+    var chevron = true
+    @Environment(\.dynamicTypeSize) private var type
+    @ScaledMetric(relativeTo:.callout) private var wide: CGFloat = 43
+    @ScaledMetric(relativeTo:.callout) private var narrow: CGFloat = 29
+    @ScaledMetric(relativeTo:.callout) private var side: CGFloat = 33
+    var body: some View {
+        // Large type repeats these names beside every number instead.
+        if type < .xxLarge {
+            HStack(spacing:6) {
+                Spacer(minLength:0)
+                Text("Ngang").frame(width:wide,alignment:.trailing)
+                Text("Cung").frame(width:wide,alignment:.trailing)
+                Text("Tip").frame(width:narrow,alignment:.trailing)
+                Text("Mã").frame(width:side)
+                if chevron { Color.clear.frame(width:12,height:1) }
             }
-            if let expanded {
-                Image(systemName:expanded ? "chevron.up" : "chevron.down")
-                    .font(.caption.bold()).foregroundStyle(Paper.muted)
+            .font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            .foregroundStyle(Paper.muted).padding(.bottom,3).accessibilityHidden(true)
+        }
+    }
+}
+
+/// One finger, one line of numbers. Everything is in mm except the code.
+struct FingerLine: View {
+    let finger: Int
+    let flat, arc, tip: Double?
+    let code: String?
+    var mark: FingerMark?
+    var expanded: Bool?
+    @Environment(\.dynamicTypeSize) private var type
+    @ScaledMetric(relativeTo:.callout) private var wide: CGFloat = 43
+    @ScaledMetric(relativeTo:.callout) private var narrow: CGFloat = 29
+
+    var spoken: String {
+        guard let flat, let arc else { return "Ngón \(fingerNames[finger].lowercased()), chưa đo" }
+        var parts = ["Ngón " + fingerNames[finger].lowercased(),"ngang \(decimalMM(flat))","cung \(decimalMM(arc)) mi li mét"]
+        if let tip { parts.append("tip \(Paper.plain(tip))") }
+        parts.append(code.map { "mã " + $0 } ?? "ngoài bảng")
+        if let mark { parts.append(mark.text.lowercased()) }
+        return parts.joined(separator:", ")
+    }
+
+    var body: some View {
+        Group {
+            if type < .xxLarge { line } else { tall }
+        }
+        .fontDesign(.rounded).monospacedDigit().foregroundStyle(Paper.ink)
+        .frame(minHeight:48).contentShape(Rectangle())
+        .accessibilityElement(children:.ignore).accessibilityLabel(spoken)
+    }
+
+    private var name: some View {
+        HStack(spacing:5) {
+            Text(fingerNames[finger]).font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.8)
+            if let mark { MarkIcon(mark:mark) }
+        }
+    }
+    @ViewBuilder private var chevron: some View {
+        if let expanded {
+            Image(systemName:expanded ? "chevron.up" : "chevron.down")
+                .font(.caption2.bold()).foregroundStyle(Paper.muted).frame(width:12)
+        }
+    }
+    private func figure(_ value: Double?, main: Bool = false) -> some View {
+        Text(value.map(decimalMM) ?? "–").font(main ? .callout.bold() : .callout.weight(.medium))
+            .foregroundStyle(main ? Paper.ink : Paper.muted).lineLimit(1).minimumScaleFactor(0.7)
+            .contentTransition(.numericText(value:value ?? 0))
+    }
+    private var line: some View {
+        HStack(spacing:6) {
+            PaintedTip(width:tip).frame(width:30,height:41)
+            name
+            Spacer(minLength:0)
+            figure(flat).frame(width:wide,alignment:.trailing)
+            figure(arc,main:true).frame(width:wide,alignment:.trailing)
+            Text(tip.map(Paper.plain) ?? "–").font(.callout.weight(.medium)).foregroundStyle(Paper.muted)
+                .lineLimit(1).minimumScaleFactor(0.7).frame(width:narrow,alignment:.trailing)
+            CodeBadge(code:code)
+            chevron
+        }
+    }
+    private var tall: some View {
+        VStack(alignment:.leading,spacing:6) {
+            HStack { name; Spacer(minLength:4); CodeBadge(code:code); chevron }
+            HStack(alignment:.top,spacing:12) {
+                named("Ngang") { figure(flat) }
+                named("Cung") { figure(arc,main:true) }
+                named("Tip") { Text(tip.map(Paper.plain) ?? "–").font(.callout.weight(.medium)).foregroundStyle(Paper.muted) }
+            }
+        }.padding(.vertical,8)
+    }
+    private func named(_ title: String, @ViewBuilder value: () -> some View) -> some View {
+        VStack(alignment:.leading,spacing:2) {
+            Text(title).font(.caption2).foregroundStyle(Paper.muted)
+            value()
+        }.lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth:.infinity,alignment:.leading)
+    }
+}
+
+/// Half of the page that compares both hands. The bar shows the arc inside its tip, to scale.
+struct HandHalf: View {
+    let left: Bool
+    let arc, tip: Double?
+    let code: String?
+    let mark: FingerMark?
+    // Width of the widest tip, shared by the whole page.
+    let scale: Double
+    @ScaledMetric(relativeTo:.callout) private var wide: CGFloat = 40
+
+    var body: some View {
+        HStack(spacing:6) {
+            if left { figure; badge; bar } else { bar; badge; figure }
+        }
+        .fontDesign(.rounded).monospacedDigit().foregroundStyle(Paper.ink)
+        .frame(minHeight:48).contentShape(Rectangle())
+    }
+    private var figure: some View {
+        Text(arc.map(decimalMM) ?? "–").font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            .contentTransition(.numericText(value:arc ?? 0))
+            .frame(width:wide,alignment:left ? .trailing : .leading)
+    }
+    private var badge: some View {
+        CodeBadge(code:code).overlay(alignment:left ? .topLeading : .topTrailing) {
+            if let mark {
+                MarkIcon(mark:mark).padding(1.5).background(Paper.page,in:Circle())
+                    .offset(x:left ? -7 : 7,y:-7)
             }
         }
-        .fontDesign(.rounded).monospacedDigit().multilineTextAlignment(.leading)
-        .foregroundStyle(Paper.ink).frame(minHeight:57).contentShape(Rectangle())
+    }
+    private var bar: some View {
+        Canvas { context, size in
+            let point: CGFloat = size.width/CGFloat(max(1,scale))
+            func box(_ length: Double, _ inset: CGFloat) -> Path {
+                let w: CGFloat = max(0,CGFloat(min(length,scale))*point-inset)
+                let x: CGFloat = left ? size.width-w : 0
+                let radii = left ? RectangleCornerRadii(topLeading:4,bottomLeading:4) : RectangleCornerRadii(bottomTrailing:4,topTrailing:4)
+                return Path(roundedRect:CGRect(x:x,y:inset,width:w,height:size.height-2*inset),cornerRadii:radii)
+            }
+            if let arc { context.fill(box(arc,4),with:.color(Paper.rose)) }
+            if let tip { context.stroke(box(tip,0.75),with:.color(Paper.berry),lineWidth:1.25) }
+        }
+        .frame(maxWidth:.infinity).frame(height:18).accessibilityHidden(true)
+    }
+}
+
+/// A length against the same scale as its neighbours, so what fits can be seen at once.
+struct LengthBar: View {
+    enum Style { case plain, main, tip }
+    let name: String
+    let value: Double
+    let text: String
+    var style = Style.plain
+    // Shown hatched after the value, for the allowance added before choosing a tip.
+    var extra = 0.0
+    let scale: Double
+    @Environment(\.dynamicTypeSize) private var type
+    @ScaledMetric(relativeTo:.footnote) private var label: CGFloat = 76
+    @ScaledMetric(relativeTo:.footnote) private var figure: CGFloat = 44
+
+    var body: some View {
+        HStack(spacing:8) {
+            Text(name).font(.footnote.weight(style == .plain ? .medium : .bold))
+                .foregroundStyle(style == .plain ? Paper.muted : Paper.ink)
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .frame(width:type.isAccessibilitySize ? nil : label,alignment:.leading)
+            if type.isAccessibilitySize { Spacer(minLength:4) } else { bar }
+            Text(text).font(.subheadline.weight(style == .plain ? .semibold : .heavy))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width:type.isAccessibilitySize ? nil : figure,alignment:.trailing)
+        }
+        .fontDesign(.rounded).monospacedDigit().foregroundStyle(Paper.ink).frame(minHeight:24)
         .accessibilityElement(children:.combine)
+    }
+    private var bar: some View {
+        Canvas { context, size in
+            let point: CGFloat = size.width/CGFloat(max(1,scale)), h: CGFloat = 9, y: CGFloat = (size.height-h)/2
+            let radii = RectangleCornerRadii(bottomTrailing:3,topTrailing:3)
+            func box(_ from: Double, _ to: Double, _ inset: CGFloat = 0) -> CGRect {
+                let start = CGFloat(from)*point, length = CGFloat(to-from)*point
+                return CGRect(x:start+inset,y:y+inset,width:max(0,length-2*inset),height:h-2*inset)
+            }
+            switch style {
+            case .tip:
+                context.stroke(Path(roundedRect:box(0,value,0.75),cornerRadii:radii),with:.color(Paper.berry),lineWidth:1.5)
+            case .plain, .main:
+                let color = style == .main ? Paper.berry : Paper.rose.opacity(0.75)
+                context.fill(Path(roundedRect:box(0,value),cornerRadii:extra > 0 ? RectangleCornerRadii() : radii),with:.color(color))
+                if extra > 0 {
+                    context.fill(Path(roundedRect:box(value,value+extra),cornerRadii:radii),with:.color(Paper.berry.opacity(0.34)))
+                }
+            }
+        }.frame(maxWidth:.infinity).frame(height:18).accessibilityHidden(true)
+    }
+}
+
+/// A nail seen from the fingertip, drawn to the proportions used in the calculation.
+struct ArchGlyph: View {
+    // Height of the curve over its width.
+    let rise: Double
+    let line, skin: Color
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width, h = size.height, chord = w*0.84, y = h*0.46
+            let left = CGPoint(x:(w-chord)/2,y:y), right = CGPoint(x:(w+chord)/2,y:y)
+            let top = max(0.01,min(0.5,rise))*chord
+            let radius = (chord*chord/4+top*top)/(2*top)
+            let half = Double(asin(min(1,chord/2/radius)))
+            var nail = Path()
+            nail.addArc(center:CGPoint(x:w/2,y:y-top+radius),radius:radius,
+                        startAngle:.radians(-Double.pi/2-half),endAngle:.radians(-Double.pi/2+half),clockwise:false)
+            var finger = nail
+            finger.addCurve(to:CGPoint(x:w/2,y:h-1),control1:CGPoint(x:right.x+chord*0.1,y:y+h*0.32),
+                            control2:CGPoint(x:right.x-chord*0.14,y:h-1))
+            finger.addCurve(to:left,control1:CGPoint(x:left.x+chord*0.14,y:h-1),
+                            control2:CGPoint(x:left.x-chord*0.1,y:y+h*0.32))
+            finger.closeSubpath()
+            context.fill(finger,with:.color(skin))
+            context.stroke(nail,with:.color(line),style:StrokeStyle(lineWidth:max(2.2,h*0.09),lineCap:.round))
+        }.accessibilityHidden(true)
+    }
+}
+
+struct ArchStrip: View {
+    let selection: Arch?
+    let id: String
+    // The first choice is made from larger drawings.
+    var large = false
+    let rise: (Arch) -> Double
+    let choose: (Arch) -> Void
+    var body: some View {
+        HStack(spacing:7) {
+            ForEach(Arch.allCases,id:\.self) { arch in
+                let on = selection == arch
+                let layout = large ? AnyLayout(VStackLayout(spacing:4)) : AnyLayout(HStackLayout(spacing:6))
+                Button { choose(arch) } label: {
+                    layout {
+                        ArchGlyph(rise:rise(arch),line:on ? .white : Paper.berry,
+                                  skin:on ? .white.opacity(0.26) : Color.petal.opacity(0.8))
+                            .frame(width:large ? 76 : 32,height:large ? 52 : 24)
+                        Text(arch.short).font(.footnote.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(on ? .white : Paper.ink)
+                    .frame(maxWidth:.infinity,minHeight:large ? 88 : 44)
+                    .background(on ? Paper.berry : Color.petal.opacity(0.26),in:RoundedRectangle(cornerRadius:large ? 18 : 22,style:.continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(arch.title).accessibilityIdentifier("\(id)-\(arch.rawValue)")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
     }
 }
 
@@ -140,9 +405,7 @@ struct TipChart: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing:18) {
-                    BookCover(caption:name)
-                    Text("Mã là cỡ của móng giả. Mỗi hãng có thể dùng bảng cỡ khác nhau.")
-                        .font(.subheadline).foregroundStyle(Color.petal)
+                    BookCover(caption:name,slim:true)
                     JournalPaper {
                         LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),
                                                count:type.isAccessibilitySize ? 2 : 5),spacing:12) {
@@ -165,8 +428,17 @@ struct TipChart: View {
                         Text("Mã \(choice) · Tip rộng \(Paper.size(w))")
                             .font(.system(.title2,design:.serif,weight:.semibold)).accessibilityIdentifier("codeMeaning")
                     }
-                    Text("Ứng dụng cộng \(mm(buffer)) mm vào cung ước tính rồi chọn tip nhỏ nhất đủ rộng. Hình minh họa cho thấy sự khác nhau giữa các cỡ. Hãy thử tip thật trước khi chọn.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    VStack(spacing:0) {
+                        term("Ngang","Bề ngang phẳng của móng")
+                        Divider()
+                        term("Cung","Bề mặt móng ôm theo vòm, ước tính")
+                        Divider()
+                        term("Tip","Bề rộng móng giả trong bảng")
+                        Divider()
+                        term("Mã","Tip nhỏ nhất rộng từ cung + \(mm(buffer)) mm")
+                    }.padding(.horizontal,14).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:18))
+                    Text("Mỗi hãng có thể dùng bảng cỡ khác. Thử tip thật trước khi dán.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }.multilineTextAlignment(.center).padding(.horizontal,16).padding(.vertical,12)
             }
             .background(StudioBackground()).navigationTitle("Bảng mã tip").navigationBarTitleDisplayMode(.inline)
@@ -175,38 +447,57 @@ struct TipChart: View {
             .onAppear { if widths[choice] == nil { choice = codes.first ?? "" } }
         }.preferredColorScheme(.dark)
     }
+    private func term(_ name: String, _ meaning: String) -> some View {
+        HStack(alignment:.firstTextBaseline,spacing:12) {
+            Text(name).font(.subheadline.bold()).foregroundStyle(Color.petal).frame(minWidth:50,alignment:.leading)
+            Text(meaning).font(.subheadline).foregroundStyle(.white.opacity(0.86)).multilineTextAlignment(.leading)
+            Spacer(minLength:0)
+        }.padding(.vertical,10).accessibilityElement(children:.combine)
+    }
 }
 
-struct JournalPreview: View {
-    let session: SizingSession
-    let widths: [String:Double]
+/// A stored session at a glance. One column per finger, one line per hand.
+struct RecordCard: View {
+    struct Cell { let code: String?; let figure: Double? }
+    struct Line { let name: String; let cells: [Cell] }
+    let date: Date
+    var note = ""
+    let fingers: [Int]
+    let lines: [Line]
+    // Trials have a spread in mm and no tip codes.
+    var coded = true
+    @ScaledMetric(relativeTo:.footnote) private var label: CGFloat = 38
+
     var body: some View {
         JournalPaper {
-            HStack {
-                Text(session.mode.title).font(.system(.title3,design:.serif,weight:.semibold))
-                Spacer()
-                Image(systemName:"chevron.right").foregroundStyle(Paper.berry)
-            }
-            Text(session.date.formatted(date:.abbreviated,time:.shortened)).font(.footnote).foregroundStyle(Paper.muted)
-            if !session.mode.trial {
-                ForEach(0...1,id:\.self) { hand in
-                    let rows = session.rows.filter { $0.target/5 == hand }
-                    if !rows.isEmpty {
-                        HStack {
-                            if session.mode == .both { Text(hand == 0 ? "Trái" : "Phải").font(.caption.bold()) }
-                            ForEach(rows,id:\.slot) { row in
-                                let code = session.estimates[row.target]?.code
-                                VStack(spacing:2) {
-                                    PaintedTip(width:code.flatMap { widths[$0] }).frame(width:28,height:38)
-                                    Text(code ?? "–").font(.footnote.bold()).foregroundStyle(Paper.berry)
-                                }.frame(maxWidth:.infinity)
-                            }
-                        }.padding(.top,8)
+            HStack(alignment:.firstTextBaseline,spacing:7) {
+                Text(Paper.date(date)).font(.system(.headline,design:.serif,weight:.bold))
+                Text(Paper.time(date)).font(.footnote).foregroundStyle(Paper.muted)
+                Spacer(minLength:4)
+                Text(note).font(.footnote.weight(.semibold)).foregroundStyle(Paper.berry)
+                Image(systemName:"chevron.right").font(.caption.bold()).foregroundStyle(Paper.berry)
+            }.lineLimit(1).minimumScaleFactor(0.75).padding(.bottom,5)
+            HStack(spacing:4) {
+                Color.clear.frame(width:label,height:1)
+                ForEach(fingers,id:\.self) { Text(fingerNames[$0]).frame(maxWidth:.infinity) }
+            }.font(.caption2.weight(.semibold)).foregroundStyle(Paper.muted).lineLimit(1).minimumScaleFactor(0.7)
+            ForEach(lines,id:\.name) { line in
+                HStack(spacing:4) {
+                    Text(line.name).font(.footnote.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(width:label,alignment:.leading)
+                    ForEach(line.cells.indices,id:\.self) { index in
+                        let cell = line.cells[index]
+                        VStack(spacing:2) {
+                            if coded { CodeBadge(code:cell.code) }
+                            Text(cell.figure.map(decimalMM) ?? "–").font(.footnote.weight(.semibold)).foregroundStyle(Paper.muted)
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                        }.frame(maxWidth:.infinity)
                     }
-                }
-                Text("Mã tip từ ngón cái đến ngón út").font(.caption).foregroundStyle(Paper.muted).padding(.top,5)
+                }.padding(.vertical,5)
             }
-        }.accessibilityElement(children:.combine)
+        }
+        .fontDesign(.rounded).monospacedDigit()
+        .accessibilityElement(children:.combine)
     }
 }
 

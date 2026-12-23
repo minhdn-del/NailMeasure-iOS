@@ -1,166 +1,348 @@
 import SwiftUI
 
+extension SizingIssue {
+    var text: String {
+        switch self {
+        case .missing: return "Chưa đo"
+        case .readings(let gap): return "Hai lượt lệch \(decimalMM(gap))"
+        case .reference(let error): return "Lệch đối chứng \(Paper.signed(error))"
+        case .hands(let gap): return "Lệch tay kia \(decimalMM(gap))"
+        case .thumb: return "Cái không rộng hơn giữa"
+        case .pinky: return "Út không hẹp hơn áp út"
+        case .outside: return "Cỡ ít gặp"
+        case .uncharted: return "Không có tip đủ rộng"
+        case .eye: return "Chưa bắt được mắt"
+        case .boundary(let code): return code.map { "Sát ranh mã \($0)" } ?? "Sát ranh cuối bảng"
+        }
+    }
+}
+
+extension SizingSession {
+    func mark(_ slot: Int) -> FingerMark? {
+        guard !readings(slot).isEmpty else { return nil }
+        // Agreement between readings never outranks a physical reference.
+        if settled(slot) { return referenceNeedsReview(mode.targets[slot]) ? .check : .settled }
+        return needsCheck(slot) ? .check : nil
+    }
+    func setLabel(_ hand: Int) -> String {
+        let items = (0..<5).compactMap { estimates[hand*5+$0] }
+        guard items.count == 5 else { return "" }
+        guard items.allSatisfy({ $0.code != nil }) else { return "Ngoài bảng" }
+        return sets[hand].map { "Bộ " + $0 } ?? "Chọn từng ngón"
+    }
+}
+
 struct SizingResults: View {
     let session: SizingSession
-    @Binding var saved: Bool
     var engine: NailSizingEngine?
+    // Only a running session shows whether it is stored and how to leave.
+    var kept: SizingFlow.Kept?
+    // The person has never chosen a curve, so ask once with larger drawings.
+    var asking = false
+    // The finger just measured again opens at once.
+    var focus: Int?
     var close: (() -> Void)?
+    var retry: (() -> Void)?
     var edit: ((Int) -> Void)?
-    var change: ((Int,Arch) -> Void)?
-    var profile: ((Int,Double) -> Void)?
-    var setReference: ((Int,Double?) -> Void)?
+    var check: (() -> Void)?
+    var change: ((Arch, Int?) -> Void)?
+    var profile: ((Int, Double) -> Void)?
+    var setReference: ((Int, Double?) -> Void)?
+    var remove: (() -> Bool)?
+
     @State private var scanTarget: NailTarget?
     @State private var referenceTarget: NailTarget?
     @State private var expanded: Int?
+    @State private var chosen = Leaf.both
+    @State private var forward = true
     @State private var failed = false
     @State private var copied = false
     @State private var export: URL?
-
-    @State private var hand = 0
     @State private var chart = false
     @State private var share: SharePage?
+    @State private var deleting = false
     @AppStorage("studio.haptics") private var haptics = true
     @Environment(\.accessibilityReduceMotion) private var reduced
-    private var page: Int { session.mode == .right ? 1 : hand }
-    private var widths: [String:Double] { session.widths(matching:engine) }
-    private func nominal(_ item: Alignment) -> Double? {
-        (session.estimates[item.target]?.code).flatMap { widths[$0] }
+    @Environment(\.dynamicTypeSize) private var type
+
+    private enum Leaf: Int, CaseIterable {
+        case both, left, right
+        var title: String { ["Hai tay","Tay trái","Tay phải"][rawValue] }
     }
+    private var page: Leaf {
+        switch session.mode {
+        case .left: return .left
+        case .right: return .right
+        default: return chosen
+        }
+    }
+    private var widths: [String:Double] { session.widths(matching:engine) }
+    private func tipWidth(_ target: Int) -> Double? { session.estimates[target]?.code.flatMap { widths[$0] } }
+    private var unsettled: [Int] { check == nil ? [] : session.unsettled }
 
     var body: some View {
-        Group {
-            if session.mode.trial {
-                List {
-                    Section { Text(session.mode.title); duration }
-                    trials
-                    Section { exportButtons }
-                }
-            } else {
-                journal
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(spacing:12) {
+                    BookCover(caption:Paper.date(session.date) + " · " + Paper.time(session.date),slim:true)
+                    if session.mode.trial { trials } else { journal }
+                    tools
+                    Text(session.mode.trial ? "Dao động = lần lớn nhất − lần nhỏ nhất, mm" : "Ước tính · Thử tip thật trước khi dán")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }.frame(maxWidth:490).padding(.horizontal,16).padding(.vertical,8).frame(maxWidth:.infinity)
+            }
+            .background(StudioBackground()).scrollBounceBehavior(.basedOnSize)
+            .task(id:expanded) {
+                guard let expanded else { return }
+                // Let the details take their place first, then bring all of them into view.
+                do { try await Task.sleep(for:.milliseconds(80)) } catch { return }
+                withAnimation(reduced ? nil : .easeOut(duration:0.2)) { scroll.scrollTo(expanded) }
             }
         }
+        .navigationTitle(session.mode.trial ? session.mode.title : "Hồ sơ móng").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if remove != nil {
+                ToolbarItem(placement:.topBarTrailing) {
+                    Button { deleting = true } label: { Label("Xóa hồ sơ",systemImage:"trash") }
+                        .accessibilityIdentifier("deleteRecord")
+                }
+            }
+        }
+        .safeAreaInset(edge:.bottom) { if let close { actions(close) } }
         .sheet(isPresented:$chart) { TipChart(widths:widths,buffer:session.buffer,name:session.chartName) }
         .sheet(item:$share) { page in ShareJournal(page:page) }
-        .sensoryFeedback(.selection,trigger:page) { _,_ in haptics }
-        .sensoryFeedback(.selection,trigger:expanded) { _,open in haptics && open != nil }
-        .safeAreaInset(edge: .bottom) {
-            if change != nil {
-                HStack(spacing: 12) {
-                    if let close {
-                        Button(action: close) {
-                            Image(systemName: "house").font(.headline).frame(width: 52, height: 52)
-                                .background(.white.opacity(0.1), in: Circle())
-                        }.accessibilityLabel("Về màn hình chính").accessibilityIdentifier("exitSizing")
-                    }
-                    Button {
-                        do { try SizingStore().save(session); saved = true }
-                        catch { failed = true }
-                    } label: {
-                        Label(saved ? "Đã lưu hồ sơ" : "Lưu hồ sơ", systemImage: saved ? "checkmark" : "tray.and.arrow.down")
-                    }.buttonStyle(StudioButton()).disabled(saved).accessibilityIdentifier("saveSession")
-                }.padding(.horizontal, 20).padding(.vertical, 10).background(.regularMaterial)
-            }
-        }
-        .fullScreenCover(item: $scanTarget) { target in
+        .fullScreenCover(item:$scanTarget) { target in
             if let e = session.estimates[target.id] {
-                CurvatureScanScreen(target: target.id, flat: e.flat) { ratio in profile?(target.id, ratio) }
+                CurvatureScanScreen(target:target.id,flat:e.flat) { ratio in profile?(target.id,ratio) }
             }
         }
-        .sheet(item: $referenceTarget) { target in
-            ReferenceArcScreen(target: target.id, existing: session.references?[target.id]) { value in
-                setReference?(target.id, value)
+        .sheet(item:$referenceTarget) { target in
+            ReferenceArcScreen(target:target.id,existing:session.references?[target.id]) { value in
+                setReference?(target.id,value)
             }
         }
-        .onAppear { prepareExport() }
-        .onChange(of: session.csv) { _,_ in copied = false; prepareExport() }
-        .alert("Không thể ghi tệp", isPresented: $failed) {
+        .confirmationDialog("Xóa hồ sơ này?",isPresented:$deleting,titleVisibility:.visible) {
+            Button("Xóa",role:.destructive) { if remove?() == false { failed = true } }
+        }
+        .alert("Không thể ghi tệp",isPresented:$failed) {
             Button("Đóng") {}
         } message: { Text("Hãy sao chép kết quả để giữ lại. Lịch sử cũ vẫn được giữ nguyên.") }
-    }
-
-    @ViewBuilder private var exportButtons: some View {
-        Button {
-            UIPasteboard.general.string = summary
-            copied = true
-        } label: { Label(copied ? "Đã sao chép" : "Sao chép kết quả",systemImage:"doc.on.doc") }
-        if let export {
-            ShareLink(item:export) { Label("Chia sẻ CSV",systemImage:"square.and.arrow.up") }
-        } else { Button("Tạo tệp CSV") { prepareExport() } }
-    }
-
-    private func turn(_ target: Int) {
-        guard session.mode == .both, page != target else { return }
-        withAnimation(reduced ? nil : .easeOut(duration:0.22)) {
-            expanded = nil
-            hand = target
+        .sensoryFeedback(.selection,trigger:page) { _,_ in haptics }
+        .sensoryFeedback(.selection,trigger:expanded) { _,open in haptics && open != nil }
+        .onAppear {
+            prepareExport()
+            if let focus {
+                chosen = session.mode.targets[focus] < 5 ? .left : .right
+                expanded = focus
+            }
         }
+        .onChange(of:session.csv) { _,_ in copied = false; prepareExport() }
     }
 
-    private var journal: some View {
-        ScrollView {
-            VStack(spacing:12) {
-                BookCover(caption:Paper.date(session.date))
-                if session.mode == .both {
-                    Picker("Trang",selection:Binding(get:{page},set:turn)) {
-                        Text("Tay trái").tag(0)
-                        Text("Tay phải").tag(1)
-                    }.pickerStyle(.segmented).accessibilityIdentifier("journalPages")
-                }
-                sheet(page,interactive:true).id(page)
-                    .transition(.asymmetric(insertion:.move(edge:page == 1 ? .trailing : .leading).combined(with:.opacity),
-                                            removal:.opacity))
-                    .simultaneousGesture(DragGesture(minimumDistance:35).onEnded { move in
-                        let t = move.translation
-                        guard abs(t.width) > max(52,abs(t.height)*1.5) else { return }
-                        turn(t.width < 0 ? 1 : 0)
-                    })
-                HStack {
-                    if !widths.isEmpty {
-                        Button { chart = true } label: {
-                            Label("Bảng mã tip",systemImage:"book").frame(minHeight:44)
-                        }.accessibilityIdentifier("tipChart")
-                    }
-                    Spacer()
-                    Button(action:renderPage) {
-                        Label("Chia sẻ trang",systemImage:"square.and.arrow.up").frame(minHeight:44)
-                    }.accessibilityIdentifier("shareJournal")
-                }.font(.subheadline.bold()).foregroundStyle(Color.petal).padding(.horizontal,6)
-                Text("Chạm từng ngón để xem chi tiết. Cỡ tip theo bảng mẫu, cần thử với móng thật.")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                HStack { exportButtons }.font(.footnote).buttonStyle(.bordered)
-                duration
-                Text("CSV có mã máy, các lượt căn, khoảng cách mắt và số đối chứng nếu có.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }.frame(maxWidth:490).padding(.horizontal,16).padding(.vertical,10).frame(maxWidth:.infinity)
-        }.background(StudioBackground()).scrollBounceBehavior(.basedOnSize)
-    }
+    // MARK: Leaving, saving and the second look
 
-    private func sheet(_ side:Int, interactive:Bool) -> some View {
-        JournalPaper {
-            HStack {
-                Text(side == 0 ? "Tay trái" : "Tay phải").font(.system(.title2,design:.serif,weight:.bold))
-                Spacer()
-                Text(setLabel(side)).font(.footnote.weight(.semibold)).foregroundStyle(Paper.berry)
-            }.padding(.vertical,6)
-            ForEach(session.rows.filter { $0.target/5 == side },id:\.slot) { item in
-                Divider()
-                if interactive { row(item) }
-                else {
-                    TipLine(item:item,estimate:session.estimates[item.target],width:nominal(item),review:warning(item))
+    private func actions(_ close: @escaping () -> Void) -> some View {
+        VStack(spacing:8) {
+            switch kept {
+            case .record?:
+                Label("Đã lưu vào Sổ móng",systemImage:"checkmark.circle.fill")
+                    .foregroundStyle(Color.nailMint).accessibilityIdentifier("savedMark")
+            case .failed?:
+                Button { retry?() } label: {
+                    Label("Chưa lưu được · Thử lại",systemImage:"exclamationmark.arrow.triangle.2.circlepath").frame(minHeight:36)
+                }.foregroundStyle(.orange).accessibilityIdentifier("retrySave")
+            default: Text("Chưa có số đo để lưu").foregroundStyle(.secondary)
+            }
+            HStack(spacing:12) {
+                if let check, let first = unsettled.first {
+                    Button(action:close) {
+                        Text("Xong").font(.headline).padding(.horizontal,26).frame(minHeight:56)
+                            .background(.white.opacity(0.1),in:Capsule())
+                    }.buttonStyle(.plain).accessibilityIdentifier("exitSizing")
+                    Button(action:check) {
+                        Text(unsettled.count == 1 ? "Đo kiểm " + NailTarget.all[session.mode.targets[first]].title.lowercased()
+                             : "Đo kiểm \(unsettled.count) ngón").lineLimit(1).minimumScaleFactor(0.7)
+                    }.buttonStyle(StudioButton()).accessibilityIdentifier("checkFingers")
+                } else {
+                    Button("Xong",action:close).buttonStyle(StudioButton()).accessibilityIdentifier("exitSizing")
                 }
             }
-            Divider()
-            Text("\(session.chartName) · Đệm \(mm(session.buffer)) mm")
-                .font(.caption).foregroundStyle(Paper.muted).padding(.top,9).padding(.bottom,3)
+        }
+        .font(.footnote.weight(.semibold))
+        .padding(.horizontal,20).padding(.top,10).padding(.bottom,8)
+        .frame(maxWidth:.infinity).background(.regularMaterial)
+    }
+
+    private var tools: some View {
+        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:type.isAccessibilitySize ? 2 : (session.mode.trial ? 2 : 4)),spacing:8) {
+            if !session.mode.trial {
+                if !widths.isEmpty {
+                    Button { chart = true } label: { tile("Bảng mã","book") }.accessibilityIdentifier("tipChart")
+                }
+                Button(action:renderPage) { tile("Ảnh","photo") }
+                    .accessibilityLabel("Chia sẻ trang này bằng ảnh").accessibilityIdentifier("shareJournal")
+            }
+            Button {
+                UIPasteboard.general.string = summary
+                copied = true
+            } label: { tile(copied ? "Đã chép" : "Sao chép",copied ? "checkmark" : "doc.on.doc") }
+                .accessibilityIdentifier("copyRecord")
+            if let export {
+                ShareLink(item:export) { tile("CSV","square.and.arrow.up") }.accessibilityLabel("Chia sẻ tệp CSV")
+            } else { Button(action:prepareExport) { tile("CSV","arrow.clockwise") } }
+        }.buttonStyle(.plain)
+    }
+    private func tile(_ title: String, _ symbol: String) -> some View {
+        VStack(spacing:5) {
+            Image(systemName:symbol).font(.body.weight(.semibold)).frame(height:20)
+            Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth:.infinity,minHeight:58).foregroundStyle(Color.petal)
+        .background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:16,style:.continuous))
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Pages
+
+    private func turn(_ target: Leaf, opening slot: Int? = nil) {
+        guard session.mode == .both, page != target else { return }
+        forward = target.rawValue > page.rawValue
+        withAnimation(reduced ? nil : .easeOut(duration:0.22)) {
+            expanded = slot
+            chosen = target
         }
     }
 
+    @ViewBuilder private var journal: some View {
+        if session.mode == .both {
+            Picker("Trang",selection:Binding(get:{ page },set:{ turn($0) })) {
+                ForEach(Leaf.allCases,id:\.self) { Text($0.title).tag($0) }
+            }.pickerStyle(.segmented).accessibilityIdentifier("journalPages")
+        }
+        sheet(interactive:true).id(page)
+            .transition(.asymmetric(insertion:.move(edge:forward ? .trailing : .leading).combined(with:.opacity),
+                                    removal:.opacity))
+            .simultaneousGesture(DragGesture(minimumDistance:35).onEnded { move in
+                let t = move.translation
+                guard abs(t.width) > max(52,abs(t.height)*1.5),
+                      let next = Leaf(rawValue:page.rawValue + (t.width < 0 ? 1 : -1)) else { return }
+                turn(next)
+            })
+    }
+
+    private func sheet(interactive: Bool) -> some View {
+        JournalPaper {
+            switch page {
+            case .both:
+                BothHands(session:session,widths:widths,open:interactive ? { slot in
+                    turn(session.mode.targets[slot] < 5 ? .left : .right,opening:slot)
+                } : nil)
+            case .left: hand(0,interactive)
+            case .right: hand(1,interactive)
+            }
+            if interactive { curve } else { legend }
+        }
+    }
+
+    private func hand(_ side: Int, _ interactive: Bool) -> some View {
+        VStack(alignment:.leading,spacing:0) {
+            HStack(alignment:.firstTextBaseline,spacing:7) {
+                Text(side == 0 ? "Tay trái" : "Tay phải").font(.system(.title2,design:.serif,weight:.bold))
+                Text("mm").font(.footnote).foregroundStyle(Paper.muted)
+                Spacer(minLength:4)
+                Text(session.setLabel(side)).font(.footnote.weight(.semibold)).foregroundStyle(Paper.berry)
+            }.padding(.vertical,5)
+            FingerHead(chevron:interactive)
+            ForEach(session.rows.filter { $0.target/5 == side },id:\.slot) { item in
+                Divider()
+                if interactive { row(item) } else { line(item) }
+            }
+        }
+    }
+
+    private func line(_ item: Alignment, expanded: Bool? = nil) -> FingerLine {
+        let e = session.estimates[item.target]
+        return FingerLine(finger:item.target%5,flat:e?.flat,arc:e?.arc,tip:tipWidth(item.target),code:e?.code,
+                          mark:session.mark(item.slot),expanded:expanded)
+    }
+    private func row(_ item: Alignment) -> some View {
+        let open = expanded == item.slot
+        let content = line(item,expanded:open)
+        return VStack(spacing:0) {
+            Button {
+                withAnimation(reduced ? nil : .easeOut(duration:0.18)) { expanded = open ? nil : item.slot }
+            } label: { content }
+                .buttonStyle(.plain).accessibilityLabel(content.spoken)
+                .accessibilityIdentifier("finger\(item.slot)").accessibilityValue(open ? "Đang mở" : "Đã thu gọn")
+            if open {
+                FingerDetails(session:session,item:item,tip:tipWidth(item.target),
+                              rise:{ arch in engine?.rise(arch,finger:item.target%5) ?? 0 },
+                              edit:edit.map { redo in { redo(item.slot) } },
+                              scan:profile == nil ? nil : { scanTarget = NailTarget.all[item.target] },
+                              compare:setReference == nil ? nil : { referenceTarget = NailTarget.all[item.target] },
+                              choose:change.map { pick in { pick($0,item.target) } })
+            }
+        }.id(item.slot)
+    }
+
+    // One curve for all fingers. A finger with its own curve is changed in its details.
+    @ViewBuilder private var curve: some View {
+        if let change, let engine, !session.estimates.isEmpty {
+            let arches = Set(session.estimates.keys.filter { session.profiles?[$0] == nil }.map { session.arches[$0] })
+            Divider()
+            VStack(alignment:.leading,spacing:9) {
+                if asking {
+                    Text("Nhìn từ đầu ngón, móng bạn giống hình nào?")
+                        .font(.subheadline.bold()).foregroundStyle(Paper.berry).accessibilityIdentifier("archPrompt")
+                }
+                HStack(spacing:9) {
+                    if !asking { Text("Vòm").font(.footnote.weight(.semibold)).foregroundStyle(Paper.muted) }
+                    ArchStrip(selection:arches.count == 1 ? arches.first : nil,id:"arch",large:asking,
+                              rise:{ engine.rise($0,finger:2) }) { change($0,nil) }
+                }
+            }.padding(.top,10).padding(.bottom,4)
+        }
+    }
+
+    // A picture leaves the app, so its marks need words.
+    @ViewBuilder private var legend: some View {
+        let marks = Set(session.mode.targets.indices.compactMap(session.mark))
+        Divider()
+        HStack(spacing:12) {
+            Text(session.chartName)
+            Spacer(minLength:0)
+            ForEach([FingerMark.settled,.check].filter(marks.contains),id:\.self) { mark in
+                HStack(spacing:4) { MarkIcon(mark:mark); Text(mark.text) }
+            }
+        }.font(.caption).foregroundStyle(Paper.muted).padding(.top,9).padding(.bottom,3)
+    }
+
+    private var trials: some View {
+        JournalPaper {
+            HStack(alignment:.firstTextBaseline,spacing:7) {
+                Text("Trên kính").font(.system(.title3,design:.serif,weight:.bold))
+                Text("mm").font(.footnote).foregroundStyle(Paper.muted)
+            }.padding(.vertical,5)
+            TrialLine(name:"",values:["Lần 1","Lần 2","Lần 3"],last:"Dao động",mark:nil)
+                .font(.caption2.weight(.semibold)).foregroundStyle(Paper.muted).padding(.bottom,3)
+            ForEach([0,1,4],id:\.self) { finger in
+                let spread = session.spread(target:finger)
+                Divider()
+                TrialLine(name:fingerNames[finger],
+                          values:session.rows.filter { $0.target == finger }.map { $0.screen.map(decimalMM) ?? "–" },
+                          last:spread.map(decimalMM) ?? "–",mark:spread.map { $0 <= 0.500001 ? .settled : .check })
+                    .font(.callout.weight(.semibold)).frame(minHeight:48)
+            }
+        }
+    }
+
+    // MARK: Sharing
+
     private func renderPage() {
-        let printView = VStack(spacing:18) {
+        let printView = VStack(spacing:16) {
             BookCover(caption:Paper.date(session.date))
-            sheet(page,interactive:false)
-            Text("Cung ước tính và tip gợi ý · Hãy thử với phom thật.\nDấu cảnh báo chỉ ngón cần kiểm tra lại.")
-                .font(.footnote).multilineTextAlignment(.center).foregroundStyle(Color.petal)
+            sheet(interactive:false)
+            Text("Ước tính · Thử tip thật trước khi dán").font(.footnote).foregroundStyle(Color.petal)
         }
         .padding(20).frame(width:440).background(Color.nailInk)
         .environment(\.dynamicTypeSize,.large).environment(\.colorScheme,.dark)
@@ -170,161 +352,283 @@ struct SizingResults: View {
         else { failed = true }
     }
 
-    private func warning(_ item: Alignment) -> Bool {
-        let e = session.estimates[item.target]
-        return session.flags.contains(item.target) || e?.boundary != nil || item.eye?.origin == .fallback || e == nil
-    }
-
-    private var duration: some View {
-        Text("\(decimalMM(session.seconds)) giây · \(session.attempts.count) lượt")
-            .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-    }
-
-    private func setLabel(_ hand: Int) -> String {
-        let items = (0..<5).compactMap { session.estimates[hand*5+$0] }
-        guard items.count == 5 else { return "Chưa đủ số đo" }
-        guard items.allSatisfy({ $0.code != nil }) else { return "Ngoài bảng" }
-        return session.sets[hand].map { "Bộ " + $0 } ?? "Chọn từng ngón"
-    }
-
-    private func row(_ item: Alignment) -> some View {
-        VStack(alignment:.leading,spacing:0) {
-            let estimate = session.estimates[item.target]
-            let open = expanded == item.slot
-            Button {
-                withAnimation(reduced ? nil : .easeOut(duration:0.18)) { expanded = open ? nil : item.slot }
-            } label: {
-                TipLine(item:item,estimate:estimate,width:nominal(item),review:warning(item),expanded:open)
-            }.buttonStyle(.plain).accessibilityIdentifier("finger\(item.slot)")
-                .accessibilityValue(open ? "Đang mở" : "Đã thu gọn")
-            if open {
-                VStack(alignment:.leading,spacing:8) {
-                    if let e = estimate, let code = e.code, let w = nominal(item) {
-                        Text("Mã \(code) · Tip rộng \(Paper.size(w))").font(.headline).foregroundStyle(Paper.berry)
-                        Text("Cung \(mm(e.arc)) mm + đệm \(mm(session.buffer)) mm. Chọn tip nhỏ nhất đủ rộng.")
-                            .font(.footnote).foregroundStyle(Paper.muted)
-                    }
-                    fingerDetails(item,estimate:estimate)
-                }.padding(.bottom,12)
-            }
-        }
-    }
-
-    @ViewBuilder private func fingerDetails(_ item: Alignment,estimate: NailSizingEngine.Estimate?) -> some View {
-            if let edit {
-                Button("Đo lại") { edit(item.slot) }.buttonStyle(.borderless)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Đo lại \(NailTarget.all[item.target].title)")
-                    .accessibilityIdentifier("redo\(item.slot)")
-            }
-            if let estimate, let width = item.screen {
-                if let suggestion = item.suggestedOpening {
-                    Label("AI gợi ý \(decimalMM(suggestion)) mm · Bạn chọn \(decimalMM(width)) mm",
-                          systemImage: "sparkles").font(.footnote).foregroundStyle(Paper.berry)
-                }
-                Text("Trên kính \(decimalMM(width)) · Ngang ước tính \(decimalMM(estimate.flat)) mm")
-                    .font(.footnote).foregroundStyle(.secondary)
-                details(item, estimate: estimate)
-                if let change {
-                    Menu {
-                        ForEach(Arch.allCases, id: \.self) { arch in
-                            Button(arch.title) { change(item.target,arch) }
-                        }
-                    } label: { Label(archTitle(item.target), systemImage: "chevron.up.chevron.down") }
-                        .buttonStyle(.borderless)
-                } else { Text(archTitle(item.target)).font(.subheadline) }
-                if profile != nil {
-                    HStack {
-                        Button { scanTarget = NailTarget.all[item.target] } label: {
-                            Label(session.profiles?[item.target] == nil ? "Đo vòm" : "Đo lại vòm", systemImage: "camera")
-                                .frame(minHeight: 44)
-                        }.accessibilityIdentifier("profile\(item.slot)")
-                        Spacer()
-                        Button("Đối chứng") { referenceTarget = NailTarget.all[item.target] }
-                            .frame(minHeight: 44).accessibilityIdentifier("reference\(item.slot)")
-                    }.buttonStyle(.borderless).font(.subheadline)
-                }
-                if let boundary = estimate.boundary {
-                    let next = boundary.code.map { "mã " + $0 } ?? "ngoài bảng"
-                    Label("Sát ranh · Chỉnh 0,1 mm có thể sang \(next).", systemImage: "arrow.left.and.right")
-                        .font(.footnote).foregroundStyle(Paper.berry)
-                }
-                if session.flags.contains(item.target) {
-                    Label("Kiểm tra lại mép và vòm móng", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Paper.berry).font(.footnote)
-                }
-            }
-    }
-
-    private func archTitle(_ target: Int) -> String {
-        if let alpha = session.profiles?[target] { return "Vòm từ ảnh · H/W \(mm(alpha))" }
-        return session.arches[target].title
-    }
-
-    @ViewBuilder private func details(_ row: Alignment, estimate: NailSizingEngine.Estimate) -> some View {
-        if let eye = row.eye {
-            Text(eye.label).font(.footnote).foregroundStyle(.secondary)
-        }
-        if row.eye?.origin == .fallback {
-            Text("Chưa bắt được mắt lúc xác nhận. Có thể đo lại khi tín hiệu ổn định.")
-                .foregroundStyle(Paper.berry).font(.footnote)
-        }
-        if let baseline = estimate.baselineArc,
-           row.eye?.origin == .camera || row.eye?.origin == .simulation || session.profiles?[row.target] != nil {
-            Text("Theo cách cũ \(mm(baseline)) mm · Hiện tại \(mm(estimate.arc)) mm")
-                .font(.footnote).monospacedDigit()
-        }
-        if let reference = session.references?[row.target] {
-            let error = estimate.arc-reference
-            let label = abs(error) < 0.005 ? "Trùng đến 0,01 mm" :
-                (error > 0 ? "Dư " : "Thiếu ") + mm(abs(error)) + " mm"
-            Text("Đối chứng \(mm(reference)) mm · \(label)")
-                .font(.subheadline.bold()).foregroundStyle(session.referenceNeedsReview(row.target) ? Paper.berry : Color(red:0.03,green:0.36,blue:0.29))
-                .accessibilityIdentifier("difference\(row.slot)")
-        }
-    }
-
-    private var trials: some View {
-        Section {
-            ForEach([0,1,4], id: \.self) { index in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(fingerNames[index]).font(.headline)
-                    Text(trialText(index))
-                    if let delta = session.spread(target: index) {
-                        Text("Dao động \(decimalMM(delta)) mm")
-                            .foregroundStyle(delta <= 0.500001 ? Color.nailMint : .yellow)
-                    } else { Text("Thiếu lượt căn").foregroundStyle(.yellow) }
-                }
-            }
-        } footer: { Text("Dao động là chênh lệch giữa lần lớn nhất và nhỏ nhất. Cần thước đối chứng để biết sai số.") }
-    }
-
-    private func trialText(_ index: Int) -> String {
-        session.rows.filter { $0.target == index }.map { $0.screen.map(decimalMM) ?? "Bỏ qua" }
-            .joined(separator: " · ") + " mm"
-    }
     private var summary: String {
+        let day = Paper.date(session.date) + " " + Paper.time(session.date)
         if session.mode.trial {
-            return ([session.mode.title] + [0,1,4].map { fingerNames[$0] + " · " + trialText($0) }).joined(separator: "\n")
+            return ([session.mode.title + " · " + day + " · mm"] + [0,1,4].map { finger in
+                let values = session.rows.filter { $0.target == finger }.map { $0.screen.map(decimalMM) ?? "–" }
+                return fingerNames[finger] + ": " + values.joined(separator:" | ")
+                    + " · dao động " + (session.spread(target:finger).map(decimalMM) ?? "–")
+            }).joined(separator:"\n")
         }
-        var lines = ["Cung móng ước tính • \(session.chartName) • Đệm \(mm(session.buffer)) mm", "Size thử nghiệm, cần đối chiếu phom thật."]
+        var lines = ["Sổ móng · " + day + " · mm"]
         for row in session.rows {
-            if row.target%5 == 0 { lines.append(setLabel(row.target/5)) }
-            let title = NailTarget.all[row.target].title
-            if let e = session.estimates[row.target] {
-                let flag = session.flags.contains(row.target) || e.boundary != nil ? " • Cần kiểm tra" : ""
-                let tip = nominal(row).map { " · Tip " + Paper.size($0) } ?? ""
-                lines.append("\(title) · \(decimalMM(e.arc)) mm · \(e.code.map { "Mã " + $0 } ?? "Ngoài bảng")\(tip)\(flag)")
-            } else { lines.append(title + " · Chưa đo") }
+            if row.target%5 == 0 {
+                let set = session.setLabel(row.target/5)
+                lines.append((row.target == 0 ? "Tay trái" : "Tay phải") + (set.isEmpty ? "" : " · " + set))
+            }
+            let name = fingerNames[row.target%5]
+            guard let e = session.estimates[row.target] else { lines.append(name + ": chưa đo"); continue }
+            var parts = ["ngang \(decimalMM(e.flat))","cung \(decimalMM(e.arc))"]
+            if let tip = tipWidth(row.target) { parts.append("tip \(Paper.plain(tip))") }
+            parts.append(e.code.map { "mã " + $0 } ?? "ngoài bảng")
+            if session.mark(row.slot) == .check, let issue = session.issues(row.slot).first { parts.append(issue.text.lowercased()) }
+            lines.append(name + ": " + parts.joined(separator:" | "))
         }
-        return lines.joined(separator: "\n")
+        return (lines + ["Ước tính theo \(session.chartName). Thử tip thật trước khi dán."]).joined(separator:"\n")
     }
+
     private func prepareExport() {
         let file = URL.temporaryDirectory.appendingPathComponent("Do-mong-\(session.id).csv")
         do {
-            try Data(("\u{FEFF}"+session.csv).utf8).write(to: file, options: [.atomic,.completeFileProtection])
+            try Data(("\u{FEFF}"+session.csv).utf8).write(to:file,options:[.atomic,.completeFileProtection])
             export = file
         } catch { export = nil; failed = true }
+    }
+}
+
+private struct TrialLine: View {
+    let name: String
+    let values: [String]
+    let last: String
+    let mark: FingerMark?
+    var body: some View {
+        HStack(spacing:8) {
+            Text(name).frame(maxWidth:.infinity,alignment:.leading)
+            ForEach(values.indices,id:\.self) { Text(values[$0]).frame(width:46,alignment:.trailing) }
+            HStack(spacing:5) {
+                if let mark {
+                    Image(systemName:mark.symbol).font(.caption).foregroundStyle(mark.color).accessibilityHidden(true)
+                }
+                Text(last)
+            }.frame(width:72,alignment:.trailing)
+        }
+        .fontDesign(.rounded).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+        .accessibilityElement(children:.combine)
+    }
+}
+
+/// Both hands side by side, thumb to little finger.
+private struct BothHands: View {
+    let session: SizingSession
+    let widths: [String:Double]
+    let open: ((Int) -> Void)?
+    @Environment(\.dynamicTypeSize) private var type
+    private var slots: [Int] { Array(session.mode.targets.indices) }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:0) {
+            if type < .xxLarge { mirrored } else { stacked }
+        }
+    }
+    private func tipWidth(_ target: Int) -> Double? { session.estimates[target]?.code.flatMap { widths[$0] } }
+    private func spoken(_ slot: Int) -> String {
+        line(slot).spoken + (session.mode.targets[slot] < 5 ? ", tay trái" : ", tay phải")
+    }
+    private func line(_ slot: Int) -> FingerLine {
+        let target = session.mode.targets[slot], e = session.estimates[target]
+        return FingerLine(finger:target%5,flat:e?.flat,arc:e?.arc,tip:tipWidth(target),code:e?.code,mark:session.mark(slot))
+    }
+
+    private var mirrored: some View {
+        let scale = max(widths.values.max() ?? 17,session.estimates.values.map(\.arc).max() ?? 0)
+        return VStack(spacing:0) {
+            HStack(alignment:.top) {
+                title(0)
+                Spacer(minLength:8)
+                title(1)
+            }.padding(.vertical,5)
+            HStack(spacing:5) {
+                swatch(filled:true); Text("Cung, mm")
+                swatch(filled:false).padding(.leading,8); Text("Tip theo mã")
+            }.font(.caption2.weight(.semibold)).foregroundStyle(Paper.muted).padding(.bottom,5).accessibilityHidden(true)
+            ForEach(0..<5,id:\.self) { finger in
+                Divider()
+                HStack(spacing:5) {
+                    half(finger,left:true,scale)
+                    Text(fingerNames[finger]).font(.footnote.bold()).fontDesign(.rounded)
+                        .lineLimit(1).minimumScaleFactor(0.7).frame(width:43)
+                    half(finger+5,left:false,scale)
+                }
+            }
+        }
+    }
+    private func title(_ side: Int) -> some View {
+        VStack(alignment:side == 0 ? .leading : .trailing,spacing:1) {
+            Text(side == 0 ? "Tay trái" : "Tay phải").font(.system(.title3,design:.serif,weight:.bold))
+            Text(session.setLabel(side)).font(.caption.weight(.semibold)).foregroundStyle(Paper.berry)
+        }.lineLimit(1).minimumScaleFactor(0.7)
+    }
+    private func swatch(filled: Bool) -> some View {
+        RoundedRectangle(cornerRadius:2.5).fill(filled ? Paper.rose : Color.clear)
+            .overlay(RoundedRectangle(cornerRadius:2.5).stroke(filled ? Color.clear : Paper.berry,lineWidth:1.25))
+            .frame(width:16,height:8)
+    }
+    private func half(_ slot: Int, left: Bool, _ scale: Double) -> some View {
+        let target = session.mode.targets[slot], e = session.estimates[target]
+        return link(slot) {
+            HandHalf(left:left,arc:e?.arc,tip:tipWidth(target),code:e?.code,mark:session.mark(slot),scale:scale)
+        }
+    }
+    // A shared picture shows the same lines without controls.
+    @ViewBuilder private func link(_ slot: Int, @ViewBuilder content: () -> some View) -> some View {
+        if let open {
+            let view = content()
+            Button { open(slot) } label: { view }
+                .buttonStyle(.plain).accessibilityLabel(spoken(slot)).accessibilityIdentifier("finger\(slot)")
+        } else { content() }
+    }
+
+    // Large type gives every finger its own line.
+    private var stacked: some View {
+        ForEach(slots,id:\.self) { slot in
+            if slot%5 == 0 { title(slot/5).padding(.vertical,6) }
+            Divider()
+            link(slot) { line(slot) }
+        }
+    }
+}
+
+/// Everything known about one finger, a name and a number per line.
+private struct FingerDetails: View {
+    let session: SizingSession
+    let item: Alignment
+    let tip: Double?
+    let rise: (Arch) -> Double
+    let edit: (() -> Void)?
+    let scan: (() -> Void)?
+    let compare: (() -> Void)?
+    let choose: ((Arch) -> Void)?
+    @Environment(\.dynamicTypeSize) private var type
+    private struct Fact { let name, value: String; var id = ""; var color = Paper.ink }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:9) {
+            if let e = session.estimates[item.target] {
+                VStack(spacing:0) { bars(e) }
+                Divider()
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:16),count:type < .xxLarge ? 2 : 1),spacing:3) {
+                    ForEach(facts(e),id:\.name) { fact in
+                        HStack(spacing:6) {
+                            Text(fact.name).fontWeight(.medium).foregroundStyle(Paper.muted)
+                            Spacer(minLength:0)
+                            Text(fact.value).fontWeight(.bold).foregroundStyle(fact.color).accessibilityIdentifier(fact.id)
+                        }.lineLimit(1).minimumScaleFactor(0.65).frame(minHeight:23)
+                    }
+                }.font(.footnote)
+            }
+            VStack(alignment:.leading,spacing:4) {
+                if session.settled(item.slot) {
+                    Label("\(session.agreeing(item.slot).count) lượt khớp · lấy trung bình",systemImage:FingerMark.settled.symbol)
+                        .foregroundStyle(Paper.green)
+                }
+                ForEach(session.issues(item.slot).map(\.text),id:\.self) { text in
+                    Label(text,systemImage:FingerMark.check.symbol).foregroundStyle(Paper.amber)
+                }
+            }.font(.footnote.bold())
+            if let choose, session.estimates[item.target] != nil {
+                ArchStrip(selection:session.profiles?[item.target] == nil ? session.arches[item.target] : nil,
+                          id:"arch\(item.slot)",rise:rise,choose:choose)
+            }
+            buttons
+        }
+        .fontDesign(.rounded).monospacedDigit()
+        .padding(11).background(Color.petal.opacity(0.2),in:RoundedRectangle(cornerRadius:15,style:.continuous))
+        .padding(.bottom,10)
+    }
+
+    @ViewBuilder private func bars(_ e: NailSizingEngine.Estimate) -> some View {
+        let screen = e.opening ?? item.screen ?? 0
+        let scale = max(18,screen,e.arc+session.buffer)
+        // A mean of readings can fall between two tenths.
+        let tenth = abs(screen*10-(screen*10).rounded()) < 0.001
+        LengthBar(name:"Trên kính",value:screen,text:tenth ? decimalMM(screen) : mm(screen),scale:scale)
+        LengthBar(name:"Ngang",value:e.flat,text:mm(e.flat),scale:scale)
+        LengthBar(name:"Cung",value:e.arc,text:mm(e.arc),style:.main,scale:scale)
+        LengthBar(name:"Cung + đệm",value:e.arc,text:mm(e.arc+session.buffer),style:.main,extra:session.buffer,scale:scale)
+        if let code = e.code, let tip {
+            LengthBar(name:"Tip mã \(code)",value:tip,text:Paper.plain(tip),style:.tip,scale:scale)
+        }
+    }
+
+    private func facts(_ e: NailSizingEngine.Estimate) -> [Fact] {
+        var list = [Fact]()
+        let readings = session.readings(item.slot)
+        let alpha = session.profiles?[item.target]
+        if readings.count > 1 {
+            list.append(Fact(name:"Lượt đo",value:readings.suffix(3).compactMap(\.screen).map(decimalMM).joined(separator:" · ")))
+        }
+        if let guess = readings.first?.suggestedOpening { list.append(Fact(name:"AI mở sẵn",value:decimalMM(guess))) }
+        list.append(Fact(name:"Vòm",value:alpha.map { "Ảnh " + mm($0) } ?? session.arches[item.target].short))
+        if let eye = item.eye, eye.origin != .manualDefault {
+            list.append(Fact(name:"Mắt",value:eye.short,color:eye.origin == .fallback ? Paper.amber : Paper.ink))
+        }
+        if let baseline = e.baselineArc, alpha != nil || item.eye?.origin == .camera || item.eye?.origin == .simulation {
+            list.append(Fact(name:"Cách cũ",value:mm(baseline)))
+        }
+        if let reference = session.references?[item.target] {
+            list.append(Fact(name:"Đối chứng",value:mm(reference)))
+            list.append(Fact(name:"Lệch",value:Paper.signed(e.arc-reference),id:"difference\(item.slot)",
+                             color:session.referenceNeedsReview(item.target) ? Paper.amber : Paper.green))
+        }
+        return list
+    }
+
+    private var buttons: some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:7)) : AnyLayout(HStackLayout(spacing:7))
+        let measured = session.estimates[item.target] != nil
+        return layout {
+            if let edit { button("Đo lại","arrow.counterclockwise","redo",edit) }
+            if measured, let scan { button("Đo vòm","camera","profile",scan) }
+            if measured, let compare { button("Đối chứng","ruler","reference",compare) }
+        }
+    }
+    private func button(_ title: String, _ symbol: String, _ id: String, _ run: @escaping () -> Void) -> some View {
+        Button(action:run) {
+            Label(title,systemImage:symbol).font(.footnote.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal,4).frame(maxWidth:.infinity,minHeight:44)
+                .background(.white,in:RoundedRectangle(cornerRadius:13,style:.continuous)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundStyle(Paper.berry)
+        .accessibilityLabel(title + " " + NailTarget.all[item.target].title.lowercased())
+        .accessibilityIdentifier(id + "\(item.slot)")
+    }
+}
+
+// MARK: Records
+
+/// A stored record. Its curve and reference can still change while the rules are the same.
+private struct SizingRecord: View {
+    @State var session: SizingSession
+    let engine: NailSizingEngine?
+    let changed: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var failed = false
+
+    var body: some View {
+        let live = session.mode.trial ? nil : engine.flatMap { session.current($0) ? $0 : nil }
+        SizingResults(session:session,engine:engine,
+                      change:live.map { rules in { arch, target in update { $0.choose(arch,target:target,engine:rules) } } },
+                      profile:live.map { rules in { target, alpha in update { $0.applyProfile(alpha,target:target,engine:rules) } } },
+                      setReference:session.mode.trial ? nil : { target, value in update { $0.setReference(value,target:target) } },
+                      remove:{
+                          do { try SizingStore().delete(session.id) } catch { return false }
+                          dismiss()
+                          changed()
+                          return true
+                      })
+            .alert("Không thể ghi tệp",isPresented:$failed) {
+                Button("Đóng") {}
+            } message: { Text("Thay đổi chưa được lưu. Hồ sơ cũ vẫn được giữ nguyên.") }
+    }
+    private func update(_ edit: (inout SizingSession) -> Void) {
+        var next = session
+        edit(&next)
+        do {
+            try SizingStore().save(next)
+            session = next
+            changed()
+        } catch { failed = true }
     }
 }
 
@@ -335,60 +639,106 @@ struct SizingHistory: View {
     @State private var archives = [ArchivedMeasurement]()
     @State private var archiveFailed = false
     @State private var failed = false
+    @State private var deleting: SizingSession?
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing:18) {
-                BookCover(caption:"\(records.count + archives.count) hồ sơ")
-                ForEach(records) { item in
-                    NavigationLink {
-                        SizingResults(session:item,saved:.constant(true),engine:engine)
-                            .navigationTitle("Hồ sơ móng").navigationBarTitleDisplayMode(.inline)
-                    } label: {
-                        JournalPreview(session:item,widths:item.widths(matching:engine))
-                    }.buttonStyle(.plain).accessibilityIdentifier("openRecord")
-                }
-                if !archives.isEmpty {
-                    Section("Hồ sơ ảnh cũ · Chỉ xem") {
-                        ForEach(archives) { item in
-                            NavigationLink {
-                                List {
-                                    if item.simulated { Text("Dữ liệu mô phỏng").foregroundStyle(.yellow) }
-                                    Text(item.chart)
-                                    if let set = item.set { Text("Bộ \(set)") }
-                                    if let shade = item.shade { Text("Màu \(shade)") }
-                                    ForEach(item.rows, id: \.finger) { row in
-                                        VStack(alignment: .leading) {
-                                            Text("\(fingerNames[row.finger]) · \(row.code.map { "Mã " + $0 } ?? "Ngoài bảng")")
-                                                .font(.headline)
-                                            Text("Ngang \(decimalMM(row.flat)) mm · Cung \(decimalMM(row.arc)) mm")
-                                            if row.review { Text("Cần xem lại").foregroundStyle(.yellow) }
-                                        }
-                                    }
-                                }.navigationTitle(item.left ? "Tay trái" : "Tay phải")
-                            } label: {
-                                Text(item.left ? "Tay trái" : "Tay phải")
-                                Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.caption)
-                            }
+                LazyVStack(spacing:16) {
+                    BookCover(caption:"\(records.count + archives.count) hồ sơ",slim:true)
+                    ForEach(records) { item in
+                        NavigationLink {
+                            SizingRecord(session:item,engine:engine,changed:reload)
+                        } label: { card(item) }
+                        .buttonStyle(.plain).accessibilityIdentifier("openRecord")
+                        .contextMenu {
+                            Button(role:.destructive) { deleting = item } label: { Label("Xóa hồ sơ",systemImage:"trash") }
                         }
                     }
-                }
-                if archiveFailed { Text("Không đọc được hồ sơ ảnh cũ. Dữ liệu vẫn được giữ lại.") }
-                if failed && (!archives.isEmpty || archiveFailed) { Text("Không đọc được hồ sơ đo trên màn hình.") }
+                    if !archives.isEmpty {
+                        Section {
+                            ForEach(archives) { item in
+                                NavigationLink { archive(item) } label: { card(item) }.buttonStyle(.plain)
+                            }
+                        } header: {
+                            Text("Hồ sơ ảnh cũ · Chỉ xem").font(.footnote.weight(.semibold)).foregroundStyle(Color.petal)
+                                .frame(maxWidth:.infinity,alignment:.leading).padding(.top,6)
+                        }
+                    }
+                    if archiveFailed { Text("Không đọc được hồ sơ ảnh cũ. Dữ liệu vẫn được giữ lại.") }
+                    if failed && (!records.isEmpty || !archives.isEmpty || archiveFailed) { Text("Không đọc được hồ sơ đo trên màn hình.") }
                 }.frame(maxWidth:490).padding(16).frame(maxWidth:.infinity)
             }.background(StudioBackground())
             .overlay {
                 if records.isEmpty && archives.isEmpty && !archiveFailed {
                     ContentUnavailableView(failed ? "Không đọc được hồ sơ" : "Chưa lưu lượt đo nào",
-                                           systemImage: "tray", description: Text("Mở Đo bằng camera để xem lịch sử quét."))
+                                           systemImage:"tray",description:Text("Mở Đo bằng camera để xem lịch sử quét."))
                 }
             }
             .navigationTitle("Sổ móng của tôi").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Đóng") { dismiss() } }
+            .confirmationDialog("Xóa hồ sơ này?",isPresented:Binding(get:{ deleting != nil },set:{ if !$0 { deleting = nil } }),
+                                titleVisibility:.visible,presenting:deleting) { item in
+                Button("Xóa",role:.destructive) {
+                    do { try SizingStore().delete(item.id); reload() } catch { failed = true }
+                }
+            }
             .onAppear {
-                do { records = try SizingStore().load() } catch { failed = true }
+                reload()
                 do { archives = try ArchivedMeasurement.load() } catch { archiveFailed = true }
             }
         }
+    }
+
+    private func reload() {
+        do { records = try SizingStore().load(); failed = false } catch { failed = true }
+    }
+
+    private func card(_ item: SizingSession) -> some View {
+        if item.mode.trial {
+            return RecordCard(date:item.date,note:"Thử " + item.mode.title,fingers:[0,1,4],
+                              lines:[RecordCard.Line(name:"Lệch",cells:[0,1,4].map { finger in
+                                  RecordCard.Cell(code:nil,figure:item.spread(target:finger))
+                              })],coded:false)
+        }
+        let hands = [0,1].filter { hand in item.mode.targets.contains { $0/5 == hand } }
+        return RecordCard(date:item.date,note:hands.count == 1 ? item.setLabel(hands[0]) : "",fingers:Array(0..<5),
+                          lines:hands.map { hand in
+                              RecordCard.Line(name:hand == 0 ? "Trái" : "Phải",cells:(0..<5).map { finger in
+                                  let e = item.estimates[hand*5+finger]
+                                  return RecordCard.Cell(code:e?.code,figure:e?.arc)
+                              })
+                          })
+    }
+
+    private func card(_ item: ArchivedMeasurement) -> some View {
+        RecordCard(date:item.date,note:item.simulated ? "Mô phỏng" : (item.set.map { "Bộ " + $0 } ?? ""),fingers:item.rows.map(\.finger),
+                   lines:[RecordCard.Line(name:item.left ? "Trái" : "Phải",cells:item.rows.map { row in
+                       RecordCard.Cell(code:row.code,figure:row.arc)
+                   })])
+    }
+
+    private func archive(_ item: ArchivedMeasurement) -> some View {
+        ScrollView {
+            VStack(spacing:12) {
+                BookCover(caption:Paper.date(item.date) + " · " + Paper.time(item.date),slim:true)
+                JournalPaper {
+                    HStack(alignment:.firstTextBaseline,spacing:7) {
+                        Text(item.left ? "Tay trái" : "Tay phải").font(.system(.title2,design:.serif,weight:.bold))
+                        Text("mm").font(.footnote).foregroundStyle(Paper.muted)
+                        Spacer(minLength:4)
+                        Text(item.set.map { "Bộ " + $0 } ?? "").font(.footnote.weight(.semibold)).foregroundStyle(Paper.berry)
+                    }.padding(.vertical,5)
+                    FingerHead(chevron:false)
+                    ForEach(item.rows,id:\.finger) { row in
+                        Divider()
+                        FingerLine(finger:row.finger,flat:row.flat,arc:row.arc,tip:nil,code:row.code,mark:row.review ? .check : nil)
+                    }
+                    Divider()
+                    Text(([item.chart] + (item.shade.map { ["Màu " + $0] } ?? []) + (item.simulated ? ["Dữ liệu mô phỏng"] : [])).joined(separator:" · "))
+                        .font(.caption).foregroundStyle(Paper.muted).padding(.top,9).padding(.bottom,3)
+                }
+            }.frame(maxWidth:490).padding(16).frame(maxWidth:.infinity)
+        }.background(StudioBackground()).navigationTitle("Hồ sơ ảnh cũ").navigationBarTitleDisplayMode(.inline)
     }
 }

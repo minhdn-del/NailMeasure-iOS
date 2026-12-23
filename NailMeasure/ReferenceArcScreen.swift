@@ -40,13 +40,13 @@ struct ReferenceArcScreen: View {
 }
 
 extension EyeReading {
-    var label: String {
-        let value = Int(mm.rounded())
+    var short: String {
+        let value = "\(Int(mm.rounded()))"
         switch origin {
-        case .camera: return "Mắt ≈ \(value) mm" + (customIPD == true ? " · PD riêng" : "")
-        case .manualDefault: return "Mặc định \(value) mm"
-        case .fallback: return "Dự phòng \(value) mm"
-        case .simulation: return "Mô phỏng \(value) mm"
+        case .camera: return "≈ " + value + (customIPD == true ? " · PD riêng" : "")
+        case .manualDefault: return value
+        case .fallback: return value + " dự phòng"
+        case .simulation: return value + " mô phỏng"
         }
     }
 }

@@ -23,6 +23,23 @@ func screenChecks() throws {
                 check(equal(after.center + sign * after.half, before), "opposite edge stays fixed")
                 check((5...22).contains(fit.width) && abs(fit.shift) <= 8, "fit remains recordable")
             }
+            let zone = guide.pull(first: first)
+            check(zone.contains(guide.pad(first: first)) && !zone.contains(contact), "pull area holds its pad and spares the fingertip")
+            check(!zone.intersects(guide.pull(first: !first)), "each half of the glass pulls one edge")
+        }
+    }
+    for size in [CGSize(width: 375, height: 301), CGSize(width: 402, height: 466)] {
+        for (target, sideways) in [(1, false), (0, true), (5, true)] {
+            let guide = Placement(size: size, unit: 6.4, widthMM: 11, shiftMM: 0, target: target, sideways: sideways)
+            for first in [true, false] {
+                let zone = guide.pull(first: first), pad = guide.pad(first: first)
+                check(CGRect(origin: .zero, size: size).contains(zone), "pull area stays on the glass")
+                check(zone.contains(CGPoint(x: pad.x - 30, y: pad.y - 30)) && zone.contains(CGPoint(x: pad.x + 30, y: pad.y + 30)),
+                      "whole pad responds")
+                let corners = [CGPoint(x: zone.minX, y: zone.minY), CGPoint(x: zone.maxX, y: zone.maxY),
+                               CGPoint(x: zone.midX, y: zone.midY)]
+                check(corners.allSatisfy { guide.suggestedShift(at: $0) == nil }, "a pull never reads as a resting fingertip")
+            }
         }
     }
     check(EdgeFit(width: 11, shift: 0).moving(first: true, sideways: false, travelMM: 0.11)
@@ -64,6 +81,7 @@ func screenChecks() throws {
     let different = try historical()
     check(different.widths(matching:engine).isEmpty,"unknown archived chart never receives a guessed size")
     try personalFitChecks(engine, display, zoom)
+    try secondLookChecks(engine, display, zoom)
     let broken = String(decoding: json, as: UTF8.self).replacingOccurrences(of: "330", with: "0")
     check((try? NailSizingEngine.load(Data(broken.utf8))) == nil, "reject invalid rules")
     for (i,arch) in Arch.allCases.enumerated() {
@@ -83,6 +101,13 @@ func screenChecks() throws {
     check(equal(NailSizingEngine.curvatureFactor(height: 5, chord: 10)!, .pi/2), "semicircle")
     check(NailSizingEngine.curvatureFactor(height: 2, chord: 10) == NailSizingEngine.curvatureFactor(height: 4, chord: 20), "scale invariant")
     check(NailSizingEngine.curvatureFactor(height: 2, chord: 0) == nil, "reject empty chord")
+    for finger in 0..<5 {
+        for arch in Arch.allCases {
+            let drawn = NailSizingEngine.curvatureFactor(height: engine.rise(arch, finger: finger), chord: 1)!
+            check(equal(drawn, engine.fingers[finger].factor * engine.curvature[arch.rawValue]!), "drawn curve matches the calculated one")
+        }
+    }
+    check(abs(engine.rise(.flat, finger: 2) - 0.179) < 0.001 && abs(engine.rise(.high, finger: 2) - 0.288) < 0.001, "proportions of the drawings")
     check(engine.chart.size(arc: 11.75) == "5" && engine.chart.size(arc: 11.7501) == "4", "threshold without premature rounding")
     check(engine.chart.size(arc: 16.751) == nil, "no undersized fallback")
     for (name,codes) in engine.chart.sets {
@@ -133,6 +158,97 @@ func screenChecks() throws {
     let rejected = (try? store.save(s)) == nil
     let unchanged = try Data(contentsOf: file)
     check(rejected && unchanged == bad, "never overwrite unreadable file")
+}
+
+// A check is averaged with the reading it confirms. A plain new measurement still replaces it.
+private func secondLookChecks(_ engine: NailSizingEngine, _ display: PhysicalDisplay, _ zoom: PhysicalDisplay) throws {
+    func arc(_ width: Double, _ finger: Int) -> Double { engine.estimate(screen: width, finger: finger, arch: .normal)!.arc }
+    var s = SizingSession(mode: .left, display: display, engine: engine)
+    func add(_ slot: Int, _ width: Double?, check: Bool = false, suggestion: Double? = nil, eye: EyeReading? = nil) {
+        s.record(slot: slot, width: width, shift: 0, sideways: false, elapsed: 2, engine: engine, eye: eye,
+                 suggestion: suggestion, check: check)
+    }
+    add(0, 14, check: true)
+    check(s.attempts.isEmpty, "nothing to check before a first reading")
+    add(0, 14)
+    check(s.next == 1 && s.measured == 1 && !s.complete && s.consistent && !s.valid, "unfinished run is consistent")
+    check(s.issues(0) == [.boundary("2")] && s.unsettled == [0], "one tick from another code asks for a second look")
+    check(s.checkOpening(0, engine: engine) == 14.8 && s.checkOpening(1, engine: engine) == nil, "check opens away from the reading")
+    add(0, 14.2, check: true, suggestion: 14.8)
+    check(equal(s.estimates[0]!.arc, arc(14.1, 0)) && s.settled(0) && s.unsettled.isEmpty, "two close readings are averaged")
+    check(s.readings(0).map(\.screen) == [14, 14.2] && s.latest(0)?.screen == 14.2, "both readings stay in the record")
+    check(s.checkOpening(0, engine: engine) == 13.4, "the next look closes in from the other side")
+    add(0, 14.9, check: true)
+    check(equal(s.estimates[0]!.arc, arc(14.9, 0)) && !s.settled(0) && s.unsettled == [0], "a far reading stands alone and asks again")
+    if case .readings(let gap)? = s.issues(0).first { check(equal(gap, 0.7), "gap between the last two readings") }
+    else { check(false, "disagreement comes first") }
+    add(0, 14.8, check: true)
+    check(equal(s.estimates[0]!.arc, arc(14.85, 0)) && s.settled(0), "two of four agree with the newest")
+    add(0, nil, check: true)
+    check(s.latest(0)?.screen == 14.8, "skipping a check keeps the reading")
+    add(0, 14.4)
+    check(s.estimates[0]?.arc == arc(14.4, 0) && s.readings(0).count == 1, "measuring again starts over")
+    add(1, 11)
+    check(s.issues(1).isEmpty && s.unsettled.isEmpty, "a clear size needs no second look")
+    add(1, 10.5, check: true)
+    check(equal(s.estimates[1]!.arc, arc(10.75, 1)), "half a millimetre still agrees")
+    add(2, 15.5)
+    check(s.issues(0).first == .thumb && s.issues(2).first == .thumb && s.issues(2).contains(.outside), "reasons name the odd pair")
+    add(2, nil)
+    check(s.issues(2) == [.missing] && !s.unsettled.contains(2) && s.measured == 2, "skipped finger is missing, not doubtful")
+    add(3, 9.5)
+    add(4, 9.6)
+    check(s.issues(4).first == .pinky && s.complete && s.valid && s.next == nil, "pinky wider than ring")
+    let lines = s.csv.components(separatedBy: "\r\n")
+    check(lines[0].hasSuffix("personal_pd,check,readings") && lines[2].hasSuffix("\"true\",\"\""), "CSV marks a check")
+    check(lines.contains { $0.contains("\"10.5000\",\"true\"") && $0.hasSuffix("\"true\",\"2\"") }, "CSV counts the readings behind a size")
+
+    // The same nail looks wider on glass from a closer eye. Compare like with like.
+    var near = SizingSession(mode: .right, display: display, engine: engine)
+    near.record(slot: 1, width: 11.5, shift: 0, sideways: false, elapsed: 1, engine: engine, eye: EyeReading(mm: 250, origin: .camera))
+    near.record(slot: 1, width: 11.3, shift: 0, sideways: false, elapsed: 1, engine: engine, eye: EyeReading(mm: 400, origin: .camera), check: true)
+    check(equal(near.estimates[6]!.flat, (11.5*239/250 + 11.3*389/400)/2), "average at a common viewing distance")
+    let twoHands = NailSizingEngine.doubts([1: 10, 6: 12.5])
+    check(twoHands == [1: [.hands(2.5)], 6: [.hands(2.5)]], "difference between hands")
+
+    // Lessons survive a pause. A width accepted as proposed is not a lesson.
+    var run = SizingSession(mode: .both, display: display, engine: engine)
+    run.record(slot: 0, width: 14.4, shift: 0, sideways: false, elapsed: 1, engine: engine)
+    run.record(slot: 1, width: 11.2, shift: 0, sideways: false, elapsed: 1, engine: engine, suggestion: 11.2)
+    run.record(slot: 2, width: 12, shift: 0, sideways: false, elapsed: 1, engine: engine, suggestion: 11.8)
+    check(run.lessons == [PersonalFit.Sample(target: 0, width: 14.4), PersonalFit.Sample(target: 2, width: 12)], "lessons after a pause")
+
+    let draft = SizingDraft(file: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    defer { draft.clear() }
+    check(draft.load(display: display, engine: engine) == nil, "no draft at first")
+    try draft.save(run)
+    let resumed = draft.load(display: display, engine: engine)
+    check(resumed?.id == run.id && resumed?.next == 3 && resumed?.csv == run.csv, "resume exactly where the run stopped")
+    check(draft.load(display: zoom, engine: engine) == nil, "never resume on another ruler")
+    try draft.save(s)
+    check(draft.load(display: display, engine: engine)?.id == run.id, "a finished run is a record, not a draft")
+    draft.clear()
+    check(draft.load(display: display, engine: engine) == nil, "draft cleared")
+
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let store = SizingStore(file: file)
+    try store.save(s)
+    var second = SizingSession(mode: .right, display: display, engine: engine)
+    for slot in 0..<5 { second.record(slot: slot, width: 11, shift: 0, sideways: false, elapsed: 1, engine: engine) }
+    try store.save(second)
+    s.applyProfile(0.2, target: 3, engine: engine)
+    let photographed = s.estimates[3]?.arc
+    s.choose(.high, engine: engine)
+    check(s.estimates[3]?.arc == photographed && equal(s.estimates[4]!.arc, arc(9.6, 4)*1.06), "general choice keeps a photographed curve")
+    add(3, 9.7)
+    check(s.profiles?[3] == 0.2, "a corrected width keeps the photographed curve")
+    try store.save(s)
+    let listed = try store.load()
+    check(listed.map(\.id) == [second.id, s.id] && listed[1].profiles?[3] == 0.2, "an updated record keeps its place")
+    try store.delete(second.id)
+    let left = try store.load()
+    check(left.map(\.id) == [s.id], "delete one record only")
 }
 
 private func personalFitChecks(_ engine: NailSizingEngine, _ display: PhysicalDisplay, _ zoom: PhysicalDisplay) throws {

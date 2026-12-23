@@ -20,13 +20,13 @@ struct ScanResults: View {
                     Label("Đã lưu \(count)/\(route.targets.count) móng",
                           systemImage: count == route.targets.count ? "checkmark.circle.fill" : "hand.raised")
                         .font(.headline).foregroundStyle(Color.nailMint)
-                    Text("Ngang thẳng × dài (mm). Chưa tính độ cong. Hãy thử độ vừa trước khi chọn móng giả.")
+                    Text("Ngang thẳng và dài, mm · Chưa tính độ cong")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 ForEach(0..<2,id:\.self) { side in
                     let targets = route.targets.filter { $0.hand == side }
                     if !targets.isEmpty {
-                        Section(side == 0 ? "Tay trái" : "Tay phải") {
+                        Section {
                             ForEach(targets) { target in
                                 if let entry = record(target) {
                                     Menu {
@@ -37,16 +37,9 @@ struct ScanResults: View {
                                             Label("Quét lại",systemImage:"arrow.clockwise")
                                         }
                                     } label: {
-                                        ViewThatFits(in:.horizontal) {
-                                            HStack {
-                                                Text(fingerNames[target.finger])
-                                                Spacer()
-                                                values(entry)
-                                            }
-                                            VStack(alignment:.leading) {
-                                                Text(fingerNames[target.finger])
-                                                values(entry)
-                                            }
+                                        HStack(spacing:10) {
+                                            ScanLine(name:fingerNames[target.finger],width:mm(entry.width),length:mm(entry.length))
+                                            Image(systemName:"ellipsis.circle").foregroundStyle(Color.nailMint)
                                         }
                                         .frame(minHeight:44).foregroundStyle(.white)
                                     }
@@ -64,6 +57,11 @@ struct ScanResults: View {
                                     }
                                 }
                             }
+                        } header: {
+                            HStack(spacing:10) {
+                                ScanLine(name:side == 0 ? "Tay trái" : "Tay phải",width:"Ngang",length:"Dài",strong:false)
+                                Image(systemName:"ellipsis.circle").hidden()
+                            }.textCase(nil)
                         }
                     }
                 }
@@ -73,13 +71,6 @@ struct ScanResults: View {
             .toolbar { Button("Xong",action:close) }
             .sheet(item:$referenceEntry) { item in ReferenceForm(log:log,entry:item) }
             .sheet(isPresented:$history) { History(log:log) }
-        }
-    }
-
-    private func values(_ entry: Entry) -> some View {
-        HStack(spacing:10) {
-            Text("\(mm(entry.width)) × \(mm(entry.length))").monospacedDigit()
-            Image(systemName:"ellipsis.circle").foregroundStyle(Color.nailMint)
         }
     }
 }

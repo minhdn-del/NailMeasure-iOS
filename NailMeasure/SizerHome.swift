@@ -54,6 +54,8 @@ private struct StudioCover: View {
 struct SizerHome: View {
     @StateObject private var service = PhysicalDisplayService()
     @State private var session: SizingSession?
+    // A session that stopped halfway on this same ruler.
+    @State private var draft: SizingSession?
     @State private var camera = false
     @AppStorage("studio.haptics") private var haptics = true
     @State private var history = false
@@ -64,6 +66,7 @@ struct SizerHome: View {
     @State private var pendingTrial: SizingMode?
     @AppStorage("screen.useEyes") private var useEyes = false
     @AppStorage("screen.bright") private var bright = true
+    @AppStorage("screen.arch") private var archChoice = ""
     @AppStorage("screen.ai.enabled") private var assisted = true
     @AppStorage("screen.ai.remember") private var remember = false
     @AppStorage("screen.ai.profile") private var profileData = Data()
@@ -89,9 +92,8 @@ struct SizerHome: View {
                         if service.engine == nil || service.catalog == nil {
                             Text("Thiếu dữ liệu thước. Cần cài lại ứng dụng.").foregroundStyle(.orange)
                         } else if service.display?.pointsPerMM != nil {
-                            Button { begin(.both) } label: {
-                                HStack { Text("Đo cả hai tay"); Image(systemName: "arrow.right") }
-                            }.buttonStyle(StudioButton()).accessibilityIdentifier("startBoth")
+                            if let draft { resume(draft) }
+                            startBoth
                             HStack(spacing: 12) {
                                 ForEach([SizingMode.left,.right], id: \.self) { mode in
                                     Button { begin(mode) } label: {
@@ -197,14 +199,45 @@ struct SizerHome: View {
             .sheet(isPresented: Binding(get: { calibrate && !options }, set: { if !$0 { calibrate = false } })) { calibration }
             .sheet(isPresented: $history) { SizingHistory(engine:service.engine) }
             .fullScreenCover(isPresented: $camera) { MeasureHome() }
-            .fullScreenCover(item: $session) { run in
+            .fullScreenCover(item: $session, onDismiss: findDraft) { run in
                 if let engine = service.engine {
                     SizingFlow(service: service, engine: engine, session: run)
                 }
             }
+            .onChange(of: service.display, initial: true) { _, _ in findDraft() }
         }
         .background(ScreenReader(service: service))
         .preferredColorScheme(.dark).tint(.nailMint)
+    }
+
+    @ViewBuilder private var startBoth: some View {
+        let button = Button { begin(.both) } label: {
+            HStack { Text("Đo cả hai tay"); Image(systemName: "arrow.right") }
+                .font(.headline).frame(maxWidth: .infinity, minHeight: draft == nil ? nil : 48)
+                .background(Color.petal.opacity(draft == nil ? 0 : 0.09), in: Capsule())
+                .overlay { if draft != nil { Capsule().stroke(Color.petal.opacity(0.24)) } }
+        }.accessibilityIdentifier("startBoth")
+        // Going on with a session in progress comes first.
+        if draft == nil { button.buttonStyle(StudioButton()) } else { button.buttonStyle(.plain) }
+    }
+
+    private func resume(_ run: SizingSession) -> some View {
+        HStack(spacing: 10) {
+            Button { open(run) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill").font(.subheadline)
+                    Text("Đo tiếp · \(run.mode.title)")
+                    Text("\(run.rows.count)/\(run.mode.targets.count)").monospacedDigit().opacity(0.66)
+                }.lineLimit(1).minimumScaleFactor(0.7)
+            }.buttonStyle(StudioButton()).accessibilityIdentifier("resumeDraft")
+            Button {
+                SizingDraft().clear()
+                draft = nil
+            } label: {
+                Image(systemName: "xmark").font(.headline).frame(width: 56, height: 56)
+                    .background(.white.opacity(0.08), in: Circle())
+            }.buttonStyle(.plain).accessibilityLabel("Bỏ lượt đang dở").accessibilityIdentifier("discardDraft")
+        }
     }
 
     @ViewBuilder private var calibration: some View {
@@ -213,7 +246,17 @@ struct SizerHome: View {
 
     private func begin(_ mode: SizingMode) {
         guard let d = service.display, d.pointsPerMM != nil, let engine = service.engine else { return }
+        var run = SizingSession(mode: mode, display: d, engine: engine)
+        // The curve belongs to the person, so it is asked once and can change on every record.
+        if let arch = Arch(rawValue: archChoice) { run.choose(arch, engine: engine) }
+        open(run)
+    }
+    private func open(_ run: SizingSession) {
         if haptics { UISelectionFeedbackGenerator().selectionChanged() }
-        session = SizingSession(mode: mode, display: d, engine: engine)
+        session = run
+    }
+    private func findDraft() {
+        guard let display = service.display, let engine = service.engine else { draft = nil; return }
+        draft = SizingDraft().load(display: display, engine: engine)
     }
 }

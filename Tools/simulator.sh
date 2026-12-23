@@ -9,6 +9,8 @@ case "$suite" in
     -only-testing:NailMeasureUITests/ScreenSizingTests/testMeasureAndReopen
     -only-testing:NailMeasureUITests/ScreenSizingTests/testHandsStayUpright
     -only-testing:NailMeasureUITests/ScreenSizingTests/testPersonalFit
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testSecondLook
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testPauseAndResume
   ) ;;
   optics) tests=(
     -only-testing:NailMeasureUITests/ScreenSizingTests/testPhaseTwo
@@ -30,6 +32,37 @@ timing() {
     printf '| %s | %s s |\n' "$1" "$duration" >> "$GITHUB_STEP_SUMMARY"
   fi
 }
+results="$RUNNER_TEMP/Sizing.xcresult"
+export_attachments() {
+  if [ -d "$results" ]; then
+    xcrun xcresulttool export attachments --path "$results" --output-path "$RUNNER_TEMP/captures" || return
+    python3 - "$RUNNER_TEMP/captures" <<'PY'
+import json, pathlib, shutil, sys
+root = pathlib.Path(sys.argv[1])
+for test in json.loads((root/'manifest.json').read_text()):
+    for entry in test['attachments']:
+        name = entry.get('suggestedHumanReadableName', '')
+        for scene in ['ruler', 'centered', 'adjusted', 'learn', 'prediction', 'doubt', 'arch', 'results', 'details', 'tipchart', 'journal', 'record', 'second-look', 'settled', 'resume', 'both', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'studio', 'choose-left', 'choose-right', 'camera-menu', 'profile-start']:
+            if 'sizer-' + scene in name:
+                shutil.copyfile(root/entry['exportedFileName'], 'build/sizer-' + scene + '.png')
+PY
+  fi
+}
+# Someone who can read the job log but cannot download its artifact can still look at a few screens.
+print_images() {
+  [[ -n "${SIM_LOG_IMAGES:-}" ]] || return 0
+  local file name
+  for file in build/*.png; do
+    [[ -f "$file" ]] || continue
+    name=$(basename "$file" .png)
+    if [[ "$SIM_LOG_IMAGES" != all && ",$SIM_LOG_IMAGES," != *",$name,"* ]]; then continue; fi
+    sips -s format jpeg -s formatOptions 60 -Z 1100 "$file" --out "$RUNNER_TEMP/$name.jpg" >/dev/null || continue
+    echo "::group::Image $name"
+    base64 -b 160 -i "$RUNNER_TEMP/$name.jpg"
+    echo "::endgroup::"
+  done
+}
+trap 'export_attachments || true; print_images || true' EXIT
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   printf '### Simulator · %s · %s\n\n| Stage | Time on Mac |\n| --- | ---: |\n' "$suite" "$(uname -m)" >> "$GITHUB_STEP_SUMMARY"
 fi
@@ -146,23 +179,6 @@ if [[ "$suite" == full || "$suite" == scan ]]; then
 fi
 if [[ "$build_action" == build ]]; then exit 0; fi
 if [[ "$suite" == full ]]; then xcrun simctl terminate "$id" "$app"; fi
-results="$RUNNER_TEMP/Sizing.xcresult"
-export_attachments() {
-  if [ -d "$results" ]; then
-    xcrun xcresulttool export attachments --path "$results" --output-path "$RUNNER_TEMP/captures" || return
-    python3 - "$RUNNER_TEMP/captures" <<'PY'
-import json, pathlib, shutil, sys
-root = pathlib.Path(sys.argv[1])
-for test in json.loads((root/'manifest.json').read_text()):
-    for entry in test['attachments']:
-        name = entry.get('suggestedHumanReadableName', '')
-        for scene in ['ruler', 'centered', 'adjusted', 'learn', 'prediction', 'doubt', 'arch', 'results', 'tipchart', 'journal', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'studio', 'choose-left', 'choose-right', 'camera-menu', 'profile-start']:
-            if 'sizer-' + scene in name:
-                shutil.copyfile(root/entry['exportedFileName'], 'build/sizer-' + scene + '.png')
-PY
-  fi
-}
-trap export_attachments EXIT
 xcodebuild -project NailMeasure.xcodeproj -scheme NailMeasure -destination "id=$id" \
   -derivedDataPath build/DD -parallel-testing-enabled NO "${tests[@]}" \
   -resultBundlePath "$results" test-without-building

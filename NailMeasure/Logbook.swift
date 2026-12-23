@@ -92,11 +92,41 @@ extension ScanRoute {
     }
 }
 
+/// Finger, straight width and length in fixed columns. A ruler reading adds its own lines.
+struct ScanLine: View {
+    let name: String
+    var note = ""
+    let width, length: String
+    var strong = true
+    @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 62
+    private var column: CGFloat { min(scaled, 96) }
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(name).fontWeight(strong ? .bold : .regular)
+            Text(note).font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Text(width).fontWeight(strong ? .bold : .medium).frame(width: column, alignment: .trailing)
+            Text(length).fontWeight(strong ? .bold : .medium).frame(width: column, alignment: .trailing)
+        }
+        .fontDesign(.rounded).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct History: View {
     @ObservedObject var log: Logbook
     @Environment(\.dismiss) private var dismiss
     @State private var share: URL?
     @State private var delete: Entry?
+    private struct Day: Identifiable { let id: String; var rows: [Entry] }
+    // Newest first, one group per day.
+    private var days: [Day] {
+        log.entries.reduce(into: [Day]()) { list, row in
+            let day = Paper.date(row.date)
+            if let index = list.firstIndex(where: { $0.id == day }) { list[index].rows.append(row) }
+            else { list.append(Day(id: day, rows: [row])) }
+        }
+    }
     var body: some View {
         NavigationStack {
             List {
@@ -106,31 +136,36 @@ struct History: View {
                 } else {
                     let errors = log.entries.compactMap { r in r.refWidth.map { abs(r.width-$0) } }
                     if !errors.isEmpty {
-                        Section("Bề ngang · \(errors.count) lần có đối chứng") {
-                            LabeledContent("Sai số tuyệt đối TB", value: "\(mm(errors.reduce(0,+)/Double(errors.count))) mm")
-                            LabeledContent("Lệch nhiều nhất", value: "\(mm(errors.max() ?? 0)) mm")
-                        }
+                        Section("Lệch ngang so với thước · mm") {
+                            LabeledContent("Số lần đối chứng", value: "\(errors.count)")
+                            LabeledContent("Trung bình", value: mm(errors.reduce(0,+)/Double(errors.count)))
+                            LabeledContent("Nhiều nhất", value: mm(errors.max() ?? 0))
+                        }.monospacedDigit()
                     }
-                    Section("Gần nhất trước · đơn vị mm") {
-                        ForEach(log.entries) { row in
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    Text(row.label).bold()
-                                    Spacer()
-                                    Text(row.date.formatted(date:.numeric,time:.shortened)).font(.caption)
+                    ForEach(days) { group in
+                        Section {
+                            ForEach(group.rows) { row in
+                                VStack(spacing: 5) {
+                                    ScanLine(name: row.label, note: Paper.time(row.date), width: mm(row.width), length: mm(row.length))
+                                    if row.refWidth != nil || row.refLength != nil {
+                                        ScanLine(name: "Thước", width: row.refWidth.map(mm) ?? "–",
+                                                 length: row.refLength.map(mm) ?? "–", strong: false).foregroundStyle(.secondary)
+                                        ScanLine(name: "Lệch", width: row.refWidth.map { Paper.signed(row.width-$0) } ?? "–",
+                                                 length: row.refLength.map { Paper.signed(row.length-$0) } ?? "–", strong: false)
+                                            .foregroundStyle(.teal)
+                                    }
+                                    HStack(spacing: 12) {
+                                        Label("\(Int(row.distance.rounded())) mm", systemImage: "arrow.up.and.down")
+                                        if row.depth == DepthSource.nearby.rawValue { Label("Độ sâu ở da", systemImage: "square.stack.3d.down.right") }
+                                        if row.method != "Quét video" { Text(row.method) }
+                                        Spacer(minLength: 0)
+                                    }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                                }.padding(.vertical, 2).swipeActions {
+                                    Button("Xóa", role: .destructive) { delete = row }
                                 }
-                                Text("Ngang \(mm(row.width))   ·   Dài \(mm(row.length))").monospacedDigit()
-                                if let v = row.refWidth {
-                                    Text("Thước \(mm(v))   ·   Lệch ngang \(mm(abs(row.width-v)))").foregroundStyle(.teal)
-                                }
-                                if let v = row.refLength {
-                                    Text("Thước \(mm(v))   ·   Lệch dài \(mm(abs(row.length-v)))").foregroundStyle(.teal)
-                                }
-                                Text("\(row.method) · \(Int(row.distance.rounded())) mm đến máy\(row.depth == DepthSource.nearby.rawValue ? " · độ sâu ở da sát móng" : "")")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }.swipeActions {
-                                Button("Xóa", role: .destructive) { delete = row }
                             }
+                        } header: {
+                            ScanLine(name: group.id, width: "Ngang", length: "Dài", strong: false).textCase(nil)
                         }
                     }
                 }

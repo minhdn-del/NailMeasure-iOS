@@ -34,7 +34,8 @@ private struct ContactSurface: UIViewRepresentable {
     func updateUIView(_ view: Sensor, context: Context) { view.update = update }
 }
 
-/// The fingertip stays on the glass. The other hand operates the two large pads.
+/// The fingertip stays on the glass. The other hand pulls either edge from anywhere on its half
+/// of the free glass. The two pads show where.
 struct GlassControls: View {
     let guide: Placement
     @Binding var opening: Double
@@ -42,7 +43,8 @@ struct GlassControls: View {
     @Binding var activeEdge: Int?
     // Whether the caliper already follows a fingertip.
     let placed: Bool
-    let pads: Bool
+    // The person aligns by eye alone, without the figure.
+    let blind: Bool
     let place: (Double) -> Void
     let slide: (Double) -> Void
     let lift: () -> Void
@@ -106,12 +108,12 @@ struct GlassControls: View {
                     .frame(width: 112, height: 112).position(p)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
-            if pads {
-                ForEach(0..<2, id: \.self) { edge in
-                    EdgePad(edge: edge, sideways: sideways, opening: $opening, shift: $shift,
-                            activeEdge: $activeEdge, edited: edited)
-                        .position(padPosition(edge))
-                }
+            ForEach(0..<2, id: \.self) { edge in
+                let zone = guide.pull(first: edge == 0), pad = guide.pad(first: edge == 0)
+                EdgePad(edge: edge, sideways: sideways, pad: CGPoint(x: pad.x - zone.minX, y: pad.y - zone.minY),
+                        opening: $opening, shift: $shift, activeEdge: $activeEdge, blind: blind, edited: edited)
+                    .frame(width: zone.width, height: zone.height)
+                    .position(x: zone.midX, y: zone.midY)
             }
         }
         .task(id: spot) {
@@ -132,24 +134,17 @@ struct GlassControls: View {
         }
         .sensoryFeedback(.alignment, trigger: caught) { _, _ in haptics }
     }
-
-    private func padPosition(_ edge: Int) -> CGPoint {
-        let across = edge == 0 ? 52.0 : guide.breadth - 52
-        let along = max(48, min(guide.tip * 0.44, 108))
-        switch guide.entry {
-        case .bottom: return CGPoint(x: across, y: along)
-        case .left: return CGPoint(x: guide.depth - along, y: across)
-        case .right: return CGPoint(x: along, y: across)
-        }
-    }
 }
 
 private struct EdgePad: View {
     let edge: Int
     let sideways: Bool
+    // Where the visible pad sits inside the area that responds.
+    let pad: CGPoint
     @Binding var opening: Double
     @Binding var shift: Double
     @Binding var activeEdge: Int?
+    let blind: Bool
     let edited: () -> Void
     @State private var origin: EdgeFit?
     @GestureState private var dragging = false
@@ -161,23 +156,10 @@ private struct EdgePad: View {
     }
 
     var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: sideways ? "arrow.up.and.down" : "arrow.left.and.right")
-                .font(.headline)
-                .symbolEffect(.bounce, value: selected && !reduced)
-            Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.65)
+        ZStack {
+            Color.clear
+            handle.position(pad)
         }
-        .foregroundStyle(selected ? Color.nailInk : Color.nailMint)
-        .frame(width: 86, height: 64)
-        .background {
-            if selected { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.nailMint) }
-        }
-        .studioGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: true,
-                     fallback: Color.nailMint.opacity(0.09))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.nailMint.opacity(0.32)))
-        .shadow(color: Color.nailMint.opacity(selected ? 0.35 : 0), radius: 12)
-        .scaleEffect(selected && !reduced ? 1.06 : 1)
-        .animation(reduced ? nil : .spring(response: 0.22, dampingFraction: 0.86), value: selected)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .updating($dragging) { _, state, _ in state = true }
@@ -200,11 +182,31 @@ private struct EdgePad: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityIdentifier(edge == 0 ? "edgeFirst" : "edgeLast")
-        .accessibilityValue("Độ mở \(decimalMM(opening)) mi li mét")
+        .accessibilityValue(blind ? "Ẩn số đo" : "Độ mở \(decimalMM(opening)) mi li mét")
         .accessibilityAdjustableAction { direction in
             let step = direction == .increment ? 0.1 : -0.1
             move(from: EdgeFit(width: opening, shift: shift), by: edge == 0 ? -step : step)
         }
+    }
+
+    private var handle: some View {
+        VStack(spacing: 4) {
+            Image(systemName: sideways ? "arrow.up.and.down" : "arrow.left.and.right")
+                .font(.headline)
+                .symbolEffect(.bounce, value: selected && !reduced)
+            Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.65)
+        }
+        .foregroundStyle(selected ? Color.nailInk : Color.nailMint)
+        .frame(width: 86, height: 64)
+        .background {
+            if selected { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.nailMint) }
+        }
+        .studioGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: true,
+                     fallback: Color.nailMint.opacity(0.09))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.nailMint.opacity(0.32)))
+        .shadow(color: Color.nailMint.opacity(selected ? 0.35 : 0), radius: 12)
+        .scaleEffect(selected && !reduced ? 1.06 : 1)
+        .animation(reduced ? nil : .spring(response: 0.22, dampingFraction: 0.86), value: selected)
     }
 
     private func move(from start: EdgeFit?, by travel: Double) {

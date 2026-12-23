@@ -29,6 +29,16 @@ struct PPICatalog: Decodable {
 
 enum Arch: String, Codable, CaseIterable { case flat, normal, high }
 
+/// Why a finger deserves another look. Amounts are in mm.
+enum SizingIssue: Equatable {
+    case missing
+    case readings(Double)
+    case reference(Double)
+    case hands(Double)
+    case thumb, pinky, outside, uncharted, eye
+    case boundary(String?)
+}
+
 struct NailSizingEngine: Decodable {
     struct Finger: Decodable {
         let start, height, factor, min, max: Double
@@ -60,6 +70,8 @@ struct NailSizingEngine: Decodable {
         let boundary: Boundary?
         var baselineArc: Double?
         var factor: Double?
+        // Opening on the glass behind these numbers, the mean when readings were combined.
+        var opening: Double?
     }
     let revision: String
     let eyeMM: Double
@@ -83,6 +95,11 @@ struct NailSizingEngine: Decodable {
         return rules
     }
 
+    // A nail lies above the glass, so its image between the lines grows as the eye comes closer.
+    func flattening(finger: Int, distance: Double) -> Double {
+        (distance - fingers[finger].height) / distance
+    }
+
     func estimate(screen: Double, finger: Int, arch: Arch,
                   eye: EyeReading? = nil, alpha: Double? = nil) -> Estimate? {
         guard fingers.indices.contains(finger), (5...22).contains(screen),
@@ -95,7 +112,7 @@ struct NailSizingEngine: Decodable {
             guard let measured = Self.curvatureFactor(height: alpha, chord: 1) else { return nil }
             factor = measured
         } else { factor = f.factor * k }
-        let flat = screen * (distance - f.height) / distance
+        let flat = screen * flattening(finger: finger, distance: distance)
         let baseline = screen * (eyeMM - f.height) / eyeMM * f.factor * k
         let arc = flat * factor
         let code = chart.size(arc: arc)
@@ -106,7 +123,7 @@ struct NailSizingEngine: Decodable {
             .first { $0.code != code }
         return Estimate(flat: flat, arc: arc, code: code,
                         outside: !(f.min...f.max).contains(arc), boundary: alternative,
-                        baselineArc: baseline, factor: factor)
+                        baselineArc: baseline, factor: factor, opening: screen)
     }
 
     // Circular cross-section model. The flat limit avoids division by zero.
@@ -116,19 +133,31 @@ struct NailSizingEngine: Decodable {
         return t < 1e-8 ? 1 : (1 + t*t) * atan(t) / t
     }
 
-    static func review(_ values: [Int: Double]) -> Set<Int> {
-        var flags = Set<Int>()
-        for base in [0, 5] {
-            if let thumb = values[base], let middle = values[base+2], thumb <= middle {
-                flags.formUnion([base, base+2])
-            }
-            if let ring = values[base+3], let pinky = values[base+4], pinky >= ring {
-                flags.formUnion([base+3, base+4])
-            }
+    // Height over width of the arc a hand-picked curve stands for. Drawings use it, so the shape a
+    // person compares with their own nail is the shape behind the number.
+    func rise(_ arch: Arch, finger: Int) -> Double {
+        let wanted = fingers[finger].factor * (curvature[arch.rawValue] ?? 1)
+        var low = 0.0, high = 0.5
+        for _ in 0..<40 {
+            let middle = (low + high) / 2
+            if (Self.curvatureFactor(height: middle, chord: 1) ?? 1) < wanted { low = middle } else { high = middle }
         }
-        for i in 0..<5 {
-            if let l = values[i], let r = values[i+5], abs(l-r) > 2 { flags.formUnion([i, i+5]) }
-        }
-        return flags
+        return (low + high) / 2
     }
+
+    // Sizes that do not fit the rest of the same person's hands.
+    static func doubts(_ values: [Int: Double]) -> [Int: [SizingIssue]] {
+        var found = [Int: [SizingIssue]]()
+        func add(_ issue: SizingIssue, _ targets: Int...) { for t in targets { found[t, default: []].append(issue) } }
+        for i in 0..<5 {
+            if let l = values[i], let r = values[i+5], abs(l-r) > 2 { add(.hands(abs(l-r)), i, i+5) }
+        }
+        for base in [0, 5] {
+            if let thumb = values[base], let middle = values[base+2], thumb <= middle { add(.thumb, base, base+2) }
+            if let ring = values[base+3], let pinky = values[base+4], pinky >= ring { add(.pinky, base+3, base+4) }
+        }
+        return found
+    }
+
+    static func review(_ values: [Int: Double]) -> Set<Int> { Set(doubts(values).keys) }
 }

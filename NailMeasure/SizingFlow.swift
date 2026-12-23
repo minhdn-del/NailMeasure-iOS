@@ -12,161 +12,192 @@ extension Arch {
         case .high: return "Vòm cao"
         }
     }
+    // Beside a drawing of the curve one word is enough.
+    var short: String {
+        switch self {
+        case .flat: return "Phẳng"
+        case .normal: return "Vừa"
+        case .high: return "Cao"
+        }
+    }
 }
 
 struct SizingFlow: View {
+    /// What happened to the fingers confirmed so far.
+    enum Kept { case nothing, draft, record, failed }
+    private enum Pass { case first, again, check }
+
     @ObservedObject var service: PhysicalDisplayService
     let engine: NailSizingEngine
-    @State var session: SizingSession
+    @State private var session: SizingSession
+    @State private var slot: Int
+    @State private var kept: Kept
+    @State private var results = false
+    @State private var pass = Pass.first
+    // Fingers still waiting for their second look, and how many this round started with.
+    @State private var queue = [Int]()
+    @State private var round = 0
+    @State private var focus: Int?
+    @State private var leaving = false
+    @State private var examples = [Int: PersonalFit.Sample]()
     @Environment(\.dismiss) private var dismiss
-    @State private var slot = 0
-    @State private var editing = false
-    @State private var page = Page.measure
-    @State private var finish = false
-    @State private var saved = false
+    @AppStorage("screen.arch") private var archChoice = ""
     @AppStorage("screen.ai.remember") private var remember = false
     @AppStorage("screen.ai.profile") private var profileData = Data()
     @AppStorage("screen.ai.enabled") private var assisted = true
-    @State private var examples = [Int: PersonalFit.Sample]()
-    private enum Page { case measure, arch, results }
+
+    // An unfinished session goes on at the first finger without an answer.
+    init(service: PhysicalDisplayService, engine: NailSizingEngine, session: SizingSession) {
+        self.service = service
+        self.engine = engine
+        _session = State(initialValue: session)
+        _slot = State(initialValue: session.next ?? 0)
+        _kept = State(initialValue: session.attempts.isEmpty ? .nothing : .draft)
+    }
 
     var body: some View {
         Group {
-            if page == .measure {
-                if let unit = session.display.pointsPerMM, service.display == session.display {
-                    NailSizerScreen(service: service, mode: session.mode, slot: slot, unit: unit,
-                        previous: session.latest(slot),
-                        measured: Set(session.rows.filter { $0.screen != nil }.map(\.slot)),
-                        cancel: close, back: back, engine: engine, record: record,
-                        fit: PersonalFit(samples: examples.values.sorted { $0.target < $1.target }))
-                } else {
-                    VStack {
-                        Text("Cấu hình màn hình đã thay đổi. Hãy bắt đầu lại.").multilineTextAlignment(.center)
-                        Button("Đóng") { dismiss() }
-                    }.padding()
-                }
-            } else {
+            if results {
                 NavigationStack {
-                    ZStack {
-                        if page == .arch {
-                            ArchPicker { arch in
-                                session.choose(arch, engine: engine)
-                                page = .results
-                            }
-                        } else {
-                            SizingResults(session: session, saved: $saved, engine:engine, close: close, edit: session.mode.trial ? nil : edit,
-                                change: { target, arch in
-                                    session.choose(arch, target: target, engine: engine)
-                                    saved = false
-                                }, profile: { target, alpha in
-                                    session.applyProfile(alpha, target: target, engine: engine)
-                                    saved = false
-                                }, setReference: { target, value in
-                                    session.setReference(value, target: target)
-                                    saved = false
-                                })
-                        }
-                    }
-                    .navigationTitle(page == .arch ? "Độ cong móng" : (session.mode.trial ? "Kết quả" : "Hồ sơ móng"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        if page == .arch {
-                            ToolbarItem(placement: .topBarLeading) { Button("Quay lại") { page = .measure } }
-                        }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Đóng", action: close).accessibilityIdentifier("closeSizing")
-                        }
-                    }
+                    SizingResults(session: session, engine: engine, kept: kept, asking: archChoice.isEmpty,
+                                  focus: focus, close: close, retry: keep, edit: session.mode.trial ? nil : again, check: checkAll,
+                                  change: { arch, target in
+                                      session.choose(arch, target: target, engine: engine)
+                                      if target == nil { archChoice = arch.rawValue }
+                                      keep()
+                                  }, profile: { target, alpha in
+                                      session.applyProfile(alpha, target: target, engine: engine)
+                                      keep()
+                                  }, setReference: { target, value in
+                                      session.setReference(value, target: target)
+                                      keep()
+                                  }, remove: remove)
                 }
+            } else if let unit = session.display.pointsPerMM, service.display == session.display {
+                NailSizerScreen(service: service, mode: session.mode, slot: slot, unit: unit,
+                    previous: session.latest(slot),
+                    measured: Set(session.rows.filter { $0.screen != nil }.map(\.slot)),
+                    cancel: close, back: back, engine: engine, record: record,
+                    fit: PersonalFit(samples: examples.values.sorted { $0.target < $1.target }),
+                    check: pass == .check ? session.checkOpening(slot, engine: engine).map {
+                        SecondLook(opening: $0, number: round - queue.count + 1, count: round)
+                    } : nil)
+            } else {
+                VStack(spacing: 14) {
+                    Text("Cấu hình màn hình đã thay đổi. Hãy bắt đầu lại.").multilineTextAlignment(.center)
+                    Button("Đóng") { dismiss() }
+                }.padding()
             }
         }
-        .onChange(of: session.id, initial: true) { _, _ in
-            guard assisted, remember, !session.mode.trial else { return }
-            let savedSamples = PersonalFit.Profile.restore(profileData, display: session.display, engine: engine)
-            examples = Dictionary(uniqueKeysWithValues: savedSamples.map { ($0.target, $0) })
-        }
-        .onChange(of: saved) { _, savedNow in
-            guard savedNow, assisted, remember, !session.mode.trial else { return }
-            // Remember what was confirmed today, and keep earlier fingers this session did not visit.
-            var kept = examples.filter { $0.value.carried == true }
-            for row in session.rows {
-                if let width = row.screen { kept[row.target] = PersonalFit.Sample(target: row.target, width: width) }
-            }
-            let model = PersonalFit.Profile(display: session.display, revision: engine.revision,
-                                            samples: kept.values.map { PersonalFit.Sample(target: $0.target, width: $0.width) })
-            if let data = try? JSONEncoder().encode(model) { profileData = data }
-        }
-        .confirmationDialog("Thoát khi chưa lưu?", isPresented: $finish, titleVisibility: .visible) {
+        .onChange(of: session.id, initial: true) { _, _ in recall() }
+        .confirmationDialog("Thoát khi chưa lưu?", isPresented: $leaving, titleVisibility: .visible) {
             Button("Thoát và bỏ kết quả", role: .destructive) { dismiss() }
             Button("Ở lại", role: .cancel) {}
         }
     }
 
+    // Every confirmed finger is already on disk, so leaving asks only when something would be lost.
     private func close() {
-        if saved || session.attempts.isEmpty { dismiss() } else { finish = true }
+        if session.measured == 0 || kept == .draft || kept == .record { dismiss() } else { leaving = true }
     }
+
     private var back: (() -> Void)? {
-        if editing { return { editing = false; page = .results } }
+        guard pass == .first else { return finishPass }
         guard !session.mode.trial, slot > 0 else { return nil }
         return { slot -= 1 }
     }
-    private func edit(_ index: Int) {
-        slot = index
-        editing = true
-        page = .measure
+    private func finishPass() {
+        pass = .first
+        queue = []
+        results = true
     }
+    private func again(_ index: Int) {
+        slot = index
+        focus = index
+        pass = .again
+        results = false
+    }
+    private func checkAll() {
+        queue = session.unsettled
+        guard let first = queue.first else { return }
+        round = queue.count
+        focus = nil
+        slot = first
+        pass = .check
+        results = false
+    }
+
     private func record(_ width: Double?, _ shift: Double, _ sideways: Bool, _ seconds: Double, _ eye: EyeReading,
                         _ sample: PersonalFit.Sample?, _ suggestion: Double?) {
         let target = session.mode.targets[slot]
         let prior = session.latest(slot)
         session.record(slot: slot, width: width, shift: shift, sideways: sideways, elapsed: seconds,
-                       engine: engine, eye: eye, suggestion: suggestion)
+                       engine: engine, eye: eye, suggestion: suggestion, check: pass == .check)
         if !session.mode.trial, assisted {
-            if let sample { examples[target] = sample }
+            if pass == .check {
+                // Two readings that agree teach their mean.
+                if width != nil, let mean = session.estimates[target]?.opening {
+                    examples[target] = PersonalFit.Sample(target: target, width: mean, offset: examples[target]?.offset)
+                }
+            } else if let sample { examples[target] = sample }
             else if prior != nil && prior?.screen != width { examples[target] = nil }
         }
-        saved = false
-        if editing {
-            editing = false
-            page = .results
-        } else if slot+1 < session.mode.targets.count {
-            slot += 1
-        } else {
-            page = session.mode.trial || session.estimates.isEmpty ? .results : .arch
+        keep()
+        switch pass {
+        case .first:
+            // After a correction, go straight back to where the hand was.
+            if let next = session.next { slot = next } else { results = true }
+        case .again: finishPass()
+        case .check:
+            queue.removeFirst()
+            if let next = queue.first { slot = next } else { finishPass() }
         }
     }
-}
 
-private struct ArchPicker: View {
-    let choose: (Arch) -> Void
-    @State private var selection = Arch.normal
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                Text("Nhìn từ đầu ngón tay").font(.title.bold())
-                Text("Chọn vòm gần giống đa số móng. Ở kết quả, chọn Đo vòm để chụp riêng từng ngón.")
-                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                ForEach(Arch.allCases, id: \.self) { arch in
-                    Button { selection = arch } label: {
-                        HStack(spacing: 16) {
-                            Canvas { ctx, size in
-                                var line = Path()
-                                let top: CGFloat = arch == .flat ? 23 : (arch == .normal ? 0 : -20)
-                                line.move(to: CGPoint(x: 4, y: 32))
-                                line.addQuadCurve(to: CGPoint(x: 76, y: 32), control: CGPoint(x: 40, y: top))
-                                ctx.stroke(line, with: .color(.nailMint), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                            }.frame(width: 80,height: 42)
-                            Text(arch.title).font(.headline).foregroundStyle(.white)
-                            Spacer()
-                            Image(systemName: selection == arch ? "checkmark.circle.fill" : "circle")
-                        }.padding().background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20))
-                            .overlay(RoundedRectangle(cornerRadius: 20).stroke(selection == arch ? Color.nailMint : .clear))
-                    }.accessibilityAddTraits(selection == arch ? .isSelected : [])
-                }
-                Button("Xem kết quả") { choose(selection) }.buttonStyle(MintButton()).accessibilityIdentifier("finishArch")
-                Text("Hệ số vòm đang thử nghiệm. Chọn vòm khác có thể đổi mã size.")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }.padding(22)
+    /// A finished session belongs in the records, an unfinished one waits as a draft.
+    private func keep() {
+        guard session.measured > 0 else {
+            // The only measured finger was skipped again.
+            if kept == .draft { SizingDraft().clear() }
+            kept = .nothing
+            return
         }
+        guard session.complete || !session.mode.trial else { return }
+        do {
+            if session.complete {
+                try SizingStore().save(session)
+                if !session.mode.trial { SizingDraft().clear() }
+                kept = .record
+                learn()
+            } else {
+                try SizingDraft().save(session)
+                kept = .draft
+            }
+        } catch { kept = .failed }
+    }
+    private func remove() -> Bool {
+        do { try SizingStore().delete(session.id) } catch { return false }
+        dismiss()
+        return true
+    }
+
+    private func recall() {
+        guard assisted, !session.mode.trial else { return }
+        if remember {
+            let saved = PersonalFit.Profile.restore(profileData, display: session.display, engine: engine)
+            examples = Dictionary(uniqueKeysWithValues: saved.map { ($0.target, $0) })
+        }
+        for lesson in session.lessons { examples[lesson.target] = lesson }
+    }
+    private func learn() {
+        guard assisted, remember, !session.mode.trial else { return }
+        // Remember what was confirmed today, and keep earlier fingers this session did not visit.
+        var known = examples.filter { $0.value.carried == true }
+        for (target, estimate) in session.estimates {
+            if let width = estimate.opening { known[target] = PersonalFit.Sample(target: target, width: width) }
+        }
+        let model = PersonalFit.Profile(display: session.display, revision: engine.revision,
+                                        samples: known.values.map { PersonalFit.Sample(target: $0.target, width: $0.width) })
+        if let data = try? JSONEncoder().encode(model) { profileData = data }
     }
 }

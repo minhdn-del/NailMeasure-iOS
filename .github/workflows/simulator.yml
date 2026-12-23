@@ -16,6 +16,10 @@ on:
         type: choice
         default: macos-26
         options: [macos-26, macos-26-intel, macos-15, macos-15-intel]
+      log_images:
+        description: "Also print these simulated screens in the log, for example sizer-results,sizer-both, or all"
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -31,7 +35,14 @@ jobs:
       - name: Run simulator checks
         env:
           SIM_SUITE: ${{ inputs.suite || 'full' }}
+          SIM_LOG_IMAGES: ${{ inputs.log_images }}
         run: bash Tools/simulator.sh
+      - name: Check the rendered ruler
+        if: ${{ (inputs.suite || 'full') == 'full' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pixels"
+          "$RUNNER_TEMP/pixels/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/pixels/bin/python" Tools/verify_placement.py build
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:

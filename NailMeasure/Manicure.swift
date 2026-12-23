@@ -17,13 +17,14 @@ struct StudioBackground: View {
 
 struct StudioButton: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline)
             .foregroundStyle(Color.nailInk)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(.linearGradient(colors: [.peach, .petal], startPoint: .leading, endPoint: .trailing), in: Capsule())
             .shadow(color: .petal.opacity(0.13), radius: 13, y: 5)
-            .opacity(configuration.isPressed ? 0.83 : 1)
+            .opacity(enabled ? (configuration.isPressed ? 0.83 : 1) : 0.42)
             .scaleEffect(reduced || !configuration.isPressed ? 1 : 0.975)
             .animation(reduced ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
     }

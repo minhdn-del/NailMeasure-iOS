@@ -26,6 +26,27 @@ struct Placement {
         guard along >= tip - 3 * unit, along <= depth, abs(mm) <= 8 else { return nil }
         return (mm * (entry == .bottom ? 10 : -10)).rounded() / 10
     }
+
+    // Centre of the visible pad for one edge.
+    func pad(first: Bool) -> CGPoint { point(across: first ? 52 : breadth - 52, along: padAlong) }
+
+    // The whole half of the free glass beyond the fingertip pulls that edge, so the other hand
+    // never has to aim. It ends well before the area where a resting fingertip is accepted.
+    func pull(first: Bool) -> CGRect {
+        let near = 24.0, far = max(padAlong + 34, tip - 12 * unit)
+        let a = point(across: first ? 0 : breadth / 2, along: near)
+        let b = point(across: first ? breadth / 2 : breadth, along: far)
+        return CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+    }
+
+    private var padAlong: Double { max(56, min(tip * 0.44, 108)) }
+    private func point(across: Double, along: Double) -> CGPoint {
+        switch entry {
+        case .bottom: return CGPoint(x: across, y: along)
+        case .left: return CGPoint(x: depth - along, y: across)
+        case .right: return CGPoint(x: along, y: across)
+        }
+    }
 }
 
 struct EdgeFit: Equatable {

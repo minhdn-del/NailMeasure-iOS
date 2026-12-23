@@ -21,7 +21,10 @@ struct Alignment: Codable {
     let sideways: Bool
     let elapsed: Double
     var eye: EyeReading?
+    // Where the caliper stood before the person moved it, when the app chose that opening.
     var suggestedOpening: Double?
+    // An independent second look. It joins the reading before it instead of replacing it.
+    var check: Bool?
 }
 
 struct SizingSession: Identifiable, Codable {
@@ -39,6 +42,11 @@ struct SizingSession: Identifiable, Codable {
         guard let engine, engine.revision == revision, engine.chart.name == chartName,
               engine.chart.buffer == buffer else { return [:] }
         return engine.chart.widths
+    }
+    // Same rules and chart as today, so a stored record can be calculated again.
+    func current(_ engine: NailSizingEngine) -> Bool {
+        revision == engine.revision && chartName == engine.chart.name && buffer == engine.chart.buffer
+            && widths(matching: engine) == engine.chart.widths
     }
     private(set) var attempts = [Alignment]()
     private(set) var arches = [Arch](repeating: .normal, count: 10)
@@ -72,6 +80,80 @@ struct SizingSession: Identifiable, Codable {
     }
     var seconds: Double { attempts.reduce(0) { $0 + $1.elapsed } }
 
+    // Careful looks at one nail through the same glass seldom differ by more than this, in mm.
+    static let agreement = 0.5
+
+    /// Readings behind the current size of a finger, oldest first. A check joins the reading
+    /// before it. Any other attempt, or a skip, starts over.
+    func readings(_ slot: Int) -> [Alignment] {
+        var group = [Alignment]()
+        for item in attempts.reversed() where item.slot == slot {
+            guard item.screen != nil else { break }
+            group.append(item)
+            if item.check != true { break }
+        }
+        return group.reversed()
+    }
+
+    /// The readings that back up the newest one. Only these are averaged.
+    func agreeing(_ slot: Int) -> [Alignment] {
+        let group = readings(slot)
+        guard let newest = group.last?.screen else { return [] }
+        return group.filter { abs(($0.screen ?? .infinity) - newest) <= Self.agreement + 1e-6 }
+    }
+
+    func settled(_ slot: Int) -> Bool { agreeing(slot).count > 1 }
+
+    /// Most telling reason first.
+    func issues(_ slot: Int) -> [SizingIssue] {
+        guard !mode.trial, let row = latest(slot) else { return [] }
+        guard row.screen != nil, let estimate = estimates[row.target] else { return [.missing] }
+        var found = [SizingIssue]()
+        let widths = readings(slot).compactMap(\.screen)
+        if widths.count > 1 && !settled(slot) {
+            found.append(.readings(abs(widths[widths.count-1] - widths[widths.count-2])))
+        }
+        if referenceNeedsReview(row.target), let reference = references?[row.target] {
+            found.append(.reference(estimate.arc - reference))
+        }
+        found += NailSizingEngine.doubts(estimates.mapValues(\.arc))[row.target] ?? []
+        if estimate.outside { found.append(.outside) }
+        if estimate.code == nil { found.append(.uncharted) }
+        if row.eye?.origin == .fallback { found.append(.eye) }
+        if let boundary = estimate.boundary { found.append(.boundary(boundary.code)) }
+        return found
+    }
+
+    /// One more look could change or settle this size. A face the camera missed once is often
+    /// missed again, so that alone never sends anyone back.
+    func needsCheck(_ slot: Int) -> Bool {
+        !readings(slot).isEmpty && !settled(slot) && issues(slot).contains { $0 != .eye }
+    }
+    var unsettled: [Int] { mode.targets.indices.filter(needsCheck) }
+
+    /// Where a check opens. It closes in from the side opposite to the last reading, so the habit
+    /// of stopping early on one side is not repeated.
+    func checkOpening(_ slot: Int, engine: NailSizingEngine) -> Double? {
+        guard let row = latest(slot), let width = row.screen else { return nil }
+        let from = row.suggestedOpening ?? engine.fingers[row.target % 5].start
+        let away = width >= from ? 0.8 : -0.8
+        let next = (5...22).contains(width + away) ? width + away : width - away
+        return (next * 10).rounded() / 10
+    }
+
+    /// First finger without an attempt, for a run that was interrupted.
+    var next: Int? { mode.targets.indices.first { latest($0) == nil } }
+    var measured: Int { rows.filter { $0.screen != nil }.count }
+
+    /// Openings that can still teach the caliper after a pause. A width accepted as proposed says nothing new.
+    var lessons: [PersonalFit.Sample] {
+        rows.compactMap { row in
+            guard let width = estimates[row.target]?.opening,
+                  row.check == true || !(row.suggestedOpening.map { abs($0 - width) < 0.05 } ?? false) else { return nil }
+            return PersonalFit.Sample(target: row.target, width: width)
+        }
+    }
+
     func spread(target: Int) -> Double? {
         let values = rows.filter { $0.target == target }.compactMap(\.screen)
         guard values.count == 3, let maximum = values.max(), let minimum = values.min() else { return nil }
@@ -79,7 +161,8 @@ struct SizingSession: Identifiable, Codable {
     }
 
     mutating func record(slot: Int, width: Double?, shift: Double, sideways: Bool,
-                         elapsed: Double, engine: NailSizingEngine, eye: EyeReading? = nil, suggestion: Double? = nil) {
+                         elapsed: Double, engine: NailSizingEngine, eye: EyeReading? = nil,
+                         suggestion: Double? = nil, check: Bool = false) {
         guard mode.targets.indices.contains(slot), elapsed.isFinite, elapsed >= 0,
               display.pointsPerMM != nil, (-8...8).contains(shift),
               mode != .trialA || shift == 0,
@@ -87,12 +170,18 @@ struct SizingSession: Identifiable, Codable {
         let target = mode.targets[slot]
         let reading = eye ?? EyeReading(mm: engine.eyeMM, origin: .manualDefault)
         guard reading.valid else { return }
-        profiles?[target] = nil
-        if width == nil { references?[target] = nil }
+        // A check adds to a reading. Without one, or without a width, there is nothing to add to.
+        guard !check || (!mode.trial && width != nil && !readings(slot).isEmpty) else { return }
+        if width == nil {
+            // The photographed curve is a ratio, so it outlives a corrected width but not a skipped nail.
+            profiles?[target] = nil
+            references?[target] = nil
+        }
         attempts.append(Alignment(slot: slot, target: target, screen: width,
                                   shift: shift, sideways: sideways, elapsed: elapsed,
                                   eye: mode.trial || width == nil ? nil : reading,
-                                  suggestedOpening: mode.trial || width == nil ? nil : suggestion))
+                                  suggestedOpening: mode.trial || width == nil ? nil : suggestion,
+                                  check: check ? true : nil))
         recalculate(engine)
     }
 
@@ -102,7 +191,7 @@ struct SizingSession: Identifiable, Codable {
             profiles?[target] = nil
             arches[target] = arch
         } else {
-            profiles = nil
+            // A curve photographed on one nail outranks the general choice for the hand.
             arches = Array(repeating: arch, count: 10)
         }
         recalculate(engine)
@@ -125,7 +214,7 @@ struct SizingSession: Identifiable, Codable {
         guard !mode.trial else { return }
         estimates.removeAll()
         for row in rows {
-            if let width = row.screen {
+            if let width = combined(row, engine) {
                 estimates[row.target] = engine.estimate(screen: width, finger: row.target % 5, arch: arches[row.target],
                                                         eye: row.eye, alpha: profiles?[row.target])
             }
@@ -135,12 +224,23 @@ struct SizingSession: Identifiable, Codable {
         }
     }
 
+    // Mean of the agreeing readings, each one carried over to the viewing distance of the newest.
+    private func combined(_ row: Alignment, _ engine: NailSizingEngine) -> Double? {
+        let looks = agreeing(row.slot)
+        guard looks.count > 1 else { return row.screen }
+        func factor(_ item: Alignment) -> Double {
+            engine.flattening(finger: item.target % 5, distance: item.eye?.mm ?? engine.eyeMM)
+        }
+        let total = looks.reduce(0) { $0 + ($1.screen ?? 0) * factor($1) / factor(row) }
+        return min(22, max(5, total / Double(looks.count)))
+    }
+
     var csv: String {
         func number(_ value: Double?) -> String {
             value.map { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
         }
         func field(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        var lines = ["session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review,one_tick_boundary,eye_mm,eye_source,arch_ratio,arch_factor,baseline_arc_mm,reference_arc_mm,error_mm,personal_pd"]
+        var lines = ["session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review,one_tick_boundary,eye_mm,eye_source,arch_ratio,arch_factor,baseline_arc_mm,reference_arc_mm,error_mm,personal_pd,check,readings"]
         for (i,row) in attempts.enumerated() {
             let current = attempts.lastIndex { $0.slot == row.slot } == i
             let estimate = current ? estimates[row.target] : nil
@@ -156,19 +256,22 @@ struct SizingSession: Identifiable, Codable {
             fields += [number(row.eye?.mm), row.eye?.origin.rawValue ?? "",
                        number(current ? profiles?[row.target] : nil), number(estimate?.factor),
                        number(estimate?.baselineArc), number(ref), number(error), row.eye?.customIPD.map { String($0) } ?? ""]
+            fields += [row.check == true ? "true" : "", estimate == nil ? "" : String(agreeing(row.slot).count)]
             lines.append(fields.map(field).joined(separator: ","))
         }
         return lines.joined(separator: "\r\n")
     }
 
-    var valid: Bool {
+    var complete: Bool { rows.count == mode.targets.count }
+    var valid: Bool { consistent && complete }
+    // Everything a stored run must satisfy, finished or not.
+    var consistent: Bool {
         arches.count == 10 && display.pointsPerMM != nil &&
         (tipWidths ?? [:]).values.allSatisfy { (1...50).contains($0) } &&
         (profiles ?? [:]).allSatisfy { estimates[$0.key] != nil && (0...0.5).contains($0.value) } &&
         (references ?? [:]).allSatisfy { estimates[$0.key] != nil && (1...40).contains($0.value) } &&
         attempts.allSatisfy { mode.targets.indices.contains($0.slot) && mode.targets[$0.slot] == $0.target &&
-            ($0.eye?.valid ?? true) } &&
-        rows.count == mode.targets.count
+            ($0.eye?.valid ?? true) }
     }
 }
 
@@ -186,10 +289,47 @@ struct SizingStore {
     func save(_ session: SizingSession) throws {
         guard session.valid else { throw CocoaError(.fileWriteUnknown) }
         var sessions = try load()
-        sessions.removeAll { $0.id == session.id }
-        sessions.insert(session, at: 0)
+        // A record keeps its place when its curve or reference changes later.
+        if let index = sessions.firstIndex(where: { $0.id == session.id }) { sessions[index] = session }
+        else { sessions.insert(session, at: 0) }
+        try write(sessions)
+    }
+
+    func delete(_ id: UUID) throws {
+        var sessions = try load()
+        sessions.removeAll { $0.id == id }
+        try write(sessions)
+    }
+
+    private func write(_ sessions: [SizingSession]) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(sessions).write(to: file, options: [.atomic, .completeFileProtection])
+    }
+}
+
+/// The one unfinished run. A call or a closed app never costs the fingers already measured.
+struct SizingDraft {
+    var file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("screen-draft.json")
+
+    /// Only a run on the same ruler and rules can go on.
+    func load(display: PhysicalDisplay, engine: NailSizingEngine) -> SizingSession? {
+        guard let data = try? Data(contentsOf: file),
+              let session = try? JSONDecoder().decode(SizingSession.self, from: data),
+              Self.keeps(session), session.display == display, session.revision == engine.revision else { return nil }
+        return session
+    }
+
+    func save(_ session: SizingSession) throws {
+        guard Self.keeps(session) else { return }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(session).write(to: file, options: [.atomic, .completeFileProtection])
+    }
+
+    func clear() { try? FileManager.default.removeItem(at: file) }
+
+    private static func keeps(_ session: SizingSession) -> Bool {
+        !session.mode.trial && session.consistent && !session.complete && session.measured > 0
     }
 }
 

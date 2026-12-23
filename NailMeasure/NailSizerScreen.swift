@@ -168,6 +168,13 @@ private struct Wheel: View {
     }
 }
 
+/// A second, independent alignment of a finger that already has a width.
+struct SecondLook {
+    // Away from the first reading on purpose.
+    let opening: Double
+    let number, count: Int
+}
+
 struct NailSizerScreen: View {
     @ObservedObject var service: PhysicalDisplayService
     let mode: SizingMode
@@ -181,11 +188,14 @@ struct NailSizerScreen: View {
     let engine: NailSizingEngine
     let record: (Double?, Double, Bool, Double, EyeReading, PersonalFit.Sample?, Double?) -> Void
     var fit = PersonalFit(samples: [])
+    var check: SecondLook?
     @AppStorage("screen.ai.enabled") private var assisted = true
     @AppStorage("studio.haptics") private var haptics = true
     @AppStorage("screen.useEyes") private var useEyes = false
     @AppStorage("screen.pd") private var pd = 0.0
     @AppStorage("screen.bright") private var bright = true
+    // A thumb that lies across the glass once usually lies that way every time.
+    @AppStorage("screen.thumbAcross") private var thumbAcross = false
     @StateObject private var eyes = EyeParallaxService()
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -200,6 +210,7 @@ struct NailSizerScreen: View {
     @State private var learned = 0
     // An opening that already drew one warning.
     @State private var doubt: Double?
+    @State private var moved = false
     @State private var ticks = 0
     @State private var lastTick = 0.0
     @State private var alarm = 0
@@ -209,7 +220,8 @@ struct NailSizerScreen: View {
     @State private var tiltWarning = false
 
     private var target: Int { mode.targets[slot] }
-    private var useAI: Bool { assisted && !mode.trial }
+    private var useAI: Bool { assisted && !mode.trial && check == nil }
+    private var blind: Bool { mode.trial || check != nil }
     private var personal: Bool { (40...85).contains(pd) }
     private var trackEyes: Bool { useEyes && !mode.trial }
     private var placed: Bool { follower.anchor != nil }
@@ -218,8 +230,8 @@ struct NailSizerScreen: View {
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private var lean: Double { useAI ? fit.offset() : 0 }
     private var home: EdgeFit {
-        EdgeFit(width: previous?.screen ?? suggestion ?? engine.fingers[target%5].start,
-                shift: follower.anchor.map { Self.centre($0 + lean) } ?? previous?.shift ?? 0)
+        EdgeFit(width: check?.opening ?? previous?.screen ?? suggestion ?? engine.fingers[target%5].start,
+                shift: follower.anchor.map { Self.centre($0 + lean) } ?? (check == nil ? previous?.shift : nil) ?? 0)
     }
     private var canReset: Bool {
         !mode.trial && (abs(opening - home.width) > 0.05 || abs(shift - home.shift) > 0.02)
@@ -244,15 +256,17 @@ struct NailSizerScreen: View {
         if doubtful { return "Khác xa các ngón đã đo · Xem lại hai mép hoặc bấm lần nữa" }
         if activeEdge != nil { return "Kéo chậm để chỉnh từng 0,1 mm" }
         if !placed { return "Đặt đệm ngón lên hình móng · Vạch tự bám theo" }
-        if matches { return "AI đã mở sẵn · Kéo ô Mép tới chỗ móng gặp da" }
+        if check != nil && !moved { return "Vạch cố ý mở lệch · Kéo cho khớp lại hai mép" }
+        if matches && check == nil { return "AI đã mở sẵn · Vuốt từng bên kính để chỉnh mép" }
         if canReset { return "Nhắm một mắt, liếc lại cả hai mép rồi bấm tiếp" }
-        return "Kéo từng ô Mép tới chỗ móng gặp da, nơi rộng nhất"
+        return "Vuốt từng bên kính, đưa vạch tới chỗ móng gặp da"
     }
     private var direction: String {
         if sideways { return target < 5 ? "Đặt ngón từ bên trái" : "Đặt ngón từ bên phải" }
         return "Đặt ngón từ dưới lên"
     }
     private var next: String {
+        if check != nil { return "Ghi lượt kiểm" }
         if doubtful { return "Vẫn ghi \(decimalMM(opening)) mm" }
         if previous != nil { return "Xác nhận" }
         if slot+1 == mode.targets.count { return "Hoàn tất" }
@@ -272,7 +286,7 @@ struct NailSizerScreen: View {
                         if trackEyes { eyeStatus.frame(minHeight: 20) }
                         readout
                         tools
-                        Wheel(value: $opening, blind: mode.trial, edited: tick)
+                        Wheel(value: $opening, blind: blind, edited: tick)
                         Button { confirm(opening) } label: {
                             // The label changes meaning, so it switches at once instead of fading.
                             HStack {
@@ -283,6 +297,7 @@ struct NailSizerScreen: View {
                             .transaction { $0.animation = nil }
                             .id(doubtful)
                         }.buttonStyle(StudioButton()).accessibilityLabel(next).accessibilityIdentifier("confirmWidth")
+                            .disabled(check != nil && !moved)
                         footer
                     }
                     .multilineTextAlignment(.center)
@@ -300,7 +315,7 @@ struct NailSizerScreen: View {
                                 GlassControls(guide: Placement(size: area.size, unit: unit, widthMM: opening,
                                     shiftMM: shift, target: target, sideways: sideways),
                                     opening: $opening, shift: $shift, activeEdge: $activeEdge,
-                                    placed: placed, pads: true, place: place, slide: slide,
+                                    placed: placed, blind: blind, place: place, slide: slide,
                                     lift: { follower.lift() }, edited: tick)
                                     .id(slot * 2 + (sideways ? 1 : 0))
                             }
@@ -344,7 +359,7 @@ struct NailSizerScreen: View {
                 .frame(width: 47, height: 55).accessibilityHidden(true)
             VStack(spacing: 3) {
                 Text(NailTarget.all[target].title).font(.headline)
-                Text(mode.trial ? "Lần \(slot%3+1)/3 · \(mode.title)" : "Ngón \(slot+1) / \(mode.targets.count)")
+                Text(progress)
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 if !mode.trial { marks }
             }
@@ -359,6 +374,11 @@ struct NailSizerScreen: View {
                 Image(systemName: "ellipsis.circle").frame(width: 44,height: 44)
             }.accessibilityLabel("Tùy chọn đo")
         }
+    }
+
+    private var progress: String {
+        if let check { return "Đo kiểm \(check.number) / \(check.count)" }
+        return mode.trial ? "Lần \(slot%3+1)/3 · \(mode.title)" : "Ngón \(slot+1) / \(mode.targets.count)"
     }
 
     // One mark per finger of the session.
@@ -382,6 +402,11 @@ struct NailSizerScreen: View {
             Spacer(minLength: 0)
             if mode.trial {
                 Text("Nhấc ngón, đặt lại").font(.headline)
+            } else if check != nil {
+                VStack(spacing: 2) {
+                    Text("Căn lại bằng mắt").font(.headline)
+                    Text("Ẩn số để hai lượt độc lập").font(.caption).foregroundStyle(.secondary)
+                }.lineLimit(1).minimumScaleFactor(0.7)
             } else {
                 Text("\(decimalMM(opening)) mm").font(.system(.largeTitle, design: .rounded).bold())
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
@@ -431,6 +456,7 @@ struct NailSizerScreen: View {
             if target%5 == 0 {
                 Button {
                     sideways.toggle()
+                    if !mode.trial { thumbAcross = sideways }
                     follower.reset()
                     shift = 0
                     activeEdge = nil
@@ -466,21 +492,25 @@ struct NailSizerScreen: View {
         Button(action: action) {
             Image(systemName: symbol).font(.headline).frame(width: 46, height: 46)
                 .studioGlass(in: Circle(), interactive: true)
-        }.accessibilityLabel(label).accessibilityIdentifier(id).disabled(disabled)
+        }
+        // Holding the button keeps stepping, so a long way needs one press.
+        .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel(label).accessibilityIdentifier(id).disabled(disabled)
     }
 
     private func load() {
         let guess = useAI ? fit.guess(target: target, engine: engine) : nil
         // A skipped finger starts again from what the other fingers now say.
-        let proposed = previous?.screen == nil ? guess.flatMap { $0.learned > 0 ? $0.width : nil }
-            : previous?.suggestedOpening
+        let proposed = check?.opening ?? (previous?.screen == nil ? guess.flatMap { $0.learned > 0 ? $0.width : nil }
+            : previous?.suggestedOpening)
         let width = mode.trial ? Double(Int.random(in: 80...160))/10
-            : previous?.screen ?? proposed ?? engine.fingers[target%5].start
+            : check?.opening ?? previous?.screen ?? proposed ?? engine.fingers[target%5].start
         withAnimation(reduced ? nil : .snappy(duration: 0.34)) {
             opening = width
-            shift = previous?.shift ?? 0
+            shift = check == nil ? previous?.shift ?? 0 : 0
         }
-        sideways = previous?.sideways ?? false
+        sideways = previous?.sideways ?? (!mode.trial && target%5 == 0 && thumbAcross)
+        moved = false
         suggestion = proposed
         spread = guess?.spread ?? 0
         learned = guess?.learned ?? 0
@@ -511,6 +541,7 @@ struct NailSizerScreen: View {
     }
     // One tap per tenth when moving slowly, thinned out during a fast sweep.
     private func tick() {
+        moved = true
         guard now - lastTick >= 0.035 else { return }
         lastTick = now
         ticks += 1
@@ -522,6 +553,7 @@ struct NailSizerScreen: View {
             shift = start.shift
         }
         doubt = nil
+        moved = false
     }
 
     private var eyeStatus: some View {
@@ -549,7 +581,7 @@ struct NailSizerScreen: View {
     }
     private func save(_ value: Double?) {
         if haptics && value != nil {
-            if slot+1 == mode.targets.count { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            if check.map({ $0.number == $0.count }) ?? (slot+1 == mode.targets.count) { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             else { UISelectionFeedbackGenerator().selectionChanged() }
         }
         var reading = eyes.reading(defaultMM: engine.eyeMM)
@@ -588,14 +620,18 @@ private struct SizerHelp: View {
                 }
                 Section("3 · Căn hai mép") {
                     if pads {
-                        Text("Dùng tay kia kéo ô Mép trái và Mép phải cho từng vạch chạm đúng mép móng ở chỗ rộng nhất. Mỗi nấc rung là 0,1 mm.")
+                        Text("Dùng tay kia vuốt trên nửa kính trái hoặc phải, phía trên đầu ngón, để kéo từng vạch tới đúng mép móng ở chỗ rộng nhất. Không cần chạm trúng ô Mép. Mỗi nấc rung là 0,1 mm.")
                     }
-                    Text("Thước cuộn và nút +/− đổi cả hai vạch cùng lúc. Liếc lại cả hai mép một lượt rồi mới bấm nút hồng.")
+                    Text("Thước cuộn và nút +/− đổi cả hai vạch cùng lúc. Giữ nút để chạy liên tục. Liếc lại cả hai mép một lượt rồi mới bấm nút hồng.")
                 }
                 if !trial {
                     Section("AI cá nhân") {
                         Text("Từ ngón thứ hai, AI mở sẵn hai vạch theo những ngón bạn đã xác nhận. Tay thứ hai thường chỉ cần kiểm tra lại.")
                         Text("Nếu một số đo khác xa các ngón còn lại, app hỏi lại một lần. Bấm lần nữa để giữ số đó. Màn hình không nhìn thấy mép móng, nên bạn luôn là người quyết định.")
+                    }
+                    Section("Đo kiểm") {
+                        Text("Lệch 0,1 mm cũng có thể đổi mã khi móng nằm sát ranh hai cỡ. Hồ sơ chỉ mời đo lại những ngón đó.")
+                        Text("Vạch mở lệch khỏi số cũ và số đo được ẩn, để lượt hai không bị lượt một kéo theo. Hai lượt cách nhau không quá 0,5 mm được lấy trung bình. Lệch hơn thì app giữ số mới và nhắc đo thêm.")
                     }
                 }
             }

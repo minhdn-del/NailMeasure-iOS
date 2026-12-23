@@ -9,16 +9,16 @@ final class ScreenSizingTests: XCTestCase {
 
     private func tap(_ name: String) {
         let item = app.buttons[name].firstMatch
-        if name == "saveSession" || name == "exitSizing" {
-            for _ in 0..<3 {
-                if item.exists && item.isHittable { break }
-                app.swipeUp()
-            }
-        }
         XCTAssertTrue(item.waitForExistence(timeout: 12), name)
-        if !item.isHittable { app.swipeUp() }
+        for _ in 0..<3 where !item.isHittable { app.swipeUp() }
         item.tap()
     }
+
+    // Anything on screen whose spoken text holds these words.
+    private func text(_ part: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+    }
+    private var stored: XCUIElement { app.descendants(matching: .any)["savedMark"].firstMatch }
 
     private func capture(_ name: String) {
         let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -32,6 +32,7 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testMeasureAndReopen() {
+        app.launchArguments = ["--fresh"]
         app.launch()
         tap("left")
         let confirm = app.buttons["confirmWidth"]
@@ -56,20 +57,29 @@ final class ScreenSizingTests: XCTestCase {
         capture("centered")
         let edge = app.descendants(matching: .any)["edgeFirst"].firstMatch
         XCTAssertTrue(edge.waitForExistence(timeout: 3))
-        let start = edge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        // Any place on the left half pulls the left edge, far from its visible pad too.
+        let start = edge.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.1))
         start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 0)))
         XCTAssertFalse(shows("11,1"))
         XCTAssertTrue(app.buttons["resetGuide"].waitForExistence(timeout: 3))
         capture("adjusted")
         for _ in 1...4 { tap("confirmWidth") }
-        XCTAssertTrue(app.buttons["finishArch"].waitForExistence(timeout: 10))
-        capture("arch")
-        tap("finishArch")
-        XCTAssertTrue(app.buttons["finger0"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["closeSizing"].waitForExistence(timeout: 8))
+        // The last finger leads straight to the numbers, and they are already stored.
+        let thumb = app.buttons["finger0"]
+        XCTAssertTrue(thumb.waitForExistence(timeout: 10))
+        XCTAssertTrue(stored.waitForExistence(timeout: 5))
         let littleFinger = app.buttons["finger4"]
         XCTAssertTrue(littleFinger.isHittable)
-        XCTAssertLessThan(littleFinger.frame.maxY, app.buttons["saveSession"].frame.minY)
+        XCTAssertLessThan(littleFinger.frame.maxY, app.buttons["exitSizing"].frame.minY)
+        // The curve is asked once, on the same page, and every number follows it.
+        XCTAssertTrue(app.staticTexts["archPrompt"].exists)
+        capture("arch")
+        let usual = thumb.label
+        tap("arch-high")
+        XCTAssertNotEqual(thumb.label, usual)
+        XCTAssertFalse(app.staticTexts["archPrompt"].exists)
+        tap("arch-normal")
+        XCTAssertEqual(thumb.label, usual)
         capture("results")
         tap("tipChart")
         let meaning = app.staticTexts["codeMeaning"]
@@ -80,26 +90,109 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(meaning.label.contains("8 mm"))
         tap("closeTipChart")
         tap("finger0")
+        XCTAssertTrue(text("Trên kính").waitForExistence(timeout: 5))
+        capture("details")
         tap("redo0")
+        XCTAssertTrue(app.buttons["confirmWidth"].waitForExistence(timeout: 8))
+        XCTAssertTrue(shows("14,2"))
         tap("addWidth")
         tap("confirmWidth")
-        tap("saveSession")
-        XCTAssertTrue(app.buttons["saveSession"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["saveSession"].isEnabled)
+        XCTAssertTrue(stored.waitForExistence(timeout: 5))
         tap("exitSizing")
         XCTAssertTrue(app.buttons["startBoth"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["resumeDraft"].exists)
         app.terminate()
+        app.launchArguments = []
         app.launch()
         tap("history")
-        XCTAssertTrue(app.buttons["openRecord"].firstMatch.waitForExistence(timeout:10))
+        let record = app.buttons["openRecord"].firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 10))
         capture("journal")
+        let card = record.label
         tap("openRecord")
         tap("finger0")
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "14,3")).firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(text("14,3").waitForExistence(timeout: 8))
+        // A stored record follows a new curve without measuring again, and can be deleted.
+        let before = app.buttons["finger0"].label
+        tap("arch-flat")
+        XCTAssertNotEqual(app.buttons["finger0"].label, before)
+        tap("arch-normal")
+        XCTAssertEqual(app.buttons["finger0"].label, before)
+        capture("record")
+        tap("deleteRecord")
+        tap("Xóa")
+        XCTAssertTrue(app.navigationBars["Sổ móng của tôi"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "openRecord", card)).firstMatch.exists)
+    }
+
+    func testSecondLook() {
+        app.launchArguments = ["--fresh", "-screen.ai.enabled", "YES", "-screen.ai.remember", "NO"]
+        app.launch()
+        tap("left")
+        for _ in 1...5 { tap("confirmWidth") }
+        // Thumb, middle and little finger lie within 0.1 mm of another code.
+        let again = app.buttons["checkFingers"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10))
+        XCTAssertTrue(again.label.contains("3 ngón"))
+        XCTAssertTrue(app.buttons["finger0"].label.contains("nên đo kiểm"))
+        XCTAssertFalse(app.buttons["finger1"].label.contains("nên đo kiểm"))
+        tap("checkFingers")
+        // The lines open away from the first reading and the figure stays hidden.
+        let confirm = app.buttons["confirmWidth"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertFalse(confirm.isEnabled)
+        XCTAssertFalse(shows("14,8"))
+        XCTAssertTrue(text("Đo kiểm 1 / 3").exists)
+        capture("second-look")
+        for steps in [8, 7, 8] {
+            for _ in 1...steps { tap("reduceWidth") }
+            XCTAssertTrue(confirm.isEnabled)
+            tap("confirmWidth")
+        }
+        XCTAssertTrue(app.buttons["finger0"].waitForExistence(timeout: 8))
+        XCTAssertFalse(again.exists)
+        XCTAssertTrue(app.buttons["finger0"].label.contains("đã đo kiểm"))
+        XCTAssertTrue(stored.exists)
+        tap("finger0")
+        XCTAssertTrue(text("14,0 · 14,0").waitForExistence(timeout: 5))
+        capture("settled")
+        tap("exitSizing")
+    }
+
+    func testPauseAndResume() {
+        let ai = ["-screen.ai.enabled", "YES", "-screen.ai.remember", "NO"]
+        app.launchArguments = ["--fresh"] + ai
+        app.launch()
+        tap("right")
+        let plus = app.buttons["addWidth"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 10))
+        // Holding the button keeps stepping.
+        plus.press(forDuration: 1.2)
+        XCTAssertFalse(shows("14,0") || shows("14,1"))
+        tap("confirmWidth")
+        tap("Tùy chọn đo")
+        tap("Thoát lượt đo")
+        let resume = app.buttons["resumeDraft"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        XCTAssertTrue(resume.label.contains("1/5"))
+        capture("resume")
+        app.terminate()
+        app.launchArguments = ai
+        app.launch()
+        tap("resumeDraft")
+        let confirm = app.buttons["confirmWidth"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        XCTAssertTrue(confirm.label.contains("giữa"))
+        XCTAssertTrue(app.buttons["fitStatus"].label.contains("AI gợi ý"))
+        for _ in 1...4 { tap("confirmWidth") }
+        XCTAssertTrue(app.buttons["finger0"].waitForExistence(timeout: 10))
+        tap("exitSizing")
+        XCTAssertTrue(app.buttons["startBoth"].waitForExistence(timeout: 10))
+        XCTAssertFalse(resume.exists)
     }
 
     func testPersonalFit() {
-        app.launchArguments = ["-screen.ai.enabled", "YES", "-screen.ai.remember", "NO"]
+        app.launchArguments = ["--fresh", "-screen.ai.enabled", "YES", "-screen.ai.remember", "NO"]
         app.launch()
         tap("left")
         let status = app.buttons["fitStatus"]
@@ -145,6 +238,7 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testHandsStayUpright() {
+        app.launchArguments = ["--fresh"]
         app.launch()
         tap("startBoth")
         let confirm = app.buttons["confirmWidth"]
@@ -169,18 +263,28 @@ final class ScreenSizingTests: XCTestCase {
         tap("previousFinger")
         XCTAssertTrue(direction.label.contains("trái"))
         for _ in 0..<5 { tap("confirmWidth") }
-        XCTAssertTrue(direction.label.contains("dưới"))
-        tap("turnThumb")
+        // The right thumb opens the way the left one was measured, from its own side.
         XCTAssertTrue(direction.label.contains("phải"))
         capture("thumb-right")
         tap("turnThumb")
+        XCTAssertTrue(direction.label.contains("dưới"))
         for _ in 0..<5 { tap("confirmWidth") }
-        tap("finishArch")
-        XCTAssertTrue(app.buttons["saveSession"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["saveSession"].isHittable)
+        // Ten fingers fit one page. Touching one opens its own numbers.
+        let last = app.buttons["finger9"]
+        XCTAssertTrue(last.waitForExistence(timeout: 10))
+        XCTAssertTrue(last.isHittable && app.buttons["finger0"].isHittable)
+        XCTAssertLessThan(last.frame.maxY, app.buttons["exitSizing"].frame.minY)
+        capture("both")
+        tap("finger9")
+        XCTAssertTrue(app.buttons["redo9"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["finger0"].exists)
+        app.segmentedControls.buttons["Tay trái"].tap()
+        XCTAssertTrue(app.buttons["finger0"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["exitSizing"].isHittable)
     }
 
     func testStudioSelection() {
+        app.launchArguments = ["--fresh"]
         app.launch()
         XCTAssertTrue(app.buttons["startBoth"].waitForExistence(timeout: 12))
         XCTAssertFalse(app.buttons["startCard"].exists)
@@ -224,7 +328,7 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testPhaseTwo() {
-        app.launchArguments = ["--optics-fixture", "-screen.useEyes", "YES"]
+        app.launchArguments = ["--fresh", "--optics-fixture", "-screen.useEyes", "YES"]
         app.launch()
         tap("settings")
         XCTAssertTrue(app.switches["useEyes"].firstMatch.waitForExistence(timeout: 12))
@@ -245,7 +349,6 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "300 mm")).firstMatch.waitForExistence(timeout: 8))
         capture("eyes")
         for _ in 0..<5 { tap("confirmWidth") }
-        tap("finishArch")
         tap("finger0")
         tap("profile0")
         XCTAssertTrue(app.buttons["loadProfileFixture"].waitForExistence(timeout: 10))
@@ -269,19 +372,19 @@ final class ScreenSizingTests: XCTestCase {
         field.typeText("14")
         tap("recordReference")
         XCTAssertTrue(app.staticTexts["difference0"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Theo cách cũ")).firstMatch.exists)
+        XCTAssertTrue(text("Cách cũ").exists)
         capture("comparison")
-        tap("saveSession")
-        XCTAssertFalse(app.buttons["saveSession"].isEnabled)
+        XCTAssertTrue(stored.exists)
         tap("exitSizing")
         tap("history")
         tap("openRecord")
         tap("finger0")
         XCTAssertTrue(app.staticTexts["difference0"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Vòm từ ảnh")).firstMatch.exists)
+        XCTAssertTrue(text("Ảnh 0,").exists)
     }
 
     func testCalibrationAndTrial() {
+        app.launchArguments = ["--fresh"]
         app.launch()
         tap("settings")
         tap("calibration")
@@ -294,7 +397,10 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["edgeFirst"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["widthWheel"].firstMatch.exists)
         for _ in 0..<9 { tap("confirmWidth") }
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Dao động")).firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(text("Dao động").waitForExistence(timeout: 8))
+        XCTAssertTrue(stored.exists)
         capture("trial")
+        tap("exitSizing")
+        XCTAssertTrue(app.buttons["startBoth"].waitForExistence(timeout: 10))
     }
 }
