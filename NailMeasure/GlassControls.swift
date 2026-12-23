@@ -11,6 +11,8 @@ private struct ContactSurface: UIViewRepresentable {
         private weak var finger: UITouch?
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            // A finished touch whose end never arrived must not block the next finger.
+            if let finger, finger.phase == .ended || finger.phase == .cancelled { self.finger = nil }
             guard finger == nil, let touch = touches.first(where: { $0.type == .direct }) else { return }
             finger = touch
             update?(touch.location(in: self))

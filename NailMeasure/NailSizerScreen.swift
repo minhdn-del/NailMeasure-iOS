@@ -224,7 +224,8 @@ struct NailSizerScreen: View {
     private var canReset: Bool {
         !mode.trial && (abs(opening - home.width) > 0.05 || abs(shift - home.shift) > 0.02)
     }
-    private static func centre(_ mm: Double) -> Double { min(8, max(-8, (mm*20).rounded()/20)) }
+    // Left unrounded, so following a slide never looks like an edit.
+    private static func centre(_ mm: Double) -> Double { min(8, max(-8, mm)) }
 
     private var status: (text: String, symbol: String, lit: Bool)? {
         guard useAI else { return nil }
