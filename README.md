@@ -6,9 +6,21 @@
 
 [So sánh từng phiên bản](CHANGELOG.md) · [Các bản đã công bố](https://github.com/minhdn-del/NailMeasure-iOS/releases)
 
-**0.4.0 (13) • Bản thử nghiệm cho iPhone chạy iOS 17 trở lên.** Mở ứng dụng để căn độ rộng từng móng bằng hai vạch trên màn hình. Cách đo này không yêu cầu camera hoặc LiDAR. Camera cũ vẫn có trong mục riêng.
+**0.5.0 (14) • Phase 2 dành cho iPhone chạy iOS 17 trở lên.** Bạn có thể căn hai vạch trực tiếp trên kính. Tùy chọn camera trước và ảnh vòm mới đều dùng được trên máy không có LiDAR.
 
-## Đo trực tiếp trên kính
+## Thử hai tính năng mới
+
+| Bật hỗ trợ | Căn móng | Đặt ba mốc | Đối chứng |
+|---|---|---|---|
+| ![Tùy chọn](docs/0.5.0-14/sizer-optics.png) | ![Khoảng cách mắt giả lập](docs/0.5.0-14/sizer-eyes.png) | ![Cung từ ba mốc trên mẫu](docs/0.5.0-14/sizer-points.png) | ![Đối chứng mô phỏng](docs/0.5.0-14/sizer-comparison.png) |
+
+1. Vào **Tùy chọn → Ước tính khoảng cách mắt**. Chế độ này mặc định tắt. Khi bật, để trống camera trước, nhìn thẳng xuống máy và chờ dòng ước tính mắt hiện xanh trước khi xác nhận độ rộng. Khi thiếu tín hiệu ứng dụng dùng 330 mm.
+2. Sau khi đo xong và chọn vòm chung, mở **Đo vòm** cạnh ngón cần thử. Chụp đầu móng bằng camera sau hoặc chọn ảnh có sẵn. Phóng to ảnh rồi chọn mép trái, mép phải và đỉnh vòm. Kiểm tra đường cung trước khi áp dụng.
+3. Bấm **Đối chứng** để nhập độ rộng băng đã đánh dấu dọc theo vòm. Chọn **Lưu hồ sơ** hoặc **Chia sẻ CSV**. Xem [hướng dẫn thử và cách phân tích](docs/0.5.0-14/KIEM-THU.md). Các mốc ảnh và ảnh chụp không đi vào hồ sơ.
+
+Dữ liệu trên ảnh Simulator là minh họa. [Xem ghi chú 0.5.0 (14)](docs/0.5.0-14/RELEASE.md).
+
+## Đo trực tiếp trên kính · Giao diện bản 13
 
 | Chọn tay | Căn mép | Chọn vòm | Kiểm tra từng ngón |
 |---|---|---|---|
@@ -21,20 +33,20 @@
 3. Chọn vòm gần giống móng khi nhìn từ đầu ngón. Có thể sửa riêng độ cong hoặc đo lại một ngón ở trang kết quả. Bấm **Lưu hồ sơ** để lưu vào máy. Dùng nút đồng hồ để xem lại.
 4. Mở tùy chọn góc phải để kiểm tra thước, đổi độ sáng hoặc thử căn lặp lại A và B. Khi máy chưa có trong bảng mật độ điểm ảnh, cần căn với thước thật trước khi đo.
 
-**Giới hạn của bản thử**. Số trên kính là độ mở vạch. Ngang thẳng và độ rộng men theo cung là ước tính. Khoảng cách mắt giả định 330 mm. Mã 0–9 và bộ XS–L lấy từ bảng mẫu với mức đệm 0,25 mm. Vui lòng đối chiếu phom của shop và thử móng thật trước khi đặt. [Xem hướng dẫn kiểm thử](docs/0.4.0-13/KIEM-THU.md).
+**Giới hạn của bản thử**. Số trên kính là độ mở vạch. Ngang thẳng và độ rộng men theo cung là ước tính. Ước tính khoảng cách mắt dựa trên giả định khoảng cách đồng tử 62 mm. Vòm ảnh được xấp xỉ bằng cung tròn. Mã 0–9 và bộ XS–L lấy từ bảng mẫu với mức đệm 0,25 mm. Vui lòng đối chiếu phom của shop và thử móng thật trước khi đặt. [Xem hướng dẫn kiểm thử](docs/0.4.0-13/KIEM-THU.md).
 
 ## Chế độ camera và LiDAR
 
-Cần iPhone có LiDAR phía sau khi chọn chụp hoặc quét video.
+Chỉ mục **Đo bằng camera và LiDAR** của các bản cũ cần iPhone có LiDAR phía sau.
 
 **Phạm vi.** Hai số đo là hình chiếu gần đúng khi camera song song với móng. Chưa đo chiều dài theo mặt cong, chưa dựng mẫu 3D và chưa có xác nhận sai số trên thiết bị thật. Hai chữ số thập phân để so sánh các lần thử, không thể hiện độ chính xác đến 0,01 mm.
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.4.0-13.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.4.0 (13)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.5.0-14.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.5.0 (14)** được bàn giao riêng. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
-4. Chỉ cần cho phép camera khi chọn chế độ chụp hoặc quét bằng LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
+4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
 
 ## Quét từng móng bằng LiDAR · Giao diện cũ 0.3.0 (11)
 
@@ -93,6 +105,8 @@ CSV lưu cả số tự động ban đầu nếu có (`auto_width_mm`, `auto_len
 - Không cần máy chủ. Ảnh ở trong bộ nhớ khi xem kết quả. Chỉ lưu số đo và thông tin lần đo trong vùng dữ liệu ứng dụng. Không yêu cầu đăng nhập trong app.
 
 ## Kiểm tra và đóng gói
+
+Xem [lượt kiểm thử và bàn giao 0.5.0 (14)](docs/0.5.0-14/RELEASE.md).
 
 Các lượt chạy của **0.4.0 (13)** trên GitHub Actions gồm [kiểm tra thuật toán](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51193406785), [dựng ứng dụng iPhone](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51193401780) và [thử giao diện](https://github.com/minhdn-del/NailMeasure-iOS/actions/runs/51193394884). Xem [ghi chú bản thử](docs/0.4.0-13/RELEASE.md).
 
