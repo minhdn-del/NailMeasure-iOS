@@ -8,6 +8,12 @@
 
 **Tiếp nhận phát triển** · [Bắt đầu với Claude](CLAUDE.md) · [Bản đồ mã nguồn và việc còn mở](docs/0.11.0-23/BAN-GIAO.md) · [Kiểm chứng trên iPhone](docs/0.11.0-23/THU-IPHONE.md) · [CI và IPA](docs/0.11.0-23/CI-IPA.md)
 
+**[0.16.0 (29) · Một nền tối, một nút sáng, mốc 3 chọn đường mép và nhật ký thử thực tế](docs/0.16.0-29/RELEASE.md)** · Đã dựng trên CI, có IPA chưa ký. Mọi màn hình dùng chung một nền tối, một nút sáng và một màu tín hiệu, ít chữ hơn. Ảnh thấy mặt móng có lối xử lý tại chỗ bằng mốc 3. **Tùy chọn → Ghi nhật ký thử** giữ dữ liệu của từng ảnh vòm để gửi đi phân tích. Chưa thử trên iPhone thật.
+
+[![Bản 28 và bản 29 đặt cạnh nhau](docs/0.16.0-29/so-sanh-giao-dien.png)](docs/0.16.0-29/RELEASE.md)
+
+*Ảnh Simulator. Trong mỗi cặp, bên trái là bản 28, bên phải là bản 29.*
+
 **[0.15.1 (28) · Bộ dò mép không còn bám nhầm mép bàn, bóng đổ và viền sau của móng](docs/0.15.1-28/RELEASE.md)** · Đã dựng trên CI, có IPA chưa ký. Sửa bốn lỗi và ba tình huống cho số sai mà lượt soát độc lập tìm thấy ở bản 27. Chưa thử trên iPhone thật.
 
 **[0.15.0 (27) · Đo kết hợp, máy tự dò mép vòm trên ảnh](docs/0.15.0-27/RELEASE.md)** · Đã dựng trên CI, có IPA chưa ký. Có lỗi đã biết, xem ghi chú bản 27. Trang chủ có thêm **Đo kết hợp**: đo bề ngang trên kính rồi chụp vòm từng móng nối tiếp, dùng được trên mọi iPhone chạy iOS 17. Trên ảnh chỉ cần chạm hai mép móng, máy tự dò mép trên. Phần dò mép mới được kiểm trên ảnh vẽ. Chưa thử trên iPhone thật.
@@ -43,15 +49,15 @@ Trong **Tùy chọn**, tắt **Rung khi thao tác** nếu muốn. Chạm biểu 
 
 ## Đo khi iPhone nằm xuôi
 
-Đặt máy nằm phẳng, cạnh dưới gần người. Đọc chữ xuôi trong suốt lượt đo. Ảnh dưới đây là giao diện cách đo trên kính của bản 25.
+Đặt máy nằm phẳng, cạnh dưới gần người. Đọc chữ xuôi trong suốt lượt đo. Ảnh dưới đây là giao diện cách đo trên kính của bản 29, lấy từ Simulator.
 
-| Đặt ngón từ dưới | AI mở sẵn | Ngón cái trái | Hỏi lại số lạ |
+| Đặt ngón từ dưới | Vạch mở sẵn | Ngón cái trái | Hỏi lại số lạ |
 |---|---|---|---|
-| ![Chờ đặt ngón](docs/0.13.0-25/sizer-ruler.png) | ![AI gợi ý](docs/0.13.0-25/sizer-prediction.png) | ![Đặt từ trái](docs/0.13.0-25/sizer-thumb-left.png) | ![Hỏi lại](docs/0.13.0-25/sizer-doubt.png) |
+| ![Chờ đặt ngón](docs/0.16.0-29/sizer-ruler.png) | ![Gợi ý](docs/0.16.0-29/sizer-prediction.png) | ![Đặt từ trái](docs/0.16.0-29/sizer-thumb-left.png) | ![Hỏi lại](docs/0.16.0-29/sizer-doubt.png) |
 
-1. Chọn **Tay trái**, **Tay phải** hoặc **Đo cả hai tay**. Nhìn sơ đồ ngón và hàng vạch tiến độ ở đầu màn hình. Đặt nhẹ đệm ngón lên bóng mờ phía dưới, đầu ngón hướng lên trên màn hình. Trong màn đo, cử chỉ về màn hình chính ở cạnh dưới cần vuốt hai lần.
+1. Chọn **Tay trái**, **Tay phải** hoặc **Đo cả hai tay**. Nhìn sơ đồ ngón và số thứ tự **Ngón 2 / 5** ở đầu màn hình. Đặt nhẹ đệm ngón lên bóng mờ phía dưới, đầu ngón hướng lên trên màn hình. Trong màn đo, cử chỉ về màn hình chính ở cạnh dưới cần vuốt hai lần.
 2. Với ngón cái, có thể chạm **Đặt ngang** để đưa ngón từ bên cùng tay. Chạm **Đặt dọc** để trở lại. Mỗi ngón tiếp theo bắt đầu từ dưới.
-3. Giữ khoảng 0,3 giây để hai vạch bắt ngón. Vạch bám theo khi ngón xê dịch hoặc nhấc lên đặt lại. Nhắm một mắt, nhìn thẳng xuống. Vuốt trên nửa kính trái hoặc phải, phía trên đầu ngón, để chỉnh riêng một vạch tới chỗ móng gặp da. Khi đặt ngang, vuốt lên xuống. Thước cuộn và nút −/+ chỉnh cả hai vạch, mỗi nấc 0,1 mm. Giữ nút để chạy liên tục. Nút mũi tên vòng đưa hai vạch về chỗ ban đầu. Từ ngón thứ hai, nhãn **AI gợi ý** cho biết hai vạch đã mở sẵn và còn chưa chắc bao nhiêu. Chạm nút hồng để ghi nhận hoặc vào **… → Bỏ qua** nếu không rõ mép.
+3. Giữ khoảng 0,3 giây để hai vạch bắt ngón. Vạch bám theo khi ngón xê dịch hoặc nhấc lên đặt lại. Nhắm một mắt, nhìn thẳng xuống. Vuốt trên nửa kính trái hoặc phải, phía trên đầu ngón, để chỉnh riêng một vạch tới chỗ móng gặp da. Khi đặt ngang, vuốt lên xuống. Thước cuộn và nút −/+ chỉnh cả hai vạch, mỗi nấc 0,1 mm. Giữ nút để chạy liên tục. Nút mũi tên vòng đưa hai vạch về chỗ ban đầu. Từ ngón thứ hai, nhãn **Gợi ý** cho biết hai vạch đã mở sẵn và còn chưa chắc bao nhiêu. Chạm nút sáng để ghi nhận hoặc vào **… → Bỏ qua** nếu không rõ mép.
 4. Mỗi ngón bấm xong được ghi ngay. Ngón cuối mở thẳng hồ sơ. Lần đầu, chọn hình vòm giống móng mình, app nhớ cho lần sau. Nếu có nút **Đo kiểm**, bấm để căn lại riêng các ngón có dấu cảnh báo. Bấm **Xong** để về trang chủ, nút đồng hồ mở lại hồ sơ. Khi phải dừng giữa chừng, cứ thoát rồi bấm **Đo tiếp**.
 5. Trong **Tùy chọn**, có thể kiểm tra thước, thay đổi độ sáng và thử độ lặp lại A hoặc B. Máy chưa có trong bảng mật độ điểm ảnh cần kiểm thước thật trước.
 
@@ -77,7 +83,7 @@ Các lựa chọn trong **Đo bằng camera** cần iPhone có LiDAR phía sau. 
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.15.1-28.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.15.1 (28)** được bàn giao riêng và là bản cài được mới nhất. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.16.0-29.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.16.0 (29)** được bàn giao riêng và là bản cài được mới nhất. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
