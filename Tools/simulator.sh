@@ -111,6 +111,8 @@ if [[ "$suite" == full || "$suite" == smoke ]]; then
   sleep 3
   xcrun simctl io "$id" screenshot build/rectangle.png
   cat "$data/Documents/simulator-pass.txt"
+  # The probe must have run the model on its picture, not stopped for want of it.
+  grep -q "model proposals" "$data/Documents/simulator-pass.txt"
   xcrun simctl terminate "$id" "$app"
   xcrun simctl privacy "$id" grant camera "$app"
   xcrun simctl launch "$id" "$app"

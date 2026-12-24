@@ -66,7 +66,8 @@ enum SimulatorCheck {
     }
 
     // Exercise the real image pipeline, including Vision and Core ML. This
-    // illustration has neither a physical scale nor known ground truth.
+    // illustration has neither a physical scale nor known ground truth. No screen
+    // shows the picture any more. It stays in the bundle for this probe alone.
     private static func imageProbe() -> String {
         guard let art = UIImage(named:"Studio")?.cgImage else { return "Studio unavailable" }
         let width = 1080, height = 1440
