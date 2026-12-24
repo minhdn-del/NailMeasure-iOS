@@ -185,7 +185,9 @@ struct ArchTrace {
     /// How many neighbouring probes shape the line at one place.
     private static let neighbours = 11
 
-    static func follow(_ image: Pixels, left: CGPoint, right: CGPoint) throws -> ArchTrace {
+    /// Follows the upper edge from `left` to `right`. With `through`, a third mark placed by the
+    /// person, the line through that mark is the edge, whatever else runs beside it.
+    static func follow(_ image: Pixels, left: CGPoint, right: CGPoint, through: CGPoint? = nil) throws -> ArchTrace {
         let side = Double(image.side)
         let ax = Double(left.x)*side, ay = Double(left.y)*side
         let bx = Double(right.x)*side, by = Double(right.y)*side
@@ -197,12 +199,22 @@ struct ArchTrace {
         let ex = (bx-ax)/chord, ey = (by-ay)/chord
         let nx = ey, ny = -ex
 
+        // A third mark says which line is meant. It has to stand over the chord, between the other two.
+        var pin: (u: Double, above: Double)?
+        if let through {
+            let hx = Double(through.x)*side - ax, hy = Double(through.y)*side - ay
+            guard hx.isFinite, hy.isFinite else { throw Issue.order }
+            let u = (hx*ex + hy*ey)/chord, above = (hx*nx + hy*ny)/chord
+            guard (0.2...0.8).contains(u), above > 0.02 else { throw Issue.shape }
+            pin = (u, above)
+        }
+
         // First look: straight up from the chord. Every step in colour there lies on one circle
         // through both marks. The nail is the circle that most probes agree on, whatever else
-        // crosses the ground behind it.
+        // crosses the ground behind it. With a third mark, the circle through all three is taken.
         var seen = [(u: Double, above: [Double])]()
         let coarse = 40
-        for i in 0..<coarse {
+        for i in 0..<(pin == nil ? coarse : 0) {
             let u = (Double(i)+0.5)/Double(coarse)
             guard (0.15...0.85).contains(u) else { continue }
             let px = ax + ex*u*chord, py = ay + ey*u*chord
@@ -224,9 +236,14 @@ struct ArchTrace {
                 if rises.count > best.votes { best = (rises.count, rises) }
             }
         }
-        guard best.votes*10 >= seen.count*6 else { throw Issue.faint }
-        let agreed = best.rises.sorted()
-        let first = min(0.5,max(0.04,agreed[agreed.count/2]))
+        let first: Double
+        if let pin {
+            first = min(0.5,max(0.04,ArchProfile.rise(along: pin.u, above: pin.above)))
+        } else {
+            guard best.votes*10 >= seen.count*6 else { throw Issue.faint }
+            let agreed = best.rises.sorted()
+            first = min(0.5,max(0.04,agreed[agreed.count/2]))
+        }
 
         // Second look: square to that circle, so every probe crosses the edge squarely.
         let radius = (0.25 + first*first)/(2*first)
@@ -248,8 +265,14 @@ struct ArchTrace {
         let coverage = Double(places.count)/Double(probes)
         guard coverage >= 0.8 else { throw Issue.faint }
 
+        // Where the third mark stands among the probes, and how far off the first circle.
+        var anchor: (x: Double, gap: Double)?
+        if let through {
+            let px = Double(through.x)*side - cx, py = Double(through.y)*side - cy
+            anchor = (atan2(px*ex + py*ey, px*nx + py*ny)/half, (px*px + py*py).squareRoot()/(radius*chord) - 1)
+        }
         // One step from every probe: the line that bends least and ends at both marks.
-        let chosen = smoothest(places, radius: radius)
+        let chosen = smoothest(places, radius: radius, anchor: anchor)
         let xs = places.map { $0.x }
         let gaps = places.indices.map { places[$0].gaps[chosen[$0]] }
 
@@ -272,6 +295,10 @@ struct ArchTrace {
         }
         guard scatter <= 0.012 else { throw Issue.ragged }
         let keptX = active.map { xs[$0] }, keptY = active.map { gaps[$0] }
+        // The line has to pass the third mark. If it does not, no edge was found where the person pointed.
+        if let anchor {
+            guard abs(smooth(keptX, keptY, at: anchor.x) - anchor.gap)*radius <= 0.02 else { throw Issue.shape }
+        }
 
         var outline = [CGPoint]()
         var length = 0.0
@@ -315,7 +342,8 @@ struct ArchTrace {
             guard traced > 0.03 else { continue }
             beside.append((traced, probe.above.filter { abs($0-traced) > 0.02 }))
         }
-        for probe in beside {
+        // With a third mark the person has already said which of two lines is meant.
+        for probe in (through == nil ? beside : []) {
             for above in probe.above {
                 let scale = above/probe.traced
                 let votes = beside.filter { other in other.above.contains { abs($0 - scale*other.traced) < 0.02 } }.count
@@ -328,14 +356,26 @@ struct ArchTrace {
     private static let spacing = 2/Double(probes)
 
     /// Picks one step for every probe. The cost of a line is how sharply it turns from probe to
-    /// probe, and how far its two ends lie from the marks. Heights are in chord lengths.
-    private static func smoothest(_ places: [(x: Double, gaps: [Double])], radius: Double) -> [Int] {
+    /// probe, how far its two ends lie from the marks, and how far it passes from a third mark.
+    /// Heights are in chord lengths.
+    private static func smoothest(_ places: [(x: Double, gaps: [Double])], radius: Double,
+                                  anchor: (x: Double, gap: Double)? = nil) -> [Int] {
         let count = places.count
         guard count >= 3 else { return places.map { _ in 0 } }
-        let pull = 2.0
+        let pull = 2.0, hold = 4.0
         func height(_ j: Int, _ k: Int) -> Double { places[j].gaps[k]*radius }
+        // What a step costs for where it lies: the ends belong at the marks, and the probes either
+        // side of a third mark belong on it.
+        func place(_ j: Int, _ k: Int) -> Double {
+            var cost = j == 0 || j == count-1 ? pull*height(j,k)*height(j,k) : 0
+            if let anchor, abs(places[j].x - anchor.x) <= 2.5*spacing {
+                let off = (places[j].gaps[k] - anchor.gap)*radius
+                cost += hold*off*off
+            }
+            return cost
+        }
         // cost[a][b]: the best line so far that ends with step a of the probe before and step b of this one.
-        var cost = places[0].gaps.indices.map { a in places[1].gaps.indices.map { _ in pull*height(0,a)*height(0,a) } }
+        var cost = places[0].gaps.indices.map { a in places[1].gaps.indices.map { b in place(0,a) + place(1,b) } }
         var came = [[[Int]]]()
         for j in 2..<count {
             let d1 = places[j-1].x-places[j-2].x, d2 = places[j].x-places[j-1].x
@@ -349,7 +389,7 @@ struct ArchTrace {
                         let total = cost[a][b] + turn*turn
                         if total < least { least = total; via = a }
                     }
-                    row.append(least); back.append(via)
+                    row.append(least + place(j,c)); back.append(via)
                 }
                 next.append(row); from.append(back)
             }
@@ -357,8 +397,7 @@ struct ArchTrace {
         }
         var end = (b: 0, c: 0), least = Double.infinity
         for b in cost.indices { for c in cost[b].indices {
-            let total = cost[b][c] + pull*height(count-1,c)*height(count-1,c)
-            if total < least { least = total; end = (b,c) }
+            if cost[b][c] < least { least = cost[b][c]; end = (b,c) }
         } }
         var chosen = [Int](repeating: 0, count: count)
         chosen[count-1] = end.c; chosen[count-2] = end.b

@@ -364,7 +364,9 @@ struct TipPicture {
         return ArchTrace.Pixels(side: n, bytes: bytes)
     }
 
-    func trace() throws -> ArchTrace { try ArchTrace.follow(pixels, left: left, right: right) }
+    func trace(through: CGPoint? = nil) throws -> ArchTrace {
+        try ArchTrace.follow(pixels, left: left, right: right, through: through)
+    }
     /// How far the traced length is from the front edge, as a share.
     func off() throws -> Double { try trace().factor/truth - 1 }
     var issue: ArchTrace.Issue? {
@@ -535,6 +537,64 @@ func tipChecks() throws {
     // Known limit: a face the colour of the skin under it cannot be seen, and the outline is taken.
     var hidden = TipPicture(); hidden.face = (0.04, 232, 160, 158)
     check((try? hidden.off()).map { $0 > 0.03 } ?? false, "known limit: a showing face the colour of skin reads long")
+
+    // A third mark on the front edge says which of the two lines is the nail.
+    for depth in [0.04, 0.05, 0.06] {
+        var tip = TipPicture(); tip.face = (depth, 240, 140, 150)
+        for x in [0.42, 0.5, 0.58] {
+            let pointed = try? tip.trace(through: CGPoint(x: x, y: tip.front(x)))
+            check(pointed.map { abs($0.factor/tip.truth - 1) < 0.007 } ?? false,
+                  "face \(depth) deep, third mark on the front edge at \(x): within 0.7 %")
+        }
+        // A third mark a little off the edge still finds it.
+        let near = try? tip.trace(through: CGPoint(x: 0.5, y: tip.front(0.5) - 0.006))
+        check(near.map { abs($0.factor/tip.truth - 1) < 0.007 } ?? false, "face \(depth) deep, third mark 2 px off the front edge: within 0.7 %")
+        // On the outline, the outline is followed: the person chose it.
+        let outer = try? tip.trace(through: CGPoint(x: 0.5, y: tip.top(0.5)))
+        check(outer.map { $0.factor > tip.truth + 0.01 } ?? false, "face \(depth) deep, third mark on the outline: the outline is followed")
+    }
+    // Two lines that run together near the marks, or a front edge that dips in the middle: no line
+    // is made up, and the circle through the three marks is left to answer.
+    for depth in [0.02, 0.03, 0.08] {
+        var tip = TipPicture(); tip.face = (depth, 240, 140, 150)
+        let pointed = try? tip.trace(through: CGPoint(x: 0.5, y: tip.front(0.5)))
+        check(pointed.map { abs($0.factor/tip.truth - 1) < 0.01 } ?? true, "face \(depth) deep, third mark on the front edge: within 1 % or no trace")
+    }
+    // Seen a little from above, the face of a nail is a band of one height over its front edge, and
+    // the marks sit at the two ends of that edge, inside the outline of the finger.
+    let half = 0.24
+    var between = TipPicture(); between.mark = half
+    for (r, g, b) in [(240.0, 140.0, 150.0), (250.0, 215.0, 205.0)] {
+        for lift in [0.02, 0.04, 0.06, 0.09] {
+            var tip = TipPicture(); tip.band = (0, lift, half, r, g, b)
+            let image = tip.pixels
+            func edge(_ x: Double) -> CGPoint { CGPoint(x: x, y: tip.top(x) + lift) }
+            // The front edge is the outline moved down, so it is as long as the outline between the same two places.
+            let two = try? ArchTrace.follow(image, left: edge(0.5-half), right: edge(0.5+half))
+            check(two.map { abs($0.factor/between.truth - 1) < 0.005 } ?? true, "band of nail \(lift) high, colour \(Int(g)): two marks are refused or within 0.5 %")
+            for x in [0.44, 0.5] {
+                let three = try? ArchTrace.follow(image, left: edge(0.5-half), right: edge(0.5+half), through: edge(x))
+                check(three.map { abs($0.factor/between.truth - 1) < 0.005 } ?? false,
+                      "band of nail \(lift) high, colour \(Int(g)): third mark at \(x) follows the front edge within 0.5 %")
+            }
+        }
+    }
+    // Known limit: a band the colour of the skin under it has no front edge to follow. Two marks read a little long or are refused.
+    for lift in [0.02, 0.04, 0.06, 0.09] {
+        var tip = TipPicture(); tip.band = (0, lift, half, 236, 150, 150)
+        func edge(_ x: Double) -> CGPoint { CGPoint(x: x, y: tip.top(x) + lift) }
+        let two = try? ArchTrace.follow(tip.pixels, left: edge(0.5-half), right: edge(0.5+half))
+        check(two.map { (-0.005...0.02).contains($0.factor/between.truth - 1) } ?? true, "known limit: band the colour of skin, \(lift) high: refused or within 2 %")
+    }
+    // On a picture with one edge the third mark changes nothing.
+    let free = try plain.trace(), pinned = try plain.trace(through: CGPoint(x: 0.46, y: plain.top(0.46)))
+    check(abs(pinned.factor - free.factor) < 0.002, "one edge: a third mark on it changes nothing")
+    // Where the person points and no edge shows, nothing is made up. The circle through the marks is left to answer.
+    check((try? hidden.trace(through: CGPoint(x: 0.5, y: hidden.front(0.5)))) == nil, "third mark where no edge shows: no trace")
+    check((try? plain.trace(through: CGPoint(x: 0.5, y: plain.top(0.5) + 0.08))) == nil, "third mark inside the finger: no trace")
+    check((try? plain.trace(through: CGPoint(x: 0.5, y: plain.top(0.5) - 0.10))) == nil, "third mark on the ground: no trace")
+    check((try? plain.trace(through: CGPoint(x: 0.24, y: plain.top(0.24)))) == nil, "third mark beside the nail: no trace")
+    check((try? plain.trace(through: CGPoint(x: Double.nan, y: 0.4))) == nil, "third mark that is not a number: no trace")
 
     // Marks on the nail itself.
     for (from, to) in [(0.0, 0.10), (0.03, 0.20)] {

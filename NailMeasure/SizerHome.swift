@@ -33,18 +33,18 @@ private struct HomeMark: View, Animatable {
     }
     var body: some View {
         Canvas { ctx, size in
-            let mid = size.width/2, nail = 66.0
-            let finger = CGRect(x: mid - nail/2 - 13, y: 46, width: nail + 26, height: size.height)
-            let tip = Path(roundedRect: finger, cornerRadius: finger.width*0.47)
+            let mid = Double(size.width)/2, tall = Double(size.height), nail = 66.0
+            let finger = CGRect(x: mid - nail/2 - 13, y: 46, width: nail + 26, height: tall)
+            let tip = Path(roundedRect: finger, cornerRadius: 43)
             ctx.fill(tip, with: .color(.white.opacity(0.07)))
             ctx.stroke(tip, with: .color(.white.opacity(0.16)), lineWidth: 1)
-            let plate = Path(roundedRect: CGRect(x: mid - nail/2, y: 58, width: nail, height: size.height),
+            let plate = Path(roundedRect: CGRect(x: mid - nail/2, y: 58, width: nail, height: tall),
                              cornerRadius: 24)
             ctx.fill(plate, with: .color(Color(red: 0.94, green: 0.52, blue: 0.57).opacity(0.55)))
             ctx.stroke(plate, with: .color(.white.opacity(0.3)), lineWidth: 1)
             for side in [-1.0, 1.0] {
                 let x = mid + side * nail/2 * spread
-                ctx.fill(Path(CGRect(x: x - 0.75, y: 30, width: 1.5, height: size.height)), with: .color(.nailMint))
+                ctx.fill(Path(CGRect(x: x - 0.75, y: 30, width: 1.5, height: tall)), with: .color(.nailMint))
                 ctx.fill(Path(ellipseIn: CGRect(x: x - 3, y: 27, width: 6, height: 6)), with: .color(.nailMint))
             }
         }

@@ -79,8 +79,8 @@ struct Manicure: View {
         c(144,301, 100,301, 68,295)
         p.closeSubpath()
         // A plain pictogram. It follows the text colour, so it reads on dark and on light pages.
-        ctx.fill(p, with: .color(.primary.opacity(0.12)))
-        ctx.stroke(p, with: .color(.primary.opacity(0.42)), lineWidth: 1.5)
+        ctx.fill(p, with: .color(Color.primary.opacity(0.12)))
+        ctx.stroke(p, with: .color(Color.primary.opacity(0.42)), lineWidth: 1.5)
     }
 
     private func drawNail(_ ctx: inout GraphicsContext, _ index: Int, selected: Bool) {
@@ -95,11 +95,11 @@ struct Manicure: View {
         if selected {
             // The chosen nail is the only filled shape, with a ring so it also reads without colour.
             let ring = Path(roundedRect: rect.insetBy(dx: -4, dy: -4), cornerRadius: w * 0.7)
-            local.stroke(ring, with: .color(.primary.opacity(0.9)), lineWidth: 2)
+            local.stroke(ring, with: .color(Color.primary.opacity(0.9)), lineWidth: 2)
             local.fill(nail, with: .color(.nailMint))
         } else {
-            local.fill(nail, with: .color(.primary.opacity(0.2)))
-            local.stroke(nail, with: .color(.primary.opacity(0.42)), lineWidth: 1.2)
+            local.fill(nail, with: .color(Color.primary.opacity(0.2)))
+            local.stroke(nail, with: .color(Color.primary.opacity(0.42)), lineWidth: 1.2)
         }
     }
 }
