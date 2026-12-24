@@ -430,6 +430,8 @@ final class ScreenSizingTests: XCTestCase {
         }
         XCTAssertTrue(text("hai đường mép").waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["applyProfile"].exists)
+        // Both ways on are offered as buttons: another photo, or the third mark.
+        XCTAssertTrue(app.buttons["retakeProfile"].exists)
         capture("double")
         // The person points at the front edge, the lower line, and the edge through that mark is followed.
         tap("profileMode")
@@ -467,6 +469,18 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(text("Cách cũ").exists)
         capture("comparison")
         XCTAssertTrue(stored.exists)
+        // During a trial the references of a whole hand are typed in one pass, the first one already there.
+        tap("referenceTable")
+        let first = app.textFields["referenceRow5"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertEqual(first.value as? String, "14,00")
+        let second = app.textFields["referenceRow6"]
+        second.tap()
+        second.typeText("11")
+        capture("references")
+        tap("recordReferences")
+        tap("finger1")
+        XCTAssertTrue(app.staticTexts["difference1"].waitForExistence(timeout: 10))
         tap("exitSizing")
         tap("history")
         tap("openRecord")
@@ -484,7 +498,7 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(app.buttons["trialClear"].waitForExistence(timeout: 8))
         XCTAssertTrue(text("Xóa 2 ảnh vòm").exists)
         XCTAssertTrue(app.descendants(matching: .any)["trialExport"].firstMatch.exists)
-        capture("trial-log")
+        capture("fieldlog")
         tap("trialClear")
         let wipe = app.buttons["Xóa"].firstMatch
         XCTAssertTrue(wipe.waitForExistence(timeout: 5))

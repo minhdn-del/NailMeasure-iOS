@@ -71,7 +71,7 @@ extension ScanHint {
         case .wrongHand: return "arrow.triangle.2.circlepath"
         case .focus: return "camera.metering.center.weighted"
         case .light: return "sun.max"
-        case .glare: return "sparkles"
+        case .glare: return "sun.max.fill"
         case .still: return "checkmark.circle.fill"
         case .flat: return "level"
         case .unstable: return "waveform.path"
@@ -341,10 +341,12 @@ struct ScanScreen<Feed: View>: View {
 
     private var progress: some View {
         HStack(spacing:10) {
-            Text("Tự chụp").font(.footnote.bold()).foregroundStyle(.secondary)
+            // At the largest type sizes the label gives its room to the numbers.
+            if !textSize.isAccessibilitySize { Text("Tự chụp").font(.footnote.bold()).foregroundStyle(.secondary) }
             CaptureMeter(value:max(captureProgress,Double(scan.count)/Double(NailScan.required)))
             if !textSize.isAccessibilitySize { SamplePips(count:scan.count) }
             Text("\(scan.count)/\(NailScan.required) mẫu").font(.footnote.weight(.medium)).monospacedDigit()
+                .lineLimit(1).fixedSize()
                 .contentTransition(.numericText(value:Double(scan.count)))
         }
     }

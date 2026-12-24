@@ -164,7 +164,7 @@ struct SizerHome: View {
                             Toggle("Tăng sáng khi đo", isOn: $bright)
                             Toggle("Rung khi thao tác", isOn: $haptics).accessibilityIdentifier("studioHaptics")
                         } footer: {
-                            Text(haptics ? "Đã bật rung nhẹ. Độ sáng sẽ được khôi phục khi rời màn đo." : "Đã tắt rung. Độ sáng sẽ được khôi phục khi rời màn đo.")
+                            Text(haptics ? "Đã bật rung nhẹ · Độ sáng trở lại khi rời màn đo" : "Đã tắt rung · Độ sáng trở lại khi rời màn đo")
                         }
                         Section {
                             Toggle("Ước tính khoảng cách mắt", isOn: $useEyes)
@@ -175,7 +175,7 @@ struct SizerHome: View {
                                 }.accessibilityIdentifier("editPD")
                             }
                         } header: { Text("Camera trước • Thử nghiệm") } footer: {
-                            Text("Chỉ bật trong lúc căn móng. Để thoáng ống kính trên cùng, nhìn thẳng xuống. Khi không đủ tín hiệu, ứng dụng dùng 330 mm. Ảnh mặt chỉ xử lý trên máy.")
+                            Text("Nhìn thẳng xuống, để thoáng ống kính trên cùng. Thiếu tín hiệu thì dùng 330 mm. Ảnh mặt chỉ xử lý trên máy.")
                         }
                         Section {
                             ForEach([SizingMode.trialA,.trialB], id: \.self) { mode in
@@ -185,7 +185,7 @@ struct SizerHome: View {
                                 }.accessibilityIdentifier(mode.rawValue).disabled(service.display?.pointsPerMM == nil || service.engine == nil)
                             }
                         } header: { Text("Thử độ lặp lại") } footer: {
-                            Text("Đo ba lần từng ngón cái, trỏ và út tay trái. Nhấc ngón sau mỗi lần. Ứng dụng ẩn số đo đến khi kết thúc.")
+                            Text("Đo ba lần ngón cái, trỏ và út tay trái, nhấc ngón sau mỗi lần. Số đo ẩn đến khi xong.")
                         }
                         Section {
                             Toggle("Gợi ý độ mở", isOn: $assisted).accessibilityIdentifier("touchAI")
@@ -194,7 +194,7 @@ struct SizerHome: View {
                                     if !enabled { profileData = Data() }
                                 }
                         } header: { Text("Gợi ý theo bàn tay · Thử nghiệm") } footer: {
-                            Text("App học từ những ngón bạn đã xác nhận để mở sẵn hai vạch cho ngón sau, và hỏi lại khi một số đo khác thường. Mặc định chỉ học trong lượt đo. Bật Nhớ mẫu để lần sau mở đúng cỡ cũ của bạn. Tắt để xóa mẫu trước khi đổi người đo. App không nhìn thấy mép móng.")
+                            Text("Mở sẵn hai vạch theo các ngón bạn đã xác nhận và hỏi lại khi một số đo khác thường. Nhớ mẫu giữ cỡ của bạn cho lần sau, tắt trước khi đổi người đo. Máy không nhìn thấy mép móng.")
                         }
                         trialSection
                     }
@@ -286,8 +286,8 @@ struct SizerHome: View {
         session = run
     }
     private var trialNote: String {
-        "Khi bật, mỗi ảnh vòm đã đặt mốc được ghi một dòng số liệu, kèm phần ảnh vuông quanh mốc. Nhật ký gồm bảng số liệu của mọi hồ sơ"
-            + (trialPhotos > 0 ? " và \(trialPhotos) ảnh vòm" : "") + ". Tất cả ở trong máy và chỉ rời máy khi bạn bấm gửi."
+        "Mỗi ảnh vòm đã đặt mốc được ghi một dòng số liệu kèm phần ảnh quanh mốc. Tệp gửi đi gồm bảng số của mọi hồ sơ"
+            + (trialPhotos > 0 ? " và \(trialPhotos) ảnh vòm" : "") + ". Chỉ rời máy khi bạn bấm gửi."
     }
     private var trialSection: some View {
         Section {

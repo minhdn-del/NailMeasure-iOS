@@ -39,6 +39,76 @@ struct ReferenceArcScreen: View {
     }
 }
 
+/// Reference arcs for every measured nail of a record, typed in one pass during a field trial.
+/// The app's own numbers stay out of sight here, so the tape is read without knowing what to expect.
+struct ReferenceTable: View {
+    let targets: [Int]
+    let existing: [Int: Double]
+    /// Only the nails whose reference changed. Nil takes a reference away.
+    let save: ([(target: Int, mm: Double?)]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var texts = [Int: String]()
+    @FocusState private var focus: Int?
+
+    private func blank(_ target: Int) -> Bool {
+        (texts[target] ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+    }
+    private func value(_ target: Int) -> Double? {
+        guard let n = reference(texts[target] ?? ""), (1...40).contains(n) else { return nil }
+        return n
+    }
+    private var changes: [(target: Int, mm: Double?)] {
+        targets.compactMap { target in
+            if blank(target) { return existing[target] == nil ? nil : (target, nil) }
+            // A stored number shown rounded is left exactly as it was stored.
+            if let known = existing[target], texts[target] == mm(known) { return nil }
+            guard let mm = value(target), existing[target] != mm else { return nil }
+            return (target, mm)
+        }
+    }
+    private var ready: Bool { targets.allSatisfy { blank($0) || value($0) != nil } && !changes.isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(targets, id: \.self) { target in
+                        HStack {
+                            Text(NailTarget.all[target].title)
+                            Spacer()
+                            TextField("mm", text: Binding(get: { texts[target] ?? "" }, set: { texts[target] = $0 }))
+                                .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 96)
+                                .monospacedDigit().focused($focus, equals: target)
+                                .foregroundStyle(blank(target) || value(target) != nil ? Color.primary : Color.orange)
+                                .accessibilityIdentifier("referenceRow\(target)")
+                        }
+                    }
+                } footer: {
+                    Text("Đánh dấu hai mép trên băng mỏng ôm theo vòm tại chỗ rộng nhất. Trải phẳng băng rồi đo giữa hai dấu. Nhập số từ 1 đến 40 mm, để trống ngón chưa đo.")
+                }
+            }
+            .navigationTitle("Số đo đối chứng").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Ghi") { save(changes); dismiss() }.disabled(!ready).accessibilityIdentifier("recordReferences")
+                }
+                // The number pad has no key that moves on.
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Ngón tiếp") {
+                        guard let focus, let index = targets.firstIndex(of: focus) else { return }
+                        self.focus = index + 1 < targets.count ? targets[index + 1] : nil
+                    }
+                }
+            }
+            .onAppear {
+                for target in targets { if let known = existing[target] { texts[target] = mm(known) } }
+            }
+        }
+    }
+}
+
 extension EyeReading {
     var short: String {
         let value = "\(Int(mm.rounded()))"

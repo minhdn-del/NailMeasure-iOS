@@ -14,6 +14,7 @@ struct CaptureMeter: View {
                 }
             }.frame(height:7)
             Text("\(Int(value*100))%").monospacedDigit().font(.footnote.bold()).foregroundStyle(.white)
+                .lineLimit(1).fixedSize()
         }.animation(reduced ? nil : .easeOut(duration:0.14),value:value)
             .accessibilityElement(children:.combine).accessibilityLabel("Tự chụp").accessibilityValue("\(Int(value*100))%")
     }

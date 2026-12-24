@@ -62,6 +62,9 @@ struct SizingResults: View {
     @State private var archRun: ArchQueue?
     @State private var offered = false
     @State private var referenceTarget: NailTarget?
+    // During a field trial every reference is typed in one pass.
+    @State private var referencing = false
+    @AppStorage(TrialLog.key) private var trial = false
     @State private var expanded: Int?
     @State private var chosen = Leaf.both
     @State private var forward = true
@@ -137,6 +140,12 @@ struct SizingResults: View {
                 profile?(target,ratio,look)
             }
         }
+        .sheet(isPresented:$referencing) {
+            ReferenceTable(targets:session.rows.map(\.target).filter { session.estimates[$0] != nil },
+                           existing:session.references ?? [:]) { changes in
+                for change in changes { setReference?(change.target,change.mm) }
+            }
+        }
         .sheet(item:$referenceTarget) { target in
             ReferenceArcScreen(target:target.id,existing:session.references?[target.id]) { value in
                 setReference?(target.id,value)
@@ -200,7 +209,13 @@ struct SizingResults: View {
     }
 
     private var tools: some View {
-        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:type.isAccessibilitySize ? 2 : (session.mode.trial ? 2 : 4)),spacing:8) {
+        let table = trial && setReference != nil && !session.mode.trial
+        let columns = type.isAccessibilitySize || session.mode.trial ? 2 : (table ? 5 : 4)
+        return LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:columns),spacing:8) {
+            if table {
+                Button { referencing = true } label: { tile("Đối chứng","ruler") }
+                    .accessibilityLabel("Nhập số đo đối chứng cho mọi ngón").accessibilityIdentifier("referenceTable")
+            }
             if !session.mode.trial {
                 if !widths.isEmpty {
                     Button { chart = true } label: { tile("Bảng mã","book") }.accessibilityIdentifier("tipChart")

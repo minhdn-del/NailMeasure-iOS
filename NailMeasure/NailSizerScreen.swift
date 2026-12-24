@@ -437,7 +437,7 @@ struct NailSizerScreen: View {
     @ViewBuilder private var footer: some View {
         if service.tilted {
             Label("Đặt máy nằm phẳng", systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.yellow).font(.subheadline).padding(.top, 4)
+                .foregroundStyle(.orange).font(.subheadline).padding(.top, 4)
         } else {
             HStack(spacing: 6) {
                 if !placed && !mode.trial && !doubtful {
@@ -527,7 +527,7 @@ struct NailSizerScreen: View {
             Label("\(eyes.hint) · \(valid ? "≈" : "dùng") \(Int(reading.mm.rounded())) mm",
                   systemImage: valid ? "eye" : "eye.slash")
                 .font(.footnote.monospacedDigit())
-                .foregroundStyle(valid ? Color.nailMint : Color.yellow)
+                .foregroundStyle(valid ? Color.nailMint : Color.orange)
                 .accessibilityIdentifier("eyeStatus")
         }
     }

@@ -15,7 +15,7 @@ struct PupilSettings: View {
                         Text("mm").foregroundStyle(.secondary)
                     }
                     if !input.isEmpty && PupilDistance.parse(input) == nil {
-                        Text("Nhập một số từ 40 đến 85 mm.").foregroundStyle(.yellow)
+                        Text("Nhập một số từ 40 đến 85 mm.").foregroundStyle(.orange)
                     }
                 } footer: {
                     Text("Chỉ nhập khoảng cách giữa hai đồng tử (PD) nếu bạn đã biết số đo của mình. Nếu chưa biết, giữ mặc định. PD khác với khoảng cách từ mắt đến màn hình.")

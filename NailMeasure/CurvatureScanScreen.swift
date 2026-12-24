@@ -384,7 +384,7 @@ struct CurvatureScanScreen: View {
             }
             HStack(spacing: 10) {
                 sight(false, "Chỉ thấy mép móng")
-                sight(true, "Thấy mặt móng: hạ máy")
+                sight(true, "Thấy mặt móng · hạ máy")
             }.frame(maxWidth: 360)
             Button { requestCamera() } label: {
                 Label("Chụp đầu móng", systemImage: "camera")
@@ -405,7 +405,7 @@ struct CurvatureScanScreen: View {
                 Button("Bỏ qua ngón này") { next() }.frame(minHeight: 44).accessibilityIdentifier("skipProfile")
             }
             if loading { ProgressView() }
-            if let message { Text(message).foregroundStyle(.yellow) }
+            if let message { Text(message).foregroundStyle(.orange) }
             Text(trial ? "Đang ghi nhật ký thử: phần ảnh quanh mốc được giữ trong máy." : "Chỉ lưu tỉ lệ vòm, không lưu ảnh.")
                 .font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("archPrivacy")
         }.multilineTextAlignment(.center).disabled(loading)
@@ -415,8 +415,8 @@ struct CurvatureScanScreen: View {
         VStack(spacing: 6) {
             ArchSight(face: face).frame(height: 56)
             Label(text, systemImage: face ? "xmark" : "checkmark")
-                .font(.footnote.weight(.semibold)).foregroundStyle(face ? Color.orange : Color.nailMint)
-                .lineLimit(1).minimumScaleFactor(0.7)
+                .font(.caption.weight(.semibold)).foregroundStyle(face ? Color.orange : Color.nailMint)
+                .lineLimit(1).minimumScaleFactor(0.8)
         }
         .padding(10).frame(maxWidth: .infinity)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -550,10 +550,17 @@ struct CurvatureScanScreen: View {
             Text(hint).font(.footnote).foregroundStyle(doubtful ? Color.orange : Color.secondary)
                 .multilineTextAlignment(.center).accessibilityIdentifier("profileHint")
         } else {
-            Text(instruction).foregroundStyle(points.count == wanted ? Color.yellow : .white)
-                .multilineTextAlignment(.center)
+            Text(instruction).foregroundStyle(points.count == wanted ? Color.orange : .white)
+                .multilineTextAlignment(.center).accessibilityIdentifier("profileInstruction")
+            if stuck {
+                // Stopped without a number. The two ways on are buttons, not a line of small print.
+                Button { reset() } label: { Label("Chụp ảnh khác", systemImage: "camera") }
+                    .buttonStyle(StudioButton()).accessibilityIdentifier("retakeProfile")
+                Button("Tự đặt mốc 3") { takeOver(true) }
+                    .buttonStyle(QuietButton()).accessibilityIdentifier("profileMode")
+            }
         }
-        if photo != nil, points.count >= 2 {
+        if photo != nil, points.count >= 2, !stuck {
             // The way out when the line misses the edge, and the way back.
             Button(manual ? "Để máy dò lại mép móng" : (trace == nil ? "Tự đặt mốc 3" : "Đường xanh lệch? Tự đặt mốc 3")) { takeOver(!manual) }
                 .font(.footnote.weight(.semibold)).frame(minHeight: 44).accessibilityIdentifier("profileMode")
@@ -640,6 +647,9 @@ struct CurvatureScanScreen: View {
 
     /// A marked photo that is replaced or walked away from still tells a trial why.
     private func leave() { note(applied: nil) }
+
+    /// The tracer looked and gave no line for this photo.
+    private var stuck: Bool { traced && photo != nil && points.count == 2 && alpha == nil && refusal != nil }
 
     private var hint: String {
         if doubtful { return "Khác xa cả ba hình vòm · Xem lại \(traced ? "hai" : "ba") mốc hoặc bấm lần nữa" }
