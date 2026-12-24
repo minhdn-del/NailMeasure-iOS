@@ -380,7 +380,7 @@ struct CurvatureScanScreen: View {
             VStack(spacing: 4) {
                 Text("Chụp ngang đầu móng").font(.title2.bold())
                 Text("Tay trên mép bàn · Máy dựng đứng · Ống kính ngang đầu ngón")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.72))
             }
             HStack(spacing: 10) {
                 sight(false, "Chỉ thấy mép móng")

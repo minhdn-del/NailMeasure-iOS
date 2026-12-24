@@ -470,6 +470,8 @@ final class ScreenSizingTests: XCTestCase {
         capture("comparison")
         XCTAssertTrue(stored.exists)
         // During a trial the references of a whole hand are typed in one pass, the first one already there.
+        // Closing the open finger brings the tiles under the table into view.
+        tap("finger0")
         tap("referenceTable")
         let first = app.textFields["referenceRow5"]
         XCTAssertTrue(first.waitForExistence(timeout: 10))
