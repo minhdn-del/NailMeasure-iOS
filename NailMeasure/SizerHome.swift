@@ -6,7 +6,7 @@ struct MintButton: ButtonStyle {
         configuration.label.font(.headline).multilineTextAlignment(.center)
             .padding(.horizontal, 22).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(Color.nailInk).background(Color.nailMint, in: Capsule())
+            .foregroundStyle(Color.nailInk).background(Paper.page, in: Capsule())
             .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.42)
     }
 }
@@ -23,31 +23,36 @@ extension SizingMode {
     }
 }
 
-private struct StudioCover: View {
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var gleam = false
+// The method in one drawing: a nail between two lines, and the number that comes out.
+private struct HomeMark: View, Animatable {
+    // 1 when the lines sit on the edges of the nail.
+    var spread: Double
+    var animatableData: Double {
+        get { spread }
+        set { spread = newValue }
+    }
     var body: some View {
-        Image("Studio").resizable().scaledToFit()
-            .overlay {
-                if !reduced {
-                    GeometryReader { g in
-                        Image(systemName: "sparkle").font(.system(size: 24)).foregroundStyle(.white)
-                            .shadow(color: .peach, radius: 6)
-                            .scaleEffect(gleam ? 1 : 0.48).opacity(gleam ? 1 : 0)
-                            .position(x: g.size.width*0.43, y: g.size.height*0.76)
-                    }
-                }
+        Canvas { ctx, size in
+            let mid = size.width/2, nail = 66.0
+            let finger = CGRect(x: mid - nail/2 - 13, y: 46, width: nail + 26, height: size.height)
+            let tip = Path(roundedRect: finger, cornerRadius: finger.width*0.47)
+            ctx.fill(tip, with: .color(.white.opacity(0.07)))
+            ctx.stroke(tip, with: .color(.white.opacity(0.16)), lineWidth: 1)
+            let plate = Path(roundedRect: CGRect(x: mid - nail/2, y: 58, width: nail, height: size.height),
+                             cornerRadius: 24)
+            ctx.fill(plate, with: .color(Color(red: 0.94, green: 0.52, blue: 0.57).opacity(0.55)))
+            ctx.stroke(plate, with: .color(.white.opacity(0.3)), lineWidth: 1)
+            for side in [-1.0, 1.0] {
+                let x = mid + side * nail/2 * spread
+                ctx.fill(Path(CGRect(x: x - 0.75, y: 30, width: 1.5, height: size.height)), with: .color(.nailMint))
+                ctx.fill(Path(ellipseIn: CGRect(x: x - 3, y: 27, width: 6, height: 6)), with: .color(.nailMint))
             }
-            .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(.white.opacity(0.13)))
-            .accessibilityHidden(true)
-            .task {
-                guard !reduced else { return }
-                do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
-                withAnimation(.easeOut(duration: 0.23)) { gleam = true }
-                do { try await Task.sleep(for: .milliseconds(290)) } catch { return }
-                withAnimation(.easeOut(duration: 0.24)) { gleam = false }
-            }
+        }
+        .overlay(alignment: .top) {
+            Text("14,2 mm").font(.footnote.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(.white.opacity(spread < 1.02 ? 0.9 : 0))
+        }
+        .clipped().accessibilityHidden(true)
     }
 }
 
@@ -72,25 +77,26 @@ struct SizerHome: View {
     @AppStorage("screen.ai.enabled") private var assisted = true
     @AppStorage("screen.ai.remember") private var remember = false
     @AppStorage("screen.ai.profile") private var profileData = Data()
+    // The newest record, so the sizes are one glance away.
+    @State private var latest: SizingSession?
+    @State private var spread = 1.5
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         NavigationStack {
             GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: 14) {
-                        StudioCover().frame(maxWidth: min(410, max(272, proxy.size.height * 0.46)))
-                        VStack(spacing: 8) {
-                            if assisted {
-                                Label("AI CÁ NHÂN", systemImage: "sparkles")
-                                    .font(.caption.bold()).tracking(1.4).foregroundStyle(Color.petal)
+                        HomeMark(spread: spread).frame(height: min(150, max(96, proxy.size.height * 0.17)))
+                            .onAppear {
+                                if reduced { spread = 1 }
+                                else { withAnimation(.snappy(duration: 0.7).delay(0.25)) { spread = 1 } }
                             }
-                            Text("Đo trên màn hình")
-                                .font(.system(.largeTitle, design: .serif, weight: .semibold))
-                                .minimumScaleFactor(0.8)
-                            Text(assisted ? "Đặt ngón lên kính, hai vạch tự bám theo. Từ ngón thứ hai, AI mở sẵn thước theo bàn tay bạn." : "Đặt máy nằm phẳng, móng hướng lên. Dùng tay kia căn hai vạch ở phần rộng nhất.")
-                                .font(.subheadline).foregroundStyle(.white.opacity(0.76)).frame(maxWidth: 334)
+                        VStack(spacing: 6) {
+                            Text("Đo trên kính").font(.title.weight(.semibold))
+                            Text("Đặt ngón lên màn hình, căn hai vạch vào hai mép móng.")
+                                .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: 334)
                         }
-                        Spacer(minLength: 0)
                         if service.engine == nil || service.catalog == nil {
                             Text("Thiếu dữ liệu thước. Cần cài lại ứng dụng.").foregroundStyle(.orange)
                         } else if service.display?.pointsPerMM != nil {
@@ -100,27 +106,35 @@ struct SizerHome: View {
                                 ForEach([SizingMode.left,.right], id: \.self) { mode in
                                     Button { begin(mode) } label: {
                                         HStack(spacing: 8) {
-                                            Image(systemName: "hand.raised.fill").foregroundStyle(Color.petal)
+                                            Image(systemName: "hand.raised.fill").foregroundStyle(.white.opacity(0.6))
                                                 .scaleEffect(x: mode == .left ? -1 : 1, y: 1)
-                                            Text(mode.title).font(.headline)
-                                        }.padding(.vertical, 6)
-                                            .frame(maxWidth: .infinity, minHeight: 48)
-                                            .background(Color.petal.opacity(0.09), in: Capsule())
-                                            .overlay(Capsule().stroke(Color.petal.opacity(0.24)))
-                                    }.buttonStyle(.plain).accessibilityIdentifier(mode.rawValue)
+                                            Text(mode.title)
+                                        }
+                                    }.buttonStyle(QuietButton()).accessibilityIdentifier(mode.rawValue)
                                 }
                             }
                         } else if service.display != nil {
                             Text("Máy này cần kiểm thước trước khi đo.").foregroundStyle(.orange)
                             Button("Kiểm tra thước") { calibrate = true }.buttonStyle(MintButton())
                         } else { ProgressView() }
-                        if service.display?.pointsPerMM != nil, service.engine != nil {
-                            option("wand.and.stars", "Đo kết hợp", "Kính đo bề ngang, ảnh đo vòm từng móng · Mọi iPhone",
-                                   id: "startCombined") { begin(.both, combined: true) }
+                        VStack(spacing: 0) {
+                            if service.display?.pointsPerMM != nil, service.engine != nil {
+                                option("Đo kết hợp", "Thêm ảnh vòm cho từng móng", id: "startCombined") {
+                                    begin(.both, combined: true)
+                                }
+                                Divider().padding(.leading, 16)
+                            }
+                            option("Đo bằng camera", "Cần iPhone có LiDAR", id: "cameraMenu") { camera = true }
                         }
-                        option("camera.viewfinder", "Đo bằng camera", "Quét từng móng hoặc cả bộ · Cần LiDAR",
-                               id: "cameraMenu") { camera = true }
-                        Text(useEyes ? "Camera trước khi đo · Size tham khảo" : "Đặt máy nằm phẳng · Size chỉ để tham khảo")
+                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(.top, 6)
+                        if let latest {
+                            Button { history = true } label: { RecordCard(latest) }
+                                .buttonStyle(.plain).accessibilityIdentifier("latestRecord")
+                                .accessibilityHint("Mở sổ móng")
+                        }
+                        Spacer(minLength: 0)
+                        Text("Đặt máy nằm phẳng khi đo · Size chỉ để tham khảo")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     .multilineTextAlignment(.center).padding(.horizontal, 21).padding(.vertical, 10)
@@ -131,7 +145,6 @@ struct SizerHome: View {
             .background(StudioBackground())
             .navigationTitle("Đo móng").navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .tint(Color.petal)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { history = true } label: { Label("Hồ sơ", systemImage: "clock.arrow.circlepath") }.accessibilityIdentifier("history")
@@ -176,13 +189,13 @@ struct SizerHome: View {
                             Text("Đo ba lần từng ngón cái, trỏ và út tay trái. Nhấc ngón sau mỗi lần. Ứng dụng ẩn số đo đến khi kết thúc.")
                         }
                         Section {
-                            Toggle("AI gợi ý độ mở", isOn: $assisted).accessibilityIdentifier("touchAI")
+                            Toggle("Gợi ý độ mở", isOn: $assisted).accessibilityIdentifier("touchAI")
                             Toggle("Nhớ mẫu của tôi", isOn: $remember)
                                 .onChange(of: remember) { _, enabled in
                                     if !enabled { profileData = Data() }
                                 }
-                        } header: { Text("AI trên màn hình · Thử nghiệm") } footer: {
-                            Text("AI học từ những ngón bạn đã xác nhận để mở sẵn hai vạch cho ngón sau, và hỏi lại khi một số đo khác thường. Mặc định chỉ học trong lượt đo. Bật Nhớ mẫu để lần sau mở đúng cỡ cũ của bạn. Tắt để xóa mẫu trước khi đổi người đo. AI không nhìn thấy mép móng.")
+                        } header: { Text("Gợi ý theo bàn tay · Thử nghiệm") } footer: {
+                            Text("App học từ những ngón bạn đã xác nhận để mở sẵn hai vạch cho ngón sau, và hỏi lại khi một số đo khác thường. Mặc định chỉ học trong lượt đo. Bật Nhớ mẫu để lần sau mở đúng cỡ cũ của bạn. Tắt để xóa mẫu trước khi đổi người đo. App không nhìn thấy mép móng.")
                         }
                     }
                     .navigationTitle("Tùy chọn").navigationBarTitleDisplayMode(.inline)
@@ -192,7 +205,7 @@ struct SizerHome: View {
                 }
             }
             .sheet(isPresented: Binding(get: { calibrate && !options }, set: { if !$0 { calibrate = false } })) { calibration }
-            .sheet(isPresented: $history) { SizingHistory(engine:service.engine) }
+            .sheet(isPresented: $history, onDismiss: findDraft) { SizingHistory(engine:service.engine) }
             .fullScreenCover(isPresented: $camera) { MeasureHome() }
             .fullScreenCover(item: $session, onDismiss: findDraft) { [combined] run in
                 if let engine = service.engine {
@@ -208,12 +221,9 @@ struct SizerHome: View {
     @ViewBuilder private var startBoth: some View {
         let button = Button { begin(.both) } label: {
             HStack { Text("Đo cả hai tay"); Image(systemName: "arrow.right") }
-                .font(.headline).frame(maxWidth: .infinity, minHeight: draft == nil ? nil : 48)
-                .background(Color.petal.opacity(draft == nil ? 0 : 0.09), in: Capsule())
-                .overlay { if draft != nil { Capsule().stroke(Color.petal.opacity(0.24)) } }
         }.accessibilityIdentifier("startBoth")
         // Going on with a session in progress comes first.
-        if draft == nil { button.buttonStyle(StudioButton()) } else { button.buttonStyle(.plain) }
+        if draft == nil { button.buttonStyle(StudioButton()) } else { button.buttonStyle(QuietButton()) }
     }
 
     private func resume(_ run: SizingSession) -> some View {
@@ -243,20 +253,19 @@ struct SizerHome: View {
         if let d = service.display { RulerCalibration(service: service, display: d) }
     }
 
-    /// One more way to measure, in the same shape as the others.
-    private func option(_ symbol: String, _ title: String, _ caption: String, id: String,
-                        action: @escaping () -> Void) -> some View {
+    /// One more way to measure, as a plain row.
+    private func option(_ title: String, _ caption: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 13) {
-                Image(systemName: symbol).font(.title2).foregroundStyle(Color.petal)
-                    .frame(width: 44, height: 44).background(Color.petal.opacity(0.10), in: Circle())
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
-                    Text(caption).font(.caption).foregroundStyle(.secondary)
+                    Text(caption).font(.footnote).foregroundStyle(.secondary)
                 }.multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(Color.petal)
-            }.padding(12).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 22))
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 60)
+            .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityIdentifier(id)
     }
 
@@ -273,6 +282,7 @@ struct SizerHome: View {
         session = run
     }
     private func findDraft() {
+        latest = (try? SizingStore().load())?.first { !$0.mode.trial }
         guard let display = service.display, let engine = service.engine else { draft = nil; return }
         draft = SizingDraft().load(display: display, engine: engine)
     }

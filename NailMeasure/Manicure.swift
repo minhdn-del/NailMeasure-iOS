@@ -1,35 +1,5 @@
 import SwiftUI
 
-extension Color {
-    static let petal = Color(red: 1, green: 0.76, blue: 0.81)
-    static let peach = Color(red: 1, green: 0.85, blue: 0.74)
-}
-
-struct StudioBackground: View {
-    var body: some View {
-        ZStack {
-            Color.nailInk
-            RadialGradient(colors: [Color(red: 0.24, green: 0.1, blue: 0.17), .clear],
-                           center: .topTrailing, startRadius: 12, endRadius: 490)
-        }.ignoresSafeArea()
-    }
-}
-
-struct StudioButton: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline)
-            .foregroundStyle(Color.nailInk)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(.linearGradient(colors: [.peach, .petal], startPoint: .leading, endPoint: .trailing), in: Capsule())
-            .shadow(color: .petal.opacity(0.13), radius: 13, y: 5)
-            .opacity(enabled ? (configuration.isPressed ? 0.83 : 1) : 0.42)
-            .scaleEffect(reduced || !configuration.isPressed ? 1 : 0.975)
-            .animation(reduced ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
-    }
-}
-
 // The back of the hand as seen by its owner. Indexing always starts at the thumb.
 struct Manicure: View {
     let hand: Int
@@ -108,19 +78,9 @@ struct Manicure: View {
         c(181,260, 169,268, 169,295)
         c(144,301, 100,301, 68,295)
         p.closeSubpath()
-        let skin: [Color] = [Color(red: 0.94, green: 0.64, blue: 0.55),
-            .peach, Color(red: 0.89, green: 0.56, blue: 0.49),
-            Color(red: 0.52, green: 0.27, blue: 0.28)]
-        ctx.fill(p, with: .linearGradient(Gradient(colors: skin), startPoint: pt(27,18), endPoint: pt(195,295)))
-        ctx.stroke(p, with: .color(.peach.opacity(0.75)), lineWidth: 1.5)
-        // Two fine champagne bands echo the manicure in the cover photograph.
-        for y in [116.0, 123.0] {
-            var band = Path()
-            band.move(to: pt(55,y))
-            band.addQuadCurve(to: pt(91,y-3), control: pt(75,y-7))
-            ctx.stroke(band, with: .linearGradient(Gradient(colors: [.brown, .yellow, .white, .orange, .brown]),
-                       startPoint: pt(55,y), endPoint: pt(91,y)), lineWidth: 3.4)
-        }
+        // A plain pictogram. It follows the text colour, so it reads on dark and on light pages.
+        ctx.fill(p, with: .color(.primary.opacity(0.12)))
+        ctx.stroke(p, with: .color(.primary.opacity(0.42)), lineWidth: 1.5)
     }
 
     private func drawNail(_ ctx: inout GraphicsContext, _ index: Int, selected: Bool) {
@@ -133,18 +93,14 @@ struct Manicure: View {
         let rect = CGRect(x: -w/2, y: -h/2, width: w, height: h)
         let nail = Path(roundedRect: rect, cornerRadius: w * 0.48)
         if selected {
-            local.fill(Path(ellipseIn: CGRect(x: -32,y: -32,width: 64,height: 64)),
-                       with: .radialGradient(Gradient(colors: [.nailMint, .clear]), center: .zero, startRadius: 4, endRadius: 32))
+            // The chosen nail is the only filled shape, with a ring so it also reads without colour.
             let ring = Path(roundedRect: rect.insetBy(dx: -4, dy: -4), cornerRadius: w * 0.7)
-            local.stroke(ring, with: .color(.white), lineWidth: 2.5)
+            local.stroke(ring, with: .color(.primary.opacity(0.9)), lineWidth: 2)
+            local.fill(nail, with: .color(.nailMint))
+        } else {
+            local.fill(nail, with: .color(.primary.opacity(0.2)))
+            local.stroke(nail, with: .color(.primary.opacity(0.42)), lineWidth: 1.2)
         }
-        let colors: [Color] = selected ? [.white, .nailMint, .cyan] :
-            [.peach, Color(red: 0.9, green: 0.48, blue: 0.56), Color(red: 0.53, green: 0.18, blue: 0.31)]
-        local.fill(nail, with: .linearGradient(Gradient(colors: colors), startPoint: rect.origin,
-                  endPoint: CGPoint(x: w/2,y: h/2)))
-        local.stroke(nail, with: .color(.white.opacity(0.54)), lineWidth: 1.2)
-        local.fill(Path(roundedRect: CGRect(x: -w*0.31,y: -h*0.26,width: 2.2,height: h*0.34), cornerRadius: 1.1),
-                   with: .color(.white.opacity(0.8)))
     }
 }
 
@@ -166,9 +122,7 @@ struct FingerPicker: View {
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Manicure(hand: digit.hand, fingers: [digit.finger]) { select($0) }
                     .frame(maxWidth: 310).frame(height: 295)
-                    .background(Circle().fill(.radialGradient(colors: [.petal.opacity(0.16),.clear],
-                        center: .center, startRadius: 30, endRadius: 146)))
-                Text(digit.title).font(.system(.title2, design: .serif, weight: .semibold))
+                Text(digit.title).font(.system(.title2, weight: .semibold))
                     .accessibilityIdentifier("selectedDigit")
                 HStack(spacing: 5) {
                     ForEach(0..<5, id: \.self) { i in

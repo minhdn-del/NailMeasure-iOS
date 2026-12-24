@@ -1,10 +1,5 @@
 import SwiftUI
 
-extension Color {
-    static let nailMint = Color(red:0.39,green:0.95,blue:0.75)
-    static let nailInk = Color(red: 0.078, green: 0.051, blue: 0.084)
-}
-
 extension NailTarget {
     var title: String { "Ngón " + fingerNames[finger].lowercased() + (hand == 0 ? " trái" : " phải") }
 }
@@ -32,7 +27,7 @@ struct MeasureHome: View {
     var body: some View {
         #if targetEnvironment(simulator)
         if CommandLine.arguments.contains("--guide") || CommandLine.arguments.contains("--fixture") {
-            Home(log:log).tint(Color(red:0.02,green:0.46,blue:0.40))
+            Home(log:log).preferredColorScheme(.dark).tint(.nailMint)
         } else if CommandLine.arguments.contains("--results") {
             SimulatorCheck.results()
         } else if CommandLine.arguments.contains("--large-type") {
@@ -56,10 +51,9 @@ struct MeasureHome: View {
                         Spacer(minLength: 4)
                         Manicure(hand: digit.hand, fingers: [digit.finger])
                             .frame(height: min(226, max(144, proxy.size.height*0.30)))
-                            .background(Circle().fill(Color.petal.opacity(0.06)))
                             .accessibilityHidden(true)
                         VStack(spacing: 8) {
-                            Text("Đo bằng camera").font(.system(.largeTitle, design: .serif, weight: .semibold))
+                            Text("Đo bằng camera").font(.title.weight(.semibold))
                             Text("Chọn ngón, úp tay và căn móng vào khung. Giữ yên để đo cả hai mép.")
                                 .foregroundStyle(.secondary).frame(maxWidth: 340)
                         }
@@ -69,12 +63,10 @@ struct MeasureHome: View {
                         }.buttonStyle(StudioButton()).accessibilityIdentifier("chooseNail")
                         Button { mode = .video(nil) } label: {
                             Label("Quét 10 móng", systemImage: "viewfinder")
-                                .font(.headline).frame(maxWidth: .infinity,minHeight: 52)
-                                .background(Color.petal.opacity(0.10), in: Capsule())
-                        }.buttonStyle(.plain).foregroundStyle(Color.petal)
+                        }.buttonStyle(QuietButton())
                         Button { mode = .photo } label: {
                             Label("Đo bằng ảnh", systemImage: "camera").frame(minHeight: 44)
-                        }.foregroundStyle(Color.petal)
+                        }
                         Text("Cần iPhone có LiDAR. Ảnh và video được xử lý trên máy, chỉ lưu số đo.")
                             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: 332)
                     }
@@ -116,7 +108,7 @@ struct MeasureHome: View {
                 case .video(let digit):
                     ScanRun(log:log,single:digit).preferredColorScheme(.dark).tint(.nailMint)
                 case .photo:
-                    Home(log:log).tint(Color(red:0.02,green:0.46,blue:0.40))
+                    Home(log:log).preferredColorScheme(.dark).tint(.nailMint)
                 }
             }
         }

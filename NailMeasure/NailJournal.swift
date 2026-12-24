@@ -23,30 +23,18 @@ enum Paper {
     }
 }
 
+/// The heading of a record or of the list: what it is and when. The numbers start right under it.
 struct BookCover: View {
     let caption: String
-    // Records keep the picture low, so the numbers start near the top of the screen.
+    // A page that already has a title bar shows the caption alone.
     var slim = false
     var body: some View {
-        Group {
-            if slim {
-                Color.clear.frame(height:76)
-                    .overlay { Image("Journal").resizable().scaledToFill().offset(y:3) }
-            } else {
-                Image("Journal").resizable().scaledToFit()
-                    .overlay(RoundedRectangle(cornerRadius:16).inset(by:6)
-                        .stroke(Color.peach.opacity(0.46),style:StrokeStyle(lineWidth:0.75,dash:[3,3])))
-            }
+        HStack(alignment:.firstTextBaseline,spacing:8) {
+            if !slim { Text("Sổ móng").font(.title2.weight(.semibold)) }
+            Text(caption).font((slim ? Font.footnote : Font.subheadline).monospacedDigit()).foregroundStyle(.secondary)
+            Spacer(minLength:0)
         }
-        .overlay(alignment:.leading) {
-            VStack(alignment:.leading,spacing:slim ? 2 : 5) {
-                if !slim { Image(systemName:"sparkles").font(.footnote).foregroundStyle(Color.peach) }
-                Text("Sổ móng").font(.system(slim ? .title2 : .title,design:.serif,weight:.semibold))
-                Text(caption).font(.footnote.monospacedDigit()).foregroundStyle(Color.petal)
-            }.lineLimit(1).minimumScaleFactor(0.65).padding(.leading,slim ? 18 : 22)
-                .frame(maxWidth:slim ? 176 : 164,alignment:.leading)
-        }
-        .foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius:21))
+        .lineLimit(1).minimumScaleFactor(0.65).padding(.horizontal,4)
         .accessibilityElement(children:.combine)
     }
 }
@@ -71,20 +59,10 @@ struct PaintedTip: View {
                 context.stroke(shape,with:.color(Paper.muted.opacity(0.65)),style:StrokeStyle(lineWidth:1,dash:[3,2]))
                 return
             }
-            context.fill(shape,with:.linearGradient(Gradient(colors:[Paper.berry,.petal,
-                Color(red:0.86,green:0.47,blue:0.51),Paper.berry]),startPoint:p(0,0.3),endPoint:p(1,0.7)))
-            context.stroke(shape,with:.color(Color(red:0.72,green:0.38,blue:0.23)),lineWidth:0.8)
-            var gold = Path()
-            gold.move(to:p(0.08,0.38))
-            gold.addQuadCurve(to:p(0.92,0.38),control:p(0.5,-0.12))
-            context.stroke(gold,with:.color(.peach),lineWidth:1.2)
-            var glint = Path()
-            glint.move(to:p(0.34,0.24))
-            glint.addQuadCurve(to:p(0.18,0.68),control:p(0.12,0.4))
-            context.stroke(glint,with:.color(.white.opacity(0.77)),style:StrokeStyle(lineWidth:max(1,w*0.065),lineCap:.round))
-            let c = p(0.72,0.74)
-            context.fill(Path(ellipseIn:CGRect(x:c.x-1.3,y:c.y-1.3,width:2.6,height:2.6)),with:.color(.peach))
-        }.shadow(color:Paper.berry.opacity(0.23),radius:2,y:2).accessibilityHidden(true)
+            // One flat shape. Its width is the information.
+            context.fill(shape,with:.color(Paper.rose.opacity(0.55)))
+            context.stroke(shape,with:.color(Paper.berry.opacity(0.7)),lineWidth:1)
+        }.accessibilityHidden(true)
     }
 }
 
@@ -108,7 +86,7 @@ struct CodeBadge: View {
     @ScaledMetric(relativeTo:.callout) private var side: CGFloat = 33
     var body: some View {
         let shape = RoundedRectangle(cornerRadius:10,style:.continuous)
-        Text(code ?? "–").font(.system(.headline,design:.rounded,weight:.heavy))
+        Text(code ?? "–").font(.system(.headline,weight:.heavy))
             .lineLimit(1).minimumScaleFactor(0.6)
             .foregroundStyle(code == nil ? Paper.muted : .white)
             .frame(width:side,height:side*0.92)
@@ -167,7 +145,7 @@ struct FingerLine: View {
         Group {
             if type < .xxLarge { line } else { tall }
         }
-        .fontDesign(.rounded).monospacedDigit().foregroundStyle(Paper.ink)
+        .monospacedDigit().foregroundStyle(Paper.ink)
         .frame(minHeight:48).contentShape(Rectangle())
         .accessibilityElement(children:.ignore).accessibilityLabel(spoken)
     }
@@ -234,7 +212,7 @@ struct HandHalf: View {
         HStack(spacing:6) {
             if left { figure; badge; bar } else { bar; badge; figure }
         }
-        .fontDesign(.rounded).monospacedDigit().foregroundStyle(Paper.ink)
+        .monospacedDigit().foregroundStyle(Paper.ink)
         .frame(minHeight:48).contentShape(Rectangle())
     }
     private var figure: some View {
@@ -291,7 +269,7 @@ struct LengthBar: View {
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width:type.isAccessibilitySize ? nil : figure,alignment:.trailing)
         }
-        .fontDesign(.rounded).monospacedDigit().foregroundStyle(Paper.ink).frame(minHeight:24)
+        .monospacedDigit().foregroundStyle(Paper.ink).frame(minHeight:24)
         .accessibilityElement(children:.combine)
     }
     private var bar: some View {
@@ -360,13 +338,13 @@ struct ArchStrip: View {
                 Button { choose(arch) } label: {
                     layout {
                         ArchGlyph(rise:rise(arch),line:on ? .white : Paper.berry,
-                                  skin:on ? .white.opacity(0.26) : Color.petal.opacity(0.8))
+                                  skin:on ? .white.opacity(0.26) : Paper.rose.opacity(0.45))
                             .frame(width:large ? 76 : 32,height:large ? 52 : 24)
                         Text(arch.short).font(.footnote.bold()).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(on ? .white : Paper.ink)
                     .frame(maxWidth:.infinity,minHeight:large ? 88 : 44)
-                    .background(on ? Paper.berry : Color.petal.opacity(0.26),in:RoundedRectangle(cornerRadius:large ? 18 : 22,style:.continuous))
+                    .background(on ? Paper.berry : Paper.rose.opacity(0.16),in:RoundedRectangle(cornerRadius:large ? 18 : 22,style:.continuous))
                     .overlay(alignment:.topTrailing) {
                         if photo == arch {
                             Image(systemName:"camera.fill").font(.system(size:9,weight:.bold))
@@ -390,15 +368,9 @@ struct JournalPaper<Content:View>: View {
     var body: some View {
         VStack(alignment:.leading,spacing:0) { content() }
             .foregroundStyle(Paper.ink).tint(Paper.berry)
-            .padding(.leading,23).padding(.trailing,15).padding(.vertical,10)
+            .padding(.horizontal,16).padding(.vertical,10)
             .frame(maxWidth:.infinity,alignment:.leading)
-            .background {
-                ZStack(alignment:.leading) {
-                    RoundedRectangle(cornerRadius:21).fill(Color.peach.opacity(0.8)).offset(y:4)
-                    RoundedRectangle(cornerRadius:21).fill(Paper.page)
-                    Rectangle().fill(Paper.berry.opacity(0.22)).frame(width:1).padding(.leading,13).padding(.vertical,9)
-                }
-            }
+            .background(Paper.page,in:RoundedRectangle(cornerRadius:18,style:.continuous))
             .environment(\.colorScheme,.light)
     }
 }
@@ -429,7 +401,7 @@ struct TipChart: View {
                                             Text(Paper.size(w)).font(.caption).foregroundStyle(Paper.muted)
                                         }.lineLimit(1).minimumScaleFactor(0.74)
                                         .frame(maxWidth:.infinity).padding(.vertical,7)
-                                        .background(choice == code ? Color.petal.opacity(0.55) : .clear,in:RoundedRectangle(cornerRadius:12))
+                                        .background(choice == code ? Paper.rose.opacity(0.28) : .clear,in:RoundedRectangle(cornerRadius:12))
                                     }.buttonStyle(.plain).accessibilityIdentifier("tipCode\(code)")
                                 }
                             }
@@ -437,7 +409,7 @@ struct TipChart: View {
                     }
                     if let w = widths[choice] {
                         Text("Mã \(choice) · Tip rộng \(Paper.size(w))")
-                            .font(.system(.title2,design:.serif,weight:.semibold)).accessibilityIdentifier("codeMeaning")
+                            .font(.system(.title2,weight:.semibold)).accessibilityIdentifier("codeMeaning")
                     }
                     VStack(spacing:0) {
                         term("Ngang","Bề ngang phẳng của móng")
@@ -460,7 +432,7 @@ struct TipChart: View {
     }
     private func term(_ name: String, _ meaning: String) -> some View {
         HStack(alignment:.firstTextBaseline,spacing:12) {
-            Text(name).font(.subheadline.bold()).foregroundStyle(Color.petal).frame(minWidth:50,alignment:.leading)
+            Text(name).font(.subheadline.bold()).frame(minWidth:50,alignment:.leading)
             Text(meaning).font(.subheadline).foregroundStyle(.white.opacity(0.86)).multilineTextAlignment(.leading)
             Spacer(minLength:0)
         }.padding(.vertical,10).accessibilityElement(children:.combine)
@@ -482,7 +454,7 @@ struct RecordCard: View {
     var body: some View {
         JournalPaper {
             HStack(alignment:.firstTextBaseline,spacing:7) {
-                Text(Paper.date(date)).font(.system(.headline,design:.serif,weight:.bold))
+                Text(Paper.date(date)).font(.system(.headline,weight:.bold))
                 Text(Paper.time(date)).font(.footnote).foregroundStyle(Paper.muted)
                 Spacer(minLength:4)
                 Text(note).font(.footnote.weight(.semibold)).foregroundStyle(Paper.berry)
@@ -507,7 +479,7 @@ struct RecordCard: View {
                 }.padding(.vertical,5)
             }
         }
-        .fontDesign(.rounded).monospacedDigit()
+        .monospacedDigit()
         .accessibilityElement(children:.combine)
     }
 }

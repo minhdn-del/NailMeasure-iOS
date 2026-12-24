@@ -32,18 +32,11 @@ private struct Caliper: View, Animatable {
             let finger = CGRect(x: center-half-3*unit, y: tip, width: 2*half+6*unit, height: h-tip+18*unit)
             let nail = CGRect(x: center-half, y: tip+2*unit, width: 2*half, height: 13*unit)
             let silhouette = Path(roundedRect: finger, cornerRadius: finger.width*0.47)
-            ctx.fill(silhouette, with: .linearGradient(Gradient(colors: [.white.opacity(0.15), .white.opacity(0.035)]),
-                     startPoint: CGPoint(x: center, y: tip), endPoint: CGPoint(x: center, y: h)))
-            ctx.stroke(silhouette, with: .color(.white.opacity(0.14)), lineWidth: 1)
+            ctx.fill(silhouette, with: .color(.white.opacity(0.07)))
+            ctx.stroke(silhouette, with: .color(.white.opacity(0.16)), lineWidth: 1)
             let plate = Path(roundedRect: nail, cornerRadius: min(half, 4*unit))
-            ctx.fill(plate, with: .linearGradient(Gradient(colors: [
-                Color(red: 1, green: 0.82, blue: 0.78).opacity(0.78),
-                Color(red: 0.94, green: 0.45, blue: 0.53).opacity(0.52),
-                Color(red: 0.63, green: 0.26, blue: 0.4).opacity(0.5)]),
-                startPoint: CGPoint(x: nail.minX, y: nail.minY), endPoint: CGPoint(x: nail.maxX, y: nail.maxY)))
-            let shine = CGRect(x: nail.minX + half * 0.32, y: nail.minY + 3*unit, width: 3, height: 4*unit)
-            ctx.fill(Path(roundedRect: shine, cornerRadius: 1.5), with: .color(.white.opacity(0.55)))
-            ctx.stroke(plate, with: .color(.white.opacity(0.24)), lineWidth: 1)
+            ctx.fill(plate, with: .color(Color(red: 0.94, green: 0.52, blue: 0.57).opacity(0.55)))
+            ctx.stroke(plate, with: .color(.white.opacity(0.3)), lineWidth: 1)
             let shaft = min(h - 20, tip + 22*unit)
             var arrow = Path()
             arrow.move(to: CGPoint(x: center, y: shaft))
@@ -76,13 +69,9 @@ private struct Caliper: View, Animatable {
             }
             for (index, x) in [center-half, center+half].enumerated() {
                 let active = activeEdge == index
-                if active || live {
-                    let glow = active ? 0.3 : 0.1
-                    ctx.fill(Path(CGRect(x: x-10, y: 0, width: 20, height: h)),
-                             with: .linearGradient(Gradient(colors: [.clear, Color.nailMint.opacity(glow), .clear]),
-                             startPoint: CGPoint(x: x-10, y: 0), endPoint: CGPoint(x: x+10, y: 0)))
-                }
-                ctx.fill(Path(CGRect(x: x-0.5, y: 0, width: 1, height: h)),
+                // The edge in hand is drawn heavier. Nothing glows on glass that has to be read.
+                let weight = active ? 2.0 : 1.0
+                ctx.fill(Path(CGRect(x: x-weight/2, y: 0, width: weight, height: h)),
                          with: .color(.nailMint.opacity(live || active ? 1 : 0.66)))
                 ctx.fill(Path(ellipseIn: CGRect(x: x-3, y: 21, width: 6, height: 6)), with: .color(.nailMint))
             }
@@ -181,8 +170,6 @@ struct NailSizerScreen: View {
     let slot: Int
     let unit: Double
     let previous: Alignment?
-    // Slots that already hold a width, for the progress marks.
-    let measured: Set<Int>
     let cancel: () -> Void
     let back: (() -> Void)?
     let engine: NailSizingEngine
@@ -207,7 +194,6 @@ struct NailSizerScreen: View {
     @State private var follower = ContactFollower()
     @State private var suggestion: Double?
     @State private var spread = 0.0
-    @State private var learned = 0
     // An opening that already drew one warning.
     @State private var doubt: Double?
     @State private var moved = false
@@ -239,31 +225,30 @@ struct NailSizerScreen: View {
     // Left unrounded, so following a slide never looks like an edit.
     private static func centre(_ mm: Double) -> Double { min(8, max(-8, mm)) }
 
-    private var status: (text: String, symbol: String, lit: Bool)? {
+    private var status: (text: String, lit: Bool)? {
         guard useAI else { return nil }
-        guard let suggestion else {
-            return (learned == 0 && previous == nil ? "AI học từ ngón này" : "Tự căn", "sparkles", false)
-        }
+        guard let suggestion else { return ("Tự căn", false) }
         if matches {
-            return ("AI gợi ý · ±\(decimalMM(max(0.1, (spread*10).rounded()/10))) mm", "sparkles", true)
+            return ("Gợi ý · ±\(decimalMM(max(0.1, (spread*10).rounded()/10))) mm", true)
         }
         let change = opening - suggestion
-        return ("Đã chỉnh \(change > 0 ? "+" : "−")\(decimalMM(abs(change))) mm", "slider.horizontal.3", false)
+        return ("Đã chỉnh \(change > 0 ? "+" : "−")\(decimalMM(abs(change))) mm", false)
     }
     private var hint: String {
         if mode == .trialA { return "Xoay thước để hai vạch chạm hai mép móng" }
         if mode.trial { return "Căn hai mép móng tại chỗ rộng nhất" }
-        if doubtful { return "Khác xa các ngón đã đo · Xem lại hai mép hoặc bấm lần nữa" }
+        if doubtful { return "Khác xa các ngón kia · Xem lại hoặc bấm lần nữa" }
         if activeEdge != nil { return "Kéo chậm để chỉnh từng 0,1 mm" }
-        if !placed { return "Đặt đệm ngón lên hình móng · Vạch tự bám theo" }
-        if check != nil && !moved { return "Vạch cố ý mở lệch · Kéo cho khớp lại hai mép" }
-        if matches && check == nil { return "AI đã mở sẵn · Vuốt từng bên kính để chỉnh mép" }
-        if canReset { return "Nhắm một mắt, liếc lại cả hai mép rồi bấm tiếp" }
-        return "Vuốt từng bên kính, đưa vạch tới chỗ móng gặp da"
+        // One line says where the finger goes and from which side.
+        if !placed { return "Đặt đệm ngón lên hình móng, " + direction }
+        if check != nil && !moved { return "Vạch cố ý mở lệch · Kéo cho khớp hai mép" }
+        if matches && check == nil { return "Vạch đã mở sẵn · Vuốt hai bên kính để chỉnh" }
+        if canReset { return "Nhắm một mắt, liếc lại hai mép rồi bấm tiếp" }
+        return "Vuốt hai bên kính, đưa vạch tới mép móng"
     }
     private var direction: String {
-        if sideways { return target < 5 ? "Đặt ngón từ bên trái" : "Đặt ngón từ bên phải" }
-        return "Đặt ngón từ dưới lên"
+        if sideways { return target < 5 ? "từ bên trái" : "từ bên phải" }
+        return "từ dưới lên"
     }
     private var next: String {
         if check != nil { return "Ghi lượt kiểm" }
@@ -277,7 +262,7 @@ struct NailSizerScreen: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let preferred = (typeSize.isAccessibilitySize ? 452.0 : 346.0) + (trackEyes ? 24 : 0)
+            let preferred = (typeSize.isAccessibilitySize ? 430.0 : 326.0) + (trackEyes ? 24 : 0)
             let panel = min(preferred, max(240, proxy.size.height - 43*unit))
             VStack(spacing: 0) {
                 ScrollView {
@@ -335,10 +320,10 @@ struct NailSizerScreen: View {
         .onChange(of: bright) { _, _ in updateScreen() }
         .sensoryFeedback(.selection, trigger: ticks) { _, _ in haptics }
         .sensoryFeedback(.warning, trigger: alarm) { _, _ in haptics }
-        .alert("AI cá nhân", isPresented: $showAI) {
+        .alert("Gợi ý độ mở", isPresented: $showAI) {
             Button("Đã hiểu") {}
         } message: {
-            Text("Mười móng của một người thường to nhỏ theo nhau. Sau mỗi ngón bạn xác nhận, AI ước lượng lại các ngón còn lại và mở sẵn hai vạch gần đúng chỗ. Số sau dấu ± là khoảng AI còn chưa chắc. Màn hình không nhìn thấy mép móng, nên bạn vẫn là người căn và quyết định. Có thể tắt AI trong Tùy chọn.")
+            Text("Mười móng của một người thường to nhỏ theo nhau. Sau mỗi ngón bạn xác nhận, app ước lượng lại các ngón còn lại và mở sẵn hai vạch gần đúng chỗ. Số sau dấu ± là khoảng còn chưa chắc. Màn hình không nhìn thấy mép móng, nên bạn vẫn là người căn và quyết định. Có thể tắt gợi ý trong Tùy chọn.")
         }
         .alert("iPhone đang nghiêng", isPresented: $tiltWarning) {
             Button("Căn lại", role: .cancel) {}
@@ -359,10 +344,9 @@ struct NailSizerScreen: View {
             Manicure(hand: target/5, fingers: [target%5])
                 .frame(width: 47, height: 55).accessibilityHidden(true)
             VStack(spacing: 3) {
-                Text(NailTarget.all[target].title).font(.system(.headline, design: .serif, weight: .semibold))
+                Text(NailTarget.all[target].title).font(.headline)
                 Text(progress)
-                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                if !mode.trial { marks }
+                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer(minLength: 0)
             Menu {
@@ -382,21 +366,6 @@ struct NailSizerScreen: View {
         return mode.trial ? "Lần \(slot%3+1)/3 · \(mode.title)" : "Ngón \(slot+1) / \(mode.targets.count)"
     }
 
-    // One mark per finger of the session.
-    private var marks: some View {
-        HStack(spacing: 3) {
-            ForEach(mode.targets.indices, id: \.self) { index in
-                Capsule()
-                    .fill(index == slot ? Color.nailMint
-                          : (measured.contains(index) ? Color.nailMint.opacity(0.5) : Color.white.opacity(0.16)))
-                    .frame(width: index == slot ? 14 : 6, height: 5)
-                    .padding(.leading, index == 5 ? 5 : 0)
-            }
-        }
-        .animation(reduced ? nil : .snappy(duration: 0.25), value: slot)
-        .accessibilityHidden(true)
-    }
-
     private var readout: some View {
         HStack(spacing: 8) {
             control("minus", "Thu 0,1 mm", "reduceWidth", disabled: opening <= 5) { nudge(-0.1) }
@@ -409,7 +378,7 @@ struct NailSizerScreen: View {
                     Text("Ẩn số để hai lượt độc lập").font(.caption).foregroundStyle(.secondary)
                 }.lineLimit(1).minimumScaleFactor(0.7)
             } else {
-                Text("\(decimalMM(opening)) mm").font(.system(.largeTitle, design: .rounded).bold())
+                Text("\(decimalMM(opening)) mm").font(.largeTitle.bold())
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText(value: opening))
                     .foregroundStyle(doubtful ? Color.orange : Color.white)
@@ -425,26 +394,17 @@ struct NailSizerScreen: View {
         HStack(spacing: 8) {
             if let status {
                 Button { showAI = true } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: status.symbol).symbolEffect(.bounce, value: status.lit && !reduced)
-                        Text(status.text).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(status.lit ? Color.nailInk : Color.white)
-                    .padding(.horizontal, 12).frame(minHeight: 34)
-                    .background {
-                        Capsule().fill(.linearGradient(colors: status.lit ? [.nailMint, .cyan] :
-                            [Color(red: 0.18, green: 0.15, blue: 0.34), Color(red: 0.1, green: 0.19, blue: 0.26)],
-                            startPoint: .leading, endPoint: .trailing))
-                            .overlay(Capsule().stroke(.white.opacity(0.24)))
-                            .shadow(color: status.lit ? .nailMint.opacity(0.24) : .clear, radius: 10)
-                    }
-                    .frame(minHeight: 44).contentShape(Rectangle())
+                    Text(status.text).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(status.lit ? Color.nailMint : Color.white)
+                        .padding(.horizontal, 12).frame(minHeight: 34)
+                        .background(Color.white.opacity(0.09), in: Capsule())
+                        .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(status.text)
                 .accessibilityIdentifier("fitStatus")
-                .accessibilityHint("Tìm hiểu cách AI gợi ý độ mở")
+                .accessibilityHint("Tìm hiểu cách app gợi ý độ mở")
             }
             if canReset {
                 Button(action: reset) {
@@ -463,8 +423,9 @@ struct NailSizerScreen: View {
                     activeEdge = nil
                 } label: {
                     Label(sideways ? "Đặt dọc" : "Đặt ngang", systemImage: sideways ? "arrow.up" : (target < 5 ? "arrow.right" : "arrow.left"))
-                        .font(.footnote.bold()).padding(.horizontal, 12).frame(minHeight: 34)
-                        .background(Color.nailMint.opacity(0.1), in: Capsule())
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).frame(minHeight: 34)
+                        .background(Color.white.opacity(0.09), in: Capsule())
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }.accessibilityIdentifier("turnThumb")
             }
@@ -478,13 +439,16 @@ struct NailSizerScreen: View {
             Label("Đặt máy nằm phẳng", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.yellow).font(.subheadline).padding(.top, 4)
         } else {
-            Label(direction, systemImage: sideways ? (target < 5 ? "arrow.right" : "arrow.left") : "arrow.up")
-                .font(.subheadline.weight(.medium)).padding(.top, 4)
-                .accessibilityIdentifier("entryDirection")
-            Text(hint)
-                .font(.footnote)
-                .foregroundStyle(doubtful ? Color.orange : (placed ? Color.nailMint : Color.secondary))
-                .accessibilityIdentifier("fitHint")
+            HStack(spacing: 6) {
+                if !placed && !mode.trial && !doubtful {
+                    Image(systemName: sideways ? (target < 5 ? "arrow.right" : "arrow.left") : "arrow.up")
+                        .accessibilityHidden(true)
+                }
+                Text(hint).accessibilityIdentifier("fitHint")
+            }
+            .font(.subheadline.weight(.medium)).lineLimit(2).minimumScaleFactor(0.8)
+            .foregroundStyle(doubtful ? Color.orange : (placed ? Color.nailMint : Color.white))
+            .padding(.top, 4)
         }
     }
 
@@ -514,7 +478,6 @@ struct NailSizerScreen: View {
         moved = false
         suggestion = proposed
         spread = guess?.spread ?? 0
-        learned = guess?.learned ?? 0
         follower.reset()
         doubt = nil
         activeEdge = nil
@@ -623,11 +586,11 @@ private struct SizerHelp: View {
                     if pads {
                         Text("Dùng tay kia vuốt trên nửa kính trái hoặc phải, phía trên đầu ngón, để kéo từng vạch tới đúng mép móng ở chỗ rộng nhất. Không cần chạm trúng ô Mép. Mỗi nấc rung là 0,1 mm.")
                     }
-                    Text("Thước cuộn và nút +/− đổi cả hai vạch cùng lúc. Giữ nút để chạy liên tục. Liếc lại cả hai mép một lượt rồi mới bấm nút hồng.")
+                    Text("Thước cuộn và nút +/− đổi cả hai vạch cùng lúc. Giữ nút để chạy liên tục. Liếc lại cả hai mép một lượt rồi mới bấm nút tiếp theo.")
                 }
                 if !trial {
-                    Section("AI cá nhân") {
-                        Text("Từ ngón thứ hai, AI mở sẵn hai vạch theo những ngón bạn đã xác nhận. Tay thứ hai thường chỉ cần kiểm tra lại.")
+                    Section("Gợi ý độ mở") {
+                        Text("Từ ngón thứ hai, app mở sẵn hai vạch theo những ngón bạn đã xác nhận. Tay thứ hai thường chỉ cần kiểm tra lại.")
                         Text("Nếu một số đo khác xa các ngón còn lại, app hỏi lại một lần. Bấm lần nữa để giữ số đó. Màn hình không nhìn thấy mép móng, nên bạn luôn là người quyết định.")
                     }
                     Section("Đo kiểm") {

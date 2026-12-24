@@ -264,7 +264,7 @@ struct Home: View {
                     .background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:18))
             }
             if countdown > 0 {
-                Text(countdown.description).font(.system(size:76,weight:.medium,design:.rounded))
+                Text(countdown.description).font(.system(size:76,weight:.medium))
                     .foregroundStyle(.white).shadow(radius:6).offset(y:45)
             }
         }

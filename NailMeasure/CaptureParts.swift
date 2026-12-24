@@ -27,9 +27,9 @@ struct FingerBanner: View {
         HStack(spacing:10) {
             Manicure(hand:target/5,fingers:[target%5]).frame(width:56,height:66).accessibilityHidden(true)
             VStack(alignment:.leading,spacing:4) {
-                Text(NailTarget.all[target].title).font(.system(.title3,design:.serif,weight:.semibold))
+                Text(NailTarget.all[target].title).font(.system(.title3,weight:.semibold))
                     .fixedSize(horizontal:false,vertical:true)
-                Text(note).font(.subheadline.weight(.medium)).foregroundStyle(Color.petal).monospacedDigit()
+                Text(note).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).monospacedDigit()
             }.multilineTextAlignment(.leading)
         }.accessibilityElement(children:.combine).accessibilityAddTraits(.isHeader)
     }
@@ -80,15 +80,14 @@ struct GaugeChip: View {
 }
 
 extension View {
-    /// The frame around a camera picture. It lights up once the app has what it needs from the picture.
+    /// The frame around a camera picture. Its border turns to the signal colour once the app has what it needs.
     func viewfinderFrame(_ side: CGFloat, lit: Bool) -> some View {
         frame(width:side,height:side)
             .clipShape(RoundedRectangle(cornerRadius:26,style:.continuous))
             .overlay {
                 RoundedRectangle(cornerRadius:26,style:.continuous)
-                    .strokeBorder(lit ? Color.nailMint : .petal.opacity(0.55),lineWidth:lit ? 2.5 : 1)
+                    .strokeBorder(lit ? Color.nailMint : .white.opacity(0.28),lineWidth:lit ? 3 : 1)
                     .allowsHitTesting(false)
             }
-            .shadow(color:Color.nailMint.opacity(lit ? 0.32 : 0),radius:14)
     }
 }

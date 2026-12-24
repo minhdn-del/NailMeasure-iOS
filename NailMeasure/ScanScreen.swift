@@ -26,7 +26,7 @@ extension ScanHint {
         case .outline: return "Chưa xác định được mép"
         case .flat: return "Móng đang nghiêng"
         case .slow: return "Ảnh về quá chậm"
-        case .model: return "Chưa chạy được AI"
+        case .model: return "Chưa chạy được bộ tìm móng"
         case .unstable: return "Số đo còn dao động"
         }
     }
@@ -341,7 +341,7 @@ struct ScanScreen<Feed: View>: View {
 
     private var progress: some View {
         HStack(spacing:10) {
-            Text("Tự chụp").font(.footnote.bold()).foregroundStyle(Color.petal)
+            Text("Tự chụp").font(.footnote.bold()).foregroundStyle(.secondary)
             CaptureMeter(value:max(captureProgress,Double(scan.count)/Double(NailScan.required)))
             if !textSize.isAccessibilitySize { SamplePips(count:scan.count) }
             Text("\(scan.count)/\(NailScan.required) mẫu").font(.footnote.weight(.medium)).monospacedDigit()
@@ -366,7 +366,7 @@ struct ScanScreen<Feed: View>: View {
                 Button("Bỏ qua",action:skip).frame(minWidth:84,minHeight:46)
                 Spacer()
                 Button(action:help) { Label("Cách quét",systemImage:"questionmark.circle").frame(minHeight:46) }
-            }.foregroundStyle(Color.petal).disabled(waiting)
+            }.foregroundStyle(.white.opacity(0.8)).disabled(waiting)
         }
     }
 
@@ -382,7 +382,7 @@ struct ScanScreen<Feed: View>: View {
                     VStack(spacing:6) {
                         HStack(alignment:.firstTextBaseline,spacing:9) {
                             Image(systemName:symbol).font(.title3.weight(.semibold))
-                                .foregroundStyle(saved || symbol == ScanHint.still.symbol ? Color.nailMint : Color.petal)
+                                .foregroundStyle(saved || symbol == ScanHint.still.symbol ? Color.nailMint : Color.white)
                                 .contentTransition(.symbolEffect(.replace))
                                 .symbolEffect(.bounce,value:saved)
                                 .accessibilityHidden(true)

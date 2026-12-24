@@ -187,7 +187,7 @@ final class ScreenSizingTests: XCTestCase {
         let confirm = app.buttons["confirmWidth"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         XCTAssertTrue(confirm.label.contains("giữa"))
-        XCTAssertTrue(app.buttons["fitStatus"].label.contains("AI gợi ý"))
+        XCTAssertTrue(app.buttons["fitStatus"].label.contains("Gợi ý"))
         for _ in 1...4 { tap("confirmWidth") }
         XCTAssertTrue(app.buttons["finger0"].waitForExistence(timeout: 10))
         tap("exitSizing")
@@ -238,19 +238,19 @@ final class ScreenSizingTests: XCTestCase {
         let status = app.buttons["fitStatus"]
         let confirm = app.buttons["confirmWidth"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
-        XCTAssertTrue(status.label.contains("học"))
+        XCTAssertTrue(status.label.contains("Tự căn"))
         for _ in 1...4 { tap("addWidth") }
         XCTAssertTrue(shows("14,4"))
         capture("learn")
         tap("confirmWidth")
         // One confirmed thumb already opens the caliper for the index finger.
-        XCTAssertTrue(status.label.contains("AI gợi ý"))
+        XCTAssertTrue(status.label.contains("Gợi ý"))
         XCTAssertTrue(shows("11,2"))
         capture("prediction")
         tap("addWidth")
         XCTAssertTrue(status.label.contains("Đã chỉnh"))
         tap("resetGuide")
-        XCTAssertTrue(status.label.contains("AI gợi ý"))
+        XCTAssertTrue(status.label.contains("Gợi ý"))
         XCTAssertTrue(shows("11,2"))
         // Resting a fingertip moves the lines, never the suggested opening.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.86)).press(forDuration: 0.8)
@@ -258,7 +258,7 @@ final class ScreenSizingTests: XCTestCase {
         for _ in 1...2 { tap("addWidth") }
         XCTAssertTrue(shows("11,4"))
         tap("confirmWidth")
-        XCTAssertTrue(status.label.contains("AI gợi ý"))
+        XCTAssertTrue(status.label.contains("Gợi ý"))
         XCTAssertTrue(shows("11,8"))
         tap("previousFinger")
         XCTAssertTrue(shows("11,4"))
@@ -284,7 +284,8 @@ final class ScreenSizingTests: XCTestCase {
         let confirm = app.buttons["confirmWidth"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         XCTAssertLessThan(confirm.frame.maxY, app.frame.height * 0.55)
-        let direction = app.staticTexts["entryDirection"]
+        // One line says where the finger goes and from which side.
+        let direction = app.staticTexts["fitHint"]
         XCTAssertTrue(direction.label.contains("dưới"))
         tap("turnThumb")
         XCTAssertTrue(direction.label.contains("trái"))

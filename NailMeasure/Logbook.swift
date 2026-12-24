@@ -108,7 +108,7 @@ struct ScanLine: View {
             Text(width).fontWeight(strong ? .bold : .medium).frame(width: column, alignment: .trailing)
             Text(length).fontWeight(strong ? .bold : .medium).frame(width: column, alignment: .trailing)
         }
-        .fontDesign(.rounded).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         .accessibilityElement(children: .combine)
     }
 }

@@ -223,7 +223,7 @@ struct SizingResults: View {
             Image(systemName:symbol).font(.body.weight(.semibold)).frame(height:20)
             Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .frame(maxWidth:.infinity,minHeight:58).foregroundStyle(Color.petal)
+        .frame(maxWidth:.infinity,minHeight:58).foregroundStyle(.white)
         .background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:16,style:.continuous))
         .contentShape(Rectangle())
     }
@@ -273,7 +273,7 @@ struct SizingResults: View {
     private func hand(_ side: Int, _ interactive: Bool) -> some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(alignment:.firstTextBaseline,spacing:7) {
-                Text(side == 0 ? "Tay trái" : "Tay phải").font(.system(.title2,design:.serif,weight:.bold))
+                Text(side == 0 ? "Tay trái" : "Tay phải").font(.system(.title2,weight:.bold))
                 Text("mm").font(.footnote).foregroundStyle(Paper.muted)
                 Spacer(minLength:4)
                 Text(session.setLabel(side)).font(.footnote.weight(.semibold)).foregroundStyle(Paper.berry)
@@ -368,7 +368,7 @@ struct SizingResults: View {
     private var trials: some View {
         JournalPaper {
             HStack(alignment:.firstTextBaseline,spacing:7) {
-                Text("Trên kính").font(.system(.title3,design:.serif,weight:.bold))
+                Text("Trên kính").font(.system(.title3,weight:.bold))
                 Text("mm").font(.footnote).foregroundStyle(Paper.muted)
             }.padding(.vertical,5)
             TrialLine(name:"",values:["Lần 1","Lần 2","Lần 3"],last:"Dao động",mark:nil)
@@ -389,7 +389,7 @@ struct SizingResults: View {
         let printView = VStack(spacing:16) {
             BookCover(caption:Paper.date(session.date))
             sheet(interactive:false)
-            Text("Ước tính · Thử tip thật trước khi dán").font(.footnote).foregroundStyle(Color.petal)
+            Text("Ước tính · Thử tip thật trước khi dán").font(.footnote).foregroundStyle(.secondary)
         }
         .padding(20).frame(width:440).background(Color.nailInk)
         .environment(\.dynamicTypeSize,.large).environment(\.colorScheme,.dark)
@@ -466,7 +466,7 @@ private struct TrialLine: View {
                 Text(last)
             }.frame(width:72,alignment:.trailing)
         }
-        .fontDesign(.rounded).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
         .accessibilityElement(children:.combine)
     }
 }
@@ -509,7 +509,7 @@ private struct BothHands: View {
                 Divider()
                 HStack(spacing:5) {
                     half(finger,left:true,scale)
-                    Text(fingerNames[finger]).font(.footnote.bold()).fontDesign(.rounded)
+                    Text(fingerNames[finger]).font(.footnote.bold())
                         .lineLimit(1).minimumScaleFactor(0.7).frame(width:43)
                     half(finger+5,left:false,scale)
                 }
@@ -518,7 +518,7 @@ private struct BothHands: View {
     }
     private func title(_ side: Int) -> some View {
         VStack(alignment:side == 0 ? .leading : .trailing,spacing:1) {
-            Text(side == 0 ? "Tay trái" : "Tay phải").font(.system(.title3,design:.serif,weight:.bold))
+            Text(side == 0 ? "Tay trái" : "Tay phải").font(.system(.title3,weight:.bold))
             Text(session.setLabel(side)).font(.caption.weight(.semibold)).foregroundStyle(Paper.berry)
         }.lineLimit(1).minimumScaleFactor(0.7)
     }
@@ -597,8 +597,8 @@ private struct FingerDetails: View {
             }
             buttons
         }
-        .fontDesign(.rounded).monospacedDigit()
-        .padding(11).background(Color.petal.opacity(0.2),in:RoundedRectangle(cornerRadius:15,style:.continuous))
+        .monospacedDigit()
+        .padding(11).background(Paper.rose.opacity(0.14),in:RoundedRectangle(cornerRadius:15,style:.continuous))
         .padding(.bottom,10)
     }
 
@@ -623,7 +623,7 @@ private struct FingerDetails: View {
         if readings.count > 1 {
             list.append(Fact(name:"Lượt đo",value:readings.suffix(3).compactMap(\.screen).map(decimalMM).joined(separator:" · ")))
         }
-        if let guess = readings.first?.suggestedOpening { list.append(Fact(name:"AI mở sẵn",value:decimalMM(guess))) }
+        if let guess = readings.first?.suggestedOpening { list.append(Fact(name:"Gợi ý",value:decimalMM(guess))) }
         list.append(Fact(name:"Vòm",value:alpha.map { "Ảnh " + mm($0) } ?? session.arches[item.target].short))
         if let eye = item.eye, eye.origin != .manualDefault {
             list.append(Fact(name:"Mắt",value:eye.short,color:eye.origin == .fallback ? Paper.amber : Paper.ink))
@@ -697,6 +697,27 @@ private struct SizingRecord: View {
     }
 }
 
+extension RecordCard {
+    /// The summary of one saved session.
+    init(_ item: SizingSession) {
+        if item.mode.trial {
+            self.init(date:item.date,note:"Thử " + item.mode.title,fingers:[0,1,4],
+                      lines:[RecordCard.Line(name:"Lệch",cells:[0,1,4].map { finger in
+                          RecordCard.Cell(code:nil,figure:item.spread(target:finger))
+                      })],coded:false)
+            return
+        }
+        let hands = [0,1].filter { hand in item.mode.targets.contains { $0/5 == hand } }
+        self.init(date:item.date,note:hands.count == 1 ? item.setLabel(hands[0]) : "",fingers:Array(0..<5),
+                  lines:hands.map { hand in
+                      RecordCard.Line(name:hand == 0 ? "Trái" : "Phải",cells:(0..<5).map { finger in
+                          let e = item.estimates[hand*5+finger]
+                          return RecordCard.Cell(code:e?.code,figure:e?.arc)
+                      })
+                  })
+    }
+}
+
 struct SizingHistory: View {
     let engine: NailSizingEngine?
     @Environment(\.dismiss) private var dismiss
@@ -726,7 +747,7 @@ struct SizingHistory: View {
                                 NavigationLink { archive(item) } label: { card(item) }.buttonStyle(.plain)
                             }
                         } header: {
-                            Text("Hồ sơ ảnh cũ · Chỉ xem").font(.footnote.weight(.semibold)).foregroundStyle(Color.petal)
+                            Text("Hồ sơ ảnh cũ · Chỉ xem").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                                 .frame(maxWidth:.infinity,alignment:.leading).padding(.top,6)
                         }
                     }
@@ -759,22 +780,7 @@ struct SizingHistory: View {
         do { records = try SizingStore().load(); failed = false } catch { failed = true }
     }
 
-    private func card(_ item: SizingSession) -> some View {
-        if item.mode.trial {
-            return RecordCard(date:item.date,note:"Thử " + item.mode.title,fingers:[0,1,4],
-                              lines:[RecordCard.Line(name:"Lệch",cells:[0,1,4].map { finger in
-                                  RecordCard.Cell(code:nil,figure:item.spread(target:finger))
-                              })],coded:false)
-        }
-        let hands = [0,1].filter { hand in item.mode.targets.contains { $0/5 == hand } }
-        return RecordCard(date:item.date,note:hands.count == 1 ? item.setLabel(hands[0]) : "",fingers:Array(0..<5),
-                          lines:hands.map { hand in
-                              RecordCard.Line(name:hand == 0 ? "Trái" : "Phải",cells:(0..<5).map { finger in
-                                  let e = item.estimates[hand*5+finger]
-                                  return RecordCard.Cell(code:e?.code,figure:e?.arc)
-                              })
-                          })
-    }
+    private func card(_ item: SizingSession) -> some View { RecordCard(item) }
 
     private func card(_ item: ArchivedMeasurement) -> some View {
         RecordCard(date:item.date,note:item.simulated ? "Mô phỏng" : (item.set.map { "Bộ " + $0 } ?? ""),fingers:item.rows.map(\.finger),
@@ -789,7 +795,7 @@ struct SizingHistory: View {
                 BookCover(caption:Paper.date(item.date) + " · " + Paper.time(item.date),slim:true)
                 JournalPaper {
                     HStack(alignment:.firstTextBaseline,spacing:7) {
-                        Text(item.left ? "Tay trái" : "Tay phải").font(.system(.title2,design:.serif,weight:.bold))
+                        Text(item.left ? "Tay trái" : "Tay phải").font(.system(.title2,weight:.bold))
                         Text("mm").font(.footnote).foregroundStyle(Paper.muted)
                         Spacer(minLength:4)
                         Text(item.set.map { "Bộ " + $0 } ?? "").font(.footnote.weight(.semibold)).foregroundStyle(Paper.berry)

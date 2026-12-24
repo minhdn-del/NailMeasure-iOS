@@ -101,7 +101,6 @@ struct SizingFlow: View {
             } else if let unit = session.display.pointsPerMM, service.display == session.display {
                 NailSizerScreen(service: service, mode: session.mode, slot: slot, unit: unit,
                     previous: session.latest(slot),
-                    measured: Set(session.rows.filter { $0.screen != nil }.map(\.slot)),
                     cancel: close, back: back, engine: engine, record: record,
                     fit: PersonalFit(samples: examples.values.sorted { $0.target < $1.target }),
                     check: pass == .check ? session.checkOpening(slot, engine: engine).map {

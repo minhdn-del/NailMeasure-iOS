@@ -100,10 +100,8 @@ struct GlassControls: View {
                 Circle().stroke(.white.opacity(0.2), lineWidth: 3)
                     .overlay {
                         Circle().trim(from: 0, to: reduced ? 1 : progress)
-                            .stroke(AngularGradient(colors: [.nailMint, .cyan, .white, .nailMint], center: .center),
-                                    style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .stroke(Color.nailMint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                             .rotationEffect(.degrees(-90))
-                            .shadow(color: .nailMint.opacity(0.7), radius: 6)
                     }
                     .frame(width: 112, height: 112).position(p)
                     .allowsHitTesting(false).accessibilityHidden(true)
@@ -196,15 +194,11 @@ private struct EdgePad: View {
                 .symbolEffect(.bounce, value: selected && !reduced)
             Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.65)
         }
-        .foregroundStyle(selected ? Color.nailInk : Color.nailMint)
+        // Quiet until it is in hand, so the eye stays on the two lines.
+        .foregroundStyle(selected ? Color.nailInk : Color.white.opacity(0.78))
         .frame(width: 86, height: 64)
-        .background {
-            if selected { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.nailMint) }
-        }
-        .studioGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: true,
-                     fallback: Color.nailMint.opacity(0.09))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.nailMint.opacity(0.32)))
-        .shadow(color: Color.nailMint.opacity(selected ? 0.35 : 0), radius: 12)
+        .background(selected ? Color.nailMint : Color.white.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .scaleEffect(selected && !reduced ? 1.06 : 1)
         .animation(reduced ? nil : .spring(response: 0.22, dampingFraction: 0.86), value: selected)
     }

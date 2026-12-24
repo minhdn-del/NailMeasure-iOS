@@ -59,9 +59,9 @@ struct NailPhotoCamera: View {
     }
     private var detail: String {
         if leaning, let lean = tilt.lean {
-            return "Máy đang nghiêng \(Int(lean))°. Nhìn chếch làm số đo vòm sai."
+            return "Đang nghiêng \(Int(lean))°"
         }
-        return "Móng ngửa lên, nền trơn khác màu ngón. Hạ ống kính ngang đầu ngón đến khi không còn thấy mặt móng."
+        return "Hạ máy đến khi không còn thấy mặt móng"
     }
 
     private func viewfinder(_ side: CGFloat) -> some View {
@@ -75,7 +75,7 @@ struct NailPhotoCamera: View {
                     path.addQuadCurve(to:CGPoint(x:side*0.72,y:side*0.55),
                                       control:CGPoint(x:side/2,y:side*0.31))
                 }.stroke(lit ? Color.nailMint : .white,
-                         style:StrokeStyle(lineWidth:3,lineCap:.round,dash:[7,5])).shadow(radius:2)
+                         style:StrokeStyle(lineWidth:3,lineCap:.round,dash:[7,5]))
             }
             if let issue = camera.error {
                 VStack {
@@ -100,14 +100,14 @@ struct NailPhotoCamera: View {
         VStack(spacing:6) {
             HStack(alignment:.firstTextBaseline,spacing:9) {
                 Image(systemName:symbol).font(.title3.weight(.semibold))
-                    .foregroundStyle(leaning ? Color.orange : (fraction > 0 ? Color.nailMint : Color.petal))
+                    .foregroundStyle(leaning ? Color.orange : (fraction > 0 ? Color.nailMint : Color.white))
                     .contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
                 Text(title).font(.title2.bold())
                     .fixedSize(horizontal:false,vertical:true)
             }
             Text(detail)
                 .font(.callout).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal:false,vertical:true)
-                .frame(minHeight:42)
+                .frame(minHeight:22)
         }
         .padding(.horizontal,8).accessibilityElement(children:.combine)
         .animation(reduced ? nil : .snappy(duration:0.22),value:title)
@@ -131,7 +131,7 @@ struct NailPhotoCamera: View {
                     viewfinder(side)
                     if automatic && camera.canTrack {
                         HStack(spacing:10) {
-                            Text("Tự chụp").font(.footnote.bold()).foregroundStyle(Color.petal)
+                            Text("Tự chụp").font(.footnote.bold()).foregroundStyle(.secondary)
                             CaptureMeter(value:fraction)
                         }.frame(width:side-12)
                     }
@@ -354,14 +354,18 @@ struct CurvatureScanScreen: View {
     }
 
     private var instructions: some View {
-        VStack(spacing: 16) {
-            ProfileDiagram(numbered: true).frame(width: 240, height: 112)
-            Text("Chụp ngang đầu móng").font(.title2.bold())
-            VStack(alignment: .leading, spacing: 10) {
-                step("hand.raised", "Đặt bàn tay lên mép bàn, đầu ngón hướng vào camera sau")
-                step("level", "Dựng máy thẳng đứng, hạ ống kính ngang đầu ngón hoặc thấp hơn một chút: chỉ thấy mép móng, không thấy mặt móng")
-                step("viewfinder", "Căn vòm theo nét đứt và giữ yên, máy tự chụp")
-            }.frame(maxWidth: 360, alignment: .leading)
+        VStack(spacing: 14) {
+            // Two drawings say what three sentences said: where everything stands, and what the lens must see.
+            ArchSetup().frame(width: 280, height: 104)
+            VStack(spacing: 4) {
+                Text("Chụp ngang đầu móng").font(.title2.bold())
+                Text("Tay trên mép bàn · Máy dựng đứng · Ống kính ngang đầu ngón")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                sight(false, "Chỉ thấy mép móng")
+                sight(true, "Thấy mặt móng: hạ máy")
+            }.frame(maxWidth: 360)
             Button { requestCamera() } label: {
                 Label("Chụp đầu móng", systemImage: "camera")
             }.buttonStyle(StudioButton()).accessibilityIdentifier("captureProfile")
@@ -382,16 +386,21 @@ struct CurvatureScanScreen: View {
             }
             if loading { ProgressView() }
             if let message { Text(message).foregroundStyle(.yellow) }
-            Text("Chỉ lưu tỉ lệ vòm, không lưu ảnh. Không rõ mép móng thì dùng ba hình vòm có sẵn.")
+            Text("Chỉ lưu tỉ lệ vòm, không lưu ảnh.")
                 .font(.footnote).foregroundStyle(.secondary)
         }.multilineTextAlignment(.center).disabled(loading)
     }
 
-    private func step(_ symbol: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol).foregroundStyle(Color.petal).frame(width: 26).accessibilityHidden(true)
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }.font(.subheadline).multilineTextAlignment(.leading)
+    private func sight(_ face: Bool, _ text: String) -> some View {
+        VStack(spacing: 6) {
+            ArchSight(face: face).frame(height: 56)
+            Label(text, systemImage: face ? "xmark" : "checkmark")
+                .font(.footnote.weight(.semibold)).foregroundStyle(face ? Color.orange : Color.nailMint)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .padding(10).frame(maxWidth: .infinity)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private func requestCamera() {
@@ -433,9 +442,8 @@ struct CurvatureScanScreen: View {
             .clipShape(Circle())
             .overlay {
                 Circle().stroke(.white, lineWidth: 2)
-                Image(systemName: "plus").font(.title3.bold()).foregroundStyle(.yellow).shadow(color: .black, radius: 1)
+                Image(systemName: "plus").font(.title3.bold()).foregroundStyle(.yellow)
             }
-            .shadow(color: .black.opacity(0.5), radius: 4)
             .position(x: point.x < 0.5 ? side-diameter/2-10 : diameter/2+10,
                       y: point.y < 0.35 ? side-diameter/2-10 : diameter/2+10)
             .allowsHitTesting(false).accessibilityHidden(true)
@@ -544,8 +552,8 @@ struct CurvatureScanScreen: View {
         if let near { caption += " · gần hình " + near.short }
         return layout {
             VStack(alignment: type.isAccessibilitySize ? .center : .leading, spacing: 0) {
-                Text("Cung ước tính").font(.footnote.weight(.semibold)).foregroundStyle(Color.petal)
-                Text(length).font(.system(.largeTitle, design: .rounded).bold())
+                Text("Cung ước tính").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Text(length).font(.largeTitle.bold())
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText(value: flat*factor))
                     .foregroundStyle(doubtful ? Color.orange : Color.white)
@@ -830,8 +838,7 @@ private struct ProfileDiagram: View {
             finger.addQuadCurve(to: r, control: CGPoint(x: w*0.5, y: h*0.58-w*0.28))
             finger.addCurve(to: l, control1: CGPoint(x: w*0.90,y: h*0.58+w*0.25),
                             control2: CGPoint(x: w*0.1, y: h*0.58+w*0.25))
-            ctx.fill(finger, with: .linearGradient(Gradient(colors: [Color(red: 0.98,green: 0.73,blue: 0.64),
-                Color(red: 0.47, green: 0.23, blue: 0.22)]), startPoint: peak, endPoint: CGPoint(x: w/2,y:h)))
+            ctx.fill(finger, with: .color(Color(red: 0.86, green: 0.6, blue: 0.54)))
             var line = Path()
             line.move(to: l)
             line.addQuadCurve(to: r, control: CGPoint(x: w/2, y: h*0.58-w*0.28))
@@ -844,6 +851,64 @@ private struct ProfileDiagram: View {
                 let label: Text = Text("\(i+1)").font(.caption.bold()).foregroundStyle(Color.white)
                 ctx.draw(label, at: CGPoint(x: p.x+aside, y: i == 2 ? p.y-15 : p.y))
             }
+        }.accessibilityHidden(true)
+    }
+}
+
+/// Seen from the side: the hand on the edge of a table, the phone upright in front of it, and the
+/// lens level with the fingertip. The lens of a phone sits near its top, so the phone hangs below the table.
+private struct ArchSetup: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            let table = h*0.56, edge = w*0.52
+            ctx.fill(Path(CGRect(x: 0, y: table, width: edge, height: 7)), with: .color(.white.opacity(0.24)))
+            let finger = CGRect(x: w*0.12, y: table-20, width: edge - w*0.12 + 12, height: 20)
+            let shape = Path(roundedRect: finger, cornerRadius: 10)
+            ctx.fill(shape, with: .color(.white.opacity(0.12)))
+            ctx.stroke(shape, with: .color(.white.opacity(0.5)), lineWidth: 1.5)
+            let nail = CGRect(x: finger.maxX-30, y: finger.minY-2.5, width: 26, height: 5)
+            ctx.fill(Path(roundedRect: nail, cornerRadius: 2.5), with: .color(Color(red: 0.94, green: 0.52, blue: 0.57)))
+            let lens = CGPoint(x: w*0.80, y: finger.midY-2)
+            let phone = Path(roundedRect: CGRect(x: lens.x, y: lens.y-15, width: 12, height: h-lens.y+13), cornerRadius: 4)
+            ctx.fill(phone, with: .color(.white.opacity(0.12)))
+            ctx.stroke(phone, with: .color(.white.opacity(0.7)), lineWidth: 1.5)
+            ctx.fill(Path(ellipseIn: CGRect(x: lens.x-4, y: lens.y-4, width: 8, height: 8)), with: .color(.nailMint))
+            var sight = Path()
+            sight.move(to: CGPoint(x: finger.maxX+6, y: lens.y))
+            sight.addLine(to: CGPoint(x: lens.x-8, y: lens.y))
+            ctx.stroke(sight, with: .color(.nailMint), style: StrokeStyle(lineWidth: 1.5, dash: [5,4]))
+        }.accessibilityHidden(true)
+    }
+}
+
+/// What the lens should see, and what it sees from too high: the face of the nail above its front edge.
+private struct ArchSight: View {
+    let face: Bool
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height, base = h*0.86
+            let l = CGPoint(x: w/2-52, y: base), r = CGPoint(x: w/2+52, y: base)
+            let high = CGPoint(x: w/2, y: base-62), low = CGPoint(x: w/2, y: base-30)
+            var tip = Path()
+            tip.move(to: l)
+            tip.addQuadCurve(to: r, control: high)
+            tip.addLine(to: CGPoint(x: r.x, y: h))
+            tip.addLine(to: CGPoint(x: l.x, y: h))
+            tip.closeSubpath()
+            ctx.fill(tip, with: .color(.white.opacity(0.14)))
+            if face {
+                var plate = Path()
+                plate.move(to: l)
+                plate.addQuadCurve(to: r, control: high)
+                plate.addQuadCurve(to: l, control: low)
+                ctx.fill(plate, with: .color(Color(red: 0.94, green: 0.52, blue: 0.57)))
+            }
+            var front = Path()
+            front.move(to: l)
+            front.addQuadCurve(to: r, control: face ? low : high)
+            ctx.stroke(front, with: .color(face ? Color.white.opacity(0.7) : Color.nailMint),
+                       style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
         }.accessibilityHidden(true)
     }
 }
