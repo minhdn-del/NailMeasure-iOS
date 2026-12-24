@@ -1,6 +1,6 @@
 ## 0.16.0 · Bản 29 · Một nền tối, một nút sáng, mốc 3 chọn đường mép và nhật ký thử thực tế
 
-**Trạng thái** · Measurement checks và Simulator full đạt tại `fe92c8c` bằng Xcode 26.6. Gói iPhone đang được dựng từ commit ghi chú, chỉ khác `fe92c8c` ở `CHANGELOG.md`, `README.md` và `docs/`. Chưa thử trên iPhone thật. Mọi con số về bộ dò mép đo trên ảnh vẽ, chưa có ảnh móng thật.
+**Trạng thái** · Đã dựng trên CI bằng Xcode 26.6 và có IPA chưa ký. Measurement checks và Simulator full đạt tại `fe92c8c`. Gói iPhone dựng từ `5ece93f`, chỉ khác `fe92c8c` ở tệp ghi chú (`CHANGELOG.md`, `README.md`, `docs/`). Chưa thử trên iPhone thật. Mọi con số về bộ dò mép đo trên ảnh vẽ, chưa có ảnh móng thật.
 
 **Vì sao có bản này** · Bản 28 chặn được số sai trên ảnh vẽ, nhưng chưa có số đo nào trên móng thật. Bản 29 làm hai việc. Một là dọn giao diện: mọi màn hình dùng chung một nền tối, một nút sáng và một màu tín hiệu, ít chữ hơn, không còn ảnh trang trí và cách gọi "AI". Hai là chuẩn bị cho đợt thử thực tế: mỗi ảnh vòm để lại đủ dữ liệu để biết vì sao số đo lệch thước, và gửi được trong một lần bấm.
 
@@ -35,7 +35,7 @@
 | Nhập số đối chứng | Mở từng ngón, bấm **Đối chứng**, nhập, đóng | Khi đang ghi nhật ký thử: một bảng cho cả hồ sơ, không hiện số của app | Nhập mười ngón trong một lượt, người đo không bị số của app dẫn |
 | Đo bằng ảnh và quét LiDAR | Màn duyệt ảnh nền trắng với nút xanh đậm, màn quét có viền phát sáng và nút hồng | Cùng nền tối, cùng nút sáng và nút phụ như mọi màn hình khác | Thao tác giống nhau ở mọi cách đo |
 | Cỡ chữ lớn nhất | Hàng **Tự chụp** ở màn quét bị ngắt thành nhiều dòng | Nhãn nhường chỗ cho con số, không ngắt dòng | Người dùng chữ lớn đọc được tiến độ |
-| Dung lượng | Hai ảnh trang trí nặng 4,4 MB nằm trong gói | Không màn hình nào còn dùng ảnh. Một ảnh 2,3 MB được giữ nguyên điểm ảnh cho bước thử mô hình trên Simulator | Gói cài nhẹ hơn. Số cụ thể ở bảng kiểm tra |
+| Dung lượng | Hai ảnh trang trí nặng 4,4 MB nằm trong gói | Không màn hình nào còn dùng ảnh. Một ảnh 2,3 MB được giữ nguyên điểm ảnh cho bước thử mô hình trên Simulator | IPA 11,07 MB, nhẹ hơn bản 28 khoảng 1,5 MB |
 | Kiểm tra thuật toán | 839 kiểm tra | 923 kiểm tra | Mốc 3, nhật ký thử và các cột CSV mới đều có phép thử |
 
 ### Thử thực tế: ghi gì và gửi gì
@@ -90,5 +90,5 @@ Những điểm còn yếu, chưa sửa vì cần dữ liệu thật hoặc đ�
 | Thuật toán Swift, chạy bằng Swift 6.2 trên Linux, ngoài CI | 923 kiểm tra đạt. Bản 28 có 839 |
 | Measurement checks trên CI, gồm kiểm kiểu bằng SDK iPhone | [Đạt](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51505822970) tại `fe92c8c` |
 | Simulator full | [Đạt](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51505826410) tại `fe92c8c`: 10 bài thao tác giao diện, bước đo khoảng cách hai vạch trên ảnh và bước thử mô hình nhận dạng. Các bước thử mới đều đạt: mốc 3 đặt trên ảnh thường vẫn đọc vòm 0,19, ảnh thấy mặt móng bị từ chối và có hai nút, mốc 3 đặt trên mép trước đọc vòm 0,10, nhật ký thử giữ 2 ảnh và xóa nhật ký không đụng tới hồ sơ, bảng nhập đối chứng ghi được số cho ngón thứ hai |
-| Gói iPhone | Đang dựng |
+| Gói iPhone | [Đạt](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51509319775) tại `5ece93f`. `NailMeasure-0.16.0-29.ipa`, 11.071.279 byte, ARM64, iOS 17+, chưa ký, SHA-256 `1bdce7b351c65789a841671e726970197c91cec40af982fda88b881d12086380` |
 | iPhone thật | **Chưa thử** |
