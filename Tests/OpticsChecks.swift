@@ -95,6 +95,9 @@ func opticsChecks() throws {
     check(ArchProfile.lean(gravity: 0) == 0 && equal(ArchProfile.lean(gravity: -sin(15 * Double.pi / 180)), 15)
           && equal(ArchProfile.lean(gravity: 0.5), 30) && equal(ArchProfile.lean(gravity: -1.2), 90),
           "lean of the phone from gravity")
+    check(ArchProfile.pitch(gravity: 0) == 0 && equal(ArchProfile.pitch(gravity: -0.5), 30) && equal(ArchProfile.pitch(gravity: 0.5), -30)
+          && equal(ArchProfile.pitch(gravity: -1.2), 90) && equal(ArchProfile.pitch(gravity: 1.2), -90)
+          && equal(abs(ArchProfile.pitch(gravity: 0.3)), ArchProfile.lean(gravity: 0.3)), "a lens that dips reads above zero, one that looks up below")
     // A camera that looks down sees the curve lowered by the cosine. This is why the shutter waits past 15 degrees.
     func shortfall(_ rise: Double, _ degrees: Double) -> Double {
         let seen: Double = NailSizingEngine.curvatureFactor(height: rise * cos(degrees * Double.pi / 180), chord: 1) ?? 0

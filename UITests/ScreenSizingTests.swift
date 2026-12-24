@@ -371,7 +371,7 @@ final class ScreenSizingTests: XCTestCase {
     }
 
     func testPhaseTwo() {
-        app.launchArguments = ["--fresh", "--optics-fixture", "-screen.useEyes", "YES"]
+        app.launchArguments = ["--fresh", "--optics-fixture", "-screen.useEyes", "YES", "-trial.enabled", "YES"]
         app.launch()
         tap("settings")
         XCTAssertTrue(app.switches["useEyes"].firstMatch.waitForExistence(timeout: 12))
@@ -406,15 +406,17 @@ final class ScreenSizingTests: XCTestCase {
             drawn.coordinate(withNormalizedOffset: point).tap()
         }
         XCTAssertTrue(app.buttons["applyProfile"].waitForExistence(timeout: 10))
-        XCTAssertTrue(text("Máy dò theo mép").exists)
+        XCTAssertTrue(text("Đường xanh phải trùng mép trước").exists)
         // The drawn nail arches 0,19 of its width. The table edge behind it must not change that.
         XCTAssertTrue(text("Vòm 0,19 · gần hình Vừa").exists)
         capture("trace")
-        // The third mark is the way out, and the traced edge the way back.
+        // The third mark is the way out, and the traced edge the way back. With the third mark on
+        // the edge, the line still follows the edge.
         tap("profileMode")
-        XCTAssertTrue(text("Kéo từng mốc").waitForExistence(timeout: 5))
+        XCTAssertTrue(text("bám mép qua mốc 3").waitForExistence(timeout: 5))
+        XCTAssertTrue(text("Vòm 0,19").exists)
         tap("profileMode")
-        XCTAssertTrue(text("Máy dò theo mép").waitForExistence(timeout: 5))
+        XCTAssertTrue(text("Đường xanh phải trùng mép trước").waitForExistence(timeout: 5))
         tap("applyProfile")
         tap("profile0")
         // A photo that shows the face of the nail has two edges from mark to mark. It is refused
@@ -429,8 +431,16 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(text("hai đường mép").waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["applyProfile"].exists)
         capture("double")
+        // The person points at the front edge, the lower line, and the edge through that mark is followed.
         tap("profileMode")
+        XCTAssertTrue(text("đường nằm dưới").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["applyProfile"].exists)
+        facing.coordinate(withNormalizedOffset: CGVector(dx: 0.5,dy: 0.554)).tap()
         XCTAssertTrue(app.buttons["applyProfile"].waitForExistence(timeout: 5))
+        // The front edge of the drawing arches 0,11. The followed edge and the circle through the
+        // three marks both land within a hundredth of that.
+        XCTAssertTrue(text("Vòm 0,1").waitForExistence(timeout: 5))
+        capture("pinned")
         tap("closeProfile")
         tap("profile0")
         XCTAssertTrue(app.buttons["loadProfileFixture"].waitForExistence(timeout: 10))
@@ -463,6 +473,27 @@ final class ScreenSizingTests: XCTestCase {
         tap("finger0")
         XCTAssertTrue(app.staticTexts["difference0"].waitForExistence(timeout: 10))
         XCTAssertTrue(text("Ảnh 0,").exists)
+        // The trial kept both photos that were marked: the one applied and the one walked away from.
+        app.terminate()
+        app.launchArguments = ["--optics-fixture", "-trial.enabled", "YES"]
+        app.launch()
+        tap("settings")
+        XCTAssertTrue(app.switches["useEyes"].firstMatch.waitForExistence(timeout: 12))
+        app.swipeUp()
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["trialClear"].waitForExistence(timeout: 8))
+        XCTAssertTrue(text("Xóa 2 ảnh vòm").exists)
+        XCTAssertTrue(app.descendants(matching: .any)["trialExport"].firstMatch.exists)
+        capture("trial-log")
+        tap("trialClear")
+        let wipe = app.buttons["Xóa"].firstMatch
+        XCTAssertTrue(wipe.waitForExistence(timeout: 5))
+        wipe.tap()
+        XCTAssertFalse(app.buttons["trialClear"].waitForExistence(timeout: 2))
+        // Clearing a trial never touches a record.
+        tap("doneSettings")
+        tap("history")
+        XCTAssertTrue(app.buttons["openRecord"].firstMatch.waitForExistence(timeout: 8))
     }
 
     func testCalibrationAndTrial() {

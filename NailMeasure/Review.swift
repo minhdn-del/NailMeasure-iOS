@@ -133,13 +133,13 @@ struct Overview: View {
                     } label: {
                         Text(step.next == nil ? "Lưu và xem kết quả" : "Lưu \(items.count) móng và tiếp")
                             .frame(maxWidth:.infinity,minHeight:34)
-                    }.buttonStyle(.borderedProminent)
+                    }.buttonStyle(StudioButton())
                 } else {
                     Button {
                         if remaining.isEmpty { advance() } else { confirmSkip = true }
                     } label: {
                         Text(actionTitle).frame(maxWidth:.infinity,minHeight:34)
-                    }.buttonStyle(.borderedProminent)
+                    }.buttonStyle(StudioButton())
                 }
             }.padding(.horizontal).padding(.vertical,8).background(.regularMaterial)
         }

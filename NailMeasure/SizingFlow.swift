@@ -90,8 +90,8 @@ struct SizingFlow: View {
                                       session.choose(arch, target: target, engine: engine)
                                       if target == nil { archChoice = arch.rawValue }
                                       keep()
-                                  }, profile: { target, alpha in
-                                      session.applyProfile(alpha, target: target, engine: engine)
+                                  }, profile: { target, alpha, look in
+                                      session.applyProfile(alpha, target: target, engine: engine, look: look)
                                       keep()
                                   }, setReference: { target, value in
                                       session.setReference(value, target: target)

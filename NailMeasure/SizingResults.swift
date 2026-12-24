@@ -54,7 +54,7 @@ struct SizingResults: View {
     var edit: ((Int) -> Void)?
     var check: (() -> Void)?
     var change: ((Arch, Int?) -> Void)?
-    var profile: ((Int, Double) -> Void)?
+    var profile: ((Int, Double, ArchLook?) -> Void)?
     var setReference: ((Int, Double?) -> Void)?
     var remove: (() -> Bool)?
 
@@ -129,12 +129,12 @@ struct SizingResults: View {
         .sheet(item:$share) { page in ShareJournal(page:page) }
         .fullScreenCover(item:$scanTarget) { target in
             if let e = session.estimates[target.id] {
-                CurvatureScanScreen(target:target.id,flat:e.flat,engine:engine) { ratio in profile?(target.id,ratio) }
+                CurvatureScanScreen(target:target.id,flat:e.flat,engine:engine) { ratio, look in profile?(target.id,ratio,look) }
             }
         }
         .fullScreenCover(item:$archRun) { run in
-            ArchRun(targets:run.targets,flats:session.estimates.mapValues(\.flat),engine:engine) { target,ratio in
-                profile?(target,ratio)
+            ArchRun(targets:run.targets,flats:session.estimates.mapValues(\.flat),engine:engine) { target,ratio,look in
+                profile?(target,ratio,look)
             }
         }
         .sheet(item:$referenceTarget) { target in
@@ -674,7 +674,7 @@ private struct SizingRecord: View {
         let live = session.mode.trial ? nil : engine.flatMap { session.current($0) ? $0 : nil }
         SizingResults(session:session,engine:engine,
                       change:live.map { rules in { arch, target in update { $0.choose(arch,target:target,engine:rules) } } },
-                      profile:live.map { rules in { target, alpha in update { $0.applyProfile(alpha,target:target,engine:rules) } } },
+                      profile:live.map { rules in { target, alpha, look in update { $0.applyProfile(alpha,target:target,engine:rules,look:look) } } },
                       setReference:session.mode.trial ? nil : { target, value in update { $0.setReference(value,target:target) } },
                       remove:{
                           do { try SizingStore().delete(session.id) } catch { return false }

@@ -28,14 +28,14 @@ for y in h/4 ..< h*3/4 {
 }
 if CommandLine.arguments.contains("--home") {
     var button = 0
-    for y in h/2 ..< h*9/10 {
+    for y in h/4 ..< h*19/20 {
         for x in w/5 ..< w*4/5 {
             let i = (y*w+x)*4
-            // The primary action now uses a peach-to-rose gradient.
-            if pixels[i] > 230 && (166...231).contains(pixels[i+1]) && (160...230).contains(pixels[i+2]) { button += 1 }
+            // The primary action is the one cream surface on the dark page. White text is brighter than it.
+            if pixels[i] > 244 && (236...251).contains(pixels[i+1]) && (224...246).contains(pixels[i+2]) { button += 1 }
         }
     }
-    print("Studio • rose button pixels \(button), dark background \(dark)")
+    print("Home • cream button pixels \(button), dark background \(dark)")
     exit(dark > w*h/5 && button > w*h/100 ? 0 : 1)
 }
 if CommandLine.arguments.contains("--results") || CommandLine.arguments.contains("--large-type") {

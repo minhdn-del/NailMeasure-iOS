@@ -115,6 +115,13 @@ struct ArchProfile {
         asin(min(1,max(0,abs(z)))) * 180 / .pi
     }
 
+    /// The same angle with its direction: above zero the lens looks down on the nail, below zero
+    /// up at it. The screen faces the person, so gravity along the way out of the screen turns
+    /// negative when the lens dips.
+    static func pitch(gravity z: Double) -> Double {
+        -asin(min(1,max(-1,z))) * 180 / .pi
+    }
+
     /// Whether the shutter waits for the phone to stand up. Two degrees of slack keep a hand that
     /// hovers at the limit from stopping and starting the countdown.
     static func leaning(_ lean: Double?, was: Bool) -> Bool {

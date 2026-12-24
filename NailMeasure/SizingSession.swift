@@ -27,6 +27,138 @@ struct Alignment: Codable {
     var check: Bool?
 }
 
+/// How the curve of one nail was read from its photo. A record keeps it beside the ratio, so a
+/// number that looks wrong in a trial can be followed back to the picture and the marks behind it.
+struct ArchLook: Codable, Equatable {
+    /// The edge found between two marks, the edge found through a third mark, or the circle through three marks.
+    enum Reading: String, Codable { case traced, pinned, circle }
+    var reading: Reading
+    /// Share of the probes that met the edge and how far they scatter, when an edge was followed.
+    var coverage: Double?
+    var scatter: Double?
+    /// What the circle through the three marks says, when three were placed.
+    var circle: Double?
+    /// Why the edge between the two marks was not followed.
+    var refusal: String?
+    /// Degrees the camera looked down (+) or up (-) when the app took the photo.
+    var lean: Double?
+    var zoom: Double
+    /// From the photo to the confirmation.
+    var seconds: Double
+    /// The marks as placed: x then y of each, in fractions of the square in view.
+    var marks: [Double]
+    /// File of the kept square of the photo, when trial photos are on.
+    var photo: String?
+
+    var valid: Bool {
+        ([coverage, scatter, circle, lean].compactMap { $0 } + [zoom, seconds] + marks).allSatisfy { $0.isFinite }
+            && (marks.count == 4 || marks.count == 6) && seconds >= 0 && (photo.map(TrialLog.plain) ?? true)
+    }
+
+    /// The same facts as columns, for the table of a record and the table of a trial.
+    static let columns = "arch_reading,arch_cover,arch_scatter,arch_circle,arch_refusal,arch_lean_deg,arch_zoom,arch_seconds,arch_marks,arch_photo"
+    static func fields(_ look: ArchLook?) -> [String] {
+        func number(_ value: Double?) -> String {
+            value.map { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
+        }
+        return [look?.reading.rawValue ?? "", number(look?.coverage), number(look?.scatter), number(look?.circle),
+                look?.refusal ?? "", number(look?.lean), number(look?.zoom), number(look?.seconds),
+                look.map { $0.marks.map { number($0) }.joined(separator: " ") } ?? "", look?.photo ?? ""]
+    }
+}
+
+/// Arch photos marked during a field trial: one line for each, applied or not, and the square of
+/// the photo that the edge follower saw. Nothing here leaves the phone unless the person shares it.
+struct TrialLog {
+    struct Entry: Codable {
+        let time: Date
+        let target: Int
+        /// The ratio that went into a record. Nil when the photo was left without one.
+        let applied: Double?
+        let look: ArchLook
+        var build: String?
+    }
+    static let key = "trial.enabled"
+    /// Oldest entries make room beyond this many.
+    static let limit = 400
+    var folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("trial", isDirectory: true)
+    private var file: URL { folder.appendingPathComponent("arch-photos.json") }
+
+    /// A file name with nothing in it that could lead out of the folder.
+    static func plain(_ name: String) -> Bool {
+        !name.isEmpty && !name.hasPrefix(".") && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == ".") }
+    }
+    static func name(_ time: Date, target: Int) -> String {
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.timeZone = TimeZone(identifier: "UTC")
+        stamp.dateFormat = "yyyyMMdd-HHmmss-SSS"
+        return "vom-" + stamp.string(from: time) + "-" + (target < 5 ? "L" : "R") + String(target % 5 + 1) + ".png"
+    }
+
+    func load() -> [Entry] {
+        guard let data = try? Data(contentsOf: file),
+              let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
+        return entries.filter { $0.look.valid }
+    }
+
+    /// Adds one photo to the log, with the square the edge follower saw when there is one.
+    func add(_ entry: Entry, png: Data?) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let png, let name = entry.look.photo, Self.plain(name) {
+            try png.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtection])
+        }
+        var entries = load() + [entry]
+        if entries.count > Self.limit {
+            let old = entries.prefix(entries.count - Self.limit)
+            for name in old.compactMap(\.look.photo) where Self.plain(name) {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
+            entries.removeFirst(old.count)
+        }
+        try JSONEncoder().encode(entries).write(to: file, options: [.atomic, .completeFileProtection])
+    }
+
+    /// Kept squares that are still on disk, oldest first.
+    func photos(_ entries: [Entry]) -> [URL] {
+        entries.compactMap(\.look.photo).filter(Self.plain).map { folder.appendingPathComponent($0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    func clear() { try? FileManager.default.removeItem(at: folder) }
+
+    static func csv(_ entries: [Entry]) -> String {
+        func field(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+        let stamp = ISO8601DateFormatter()
+        var lines = ["time_utc,hand,finger,outcome,arch_ratio," + ArchLook.columns + ",app_build"]
+        for entry in entries {
+            var fields = [stamp.string(from: entry.time), entry.target < 5 ? "left" : "right", String(entry.target % 5)]
+            fields += [entry.applied == nil ? "left" : "applied",
+                       entry.applied.map { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""]
+            fields += ArchLook.fields(entry.look) + [entry.build ?? ""]
+            lines.append(fields.map(field).joined(separator: ","))
+        }
+        return lines.joined(separator: "\r\n")
+    }
+
+    /// Everything for one message: every record as one table, the photo log, then the kept squares.
+    func export(_ sessions: [SizingSession], to directory: URL) throws -> [URL] {
+        let entries = load()
+        var files = [URL]()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        func write(_ text: String, _ name: String) throws {
+            let file = directory.appendingPathComponent(name)
+            // The mark at the start lets a spreadsheet read the Vietnamese text.
+            try Data(("\u{FEFF}" + text).utf8).write(to: file, options: [.atomic, .completeFileProtection])
+            files.append(file)
+        }
+        if !sessions.isEmpty { try write(SizingSession.csv(sessions), "Do-mong-ho-so.csv") }
+        if !entries.isEmpty { try write(Self.csv(entries), "Do-mong-anh-vom.csv") }
+        return files + photos(entries)
+    }
+}
+
 struct SizingSession: Identifiable, Codable {
     let id: UUID
     let date: Date
@@ -55,6 +187,9 @@ struct SizingSession: Identifiable, Codable {
     // Optional fields let build 13 data decode without migration or recalculation.
     private(set) var profiles: [Int: Double]?
     private(set) var references: [Int: Double]?
+    // How each photographed curve was read, and the build that made this record.
+    private(set) var looks: [Int: ArchLook]?
+    private(set) var build: String?
 
     init(mode: SizingMode, display: PhysicalDisplay, engine: NailSizingEngine) {
         id = UUID()
@@ -65,6 +200,7 @@ struct SizingSession: Identifiable, Codable {
         chartName = engine.chart.name
         buffer = engine.chart.buffer
         tipWidths = engine.chart.widths
+        build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
     }
 
     func latest(_ slot: Int) -> Alignment? { attempts.last { $0.slot == slot } }
@@ -175,6 +311,7 @@ struct SizingSession: Identifiable, Codable {
         if width == nil {
             // The photographed curve is a ratio, so it outlives a corrected width but not a skipped nail.
             profiles?[target] = nil
+            looks?[target] = nil
             references?[target] = nil
         }
         attempts.append(Alignment(slot: slot, target: target, screen: width,
@@ -189,6 +326,7 @@ struct SizingSession: Identifiable, Codable {
         if let target {
             guard arches.indices.contains(target) else { return }
             profiles?[target] = nil
+            looks?[target] = nil
             arches[target] = arch
         } else {
             // A curve photographed on one nail outranks the general choice for the hand.
@@ -197,12 +335,18 @@ struct SizingSession: Identifiable, Codable {
         recalculate(engine)
     }
 
-    mutating func applyProfile(_ alpha: Double, target: Int, engine: NailSizingEngine) {
-        guard estimates[target] != nil, (0...0.5).contains(alpha) else { return }
+    mutating func applyProfile(_ alpha: Double, target: Int, engine: NailSizingEngine, look: ArchLook? = nil) {
+        guard estimates[target] != nil, (0...0.5).contains(alpha), look?.valid ?? true else { return }
         if profiles == nil { profiles = [:] }
         profiles?[target] = alpha
+        // The notes belong to this reading. An older photo's notes never stay with a newer ratio.
+        if looks == nil, look != nil { looks = [:] }
+        looks?[target] = look
         recalculate(engine)
     }
+
+    /// Kept squares of photos that this record points to.
+    var photos: [String] { (looks ?? [:]).sorted { $0.key < $1.key }.compactMap(\.value.photo) }
 
     /// The drawing that the photographed nails point to. A hint for the fingers without a photo.
     func photographed(_ engine: NailSizingEngine) -> Arch? {
@@ -243,12 +387,15 @@ struct SizingSession: Identifiable, Codable {
         return min(22, max(5, total / Double(looks.count)))
     }
 
-    var csv: String {
+    static let header = "session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review,one_tick_boundary,eye_mm,eye_source,arch_ratio,arch_factor,baseline_arc_mm,reference_arc_mm,error_mm,personal_pd,check,readings," + ArchLook.columns + ",app_build"
+
+    /// One line for every attempt, newest facts on the attempt that counts.
+    var lines: [String] {
         func number(_ value: Double?) -> String {
             value.map { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
         }
         func field(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        var lines = ["session,time_utc,mode,device,points,pixels,ppi,pt_per_mm,manual,ppi_revision,rules,chart,buffer_mm,attempt,slot,hand,finger,seconds,sideways,shift_mm,screen_mm,latest,arch,flat_mm,arc_mm,code,review,one_tick_boundary,eye_mm,eye_source,arch_ratio,arch_factor,baseline_arc_mm,reference_arc_mm,error_mm,personal_pd,check,readings"]
+        var lines = [String]()
         for (i,row) in attempts.enumerated() {
             let current = attempts.lastIndex { $0.slot == row.slot } == i
             let estimate = current ? estimates[row.target] : nil
@@ -265,9 +412,17 @@ struct SizingSession: Identifiable, Codable {
                        number(current ? profiles?[row.target] : nil), number(estimate?.factor),
                        number(estimate?.baselineArc), number(ref), number(error), row.eye?.customIPD.map { String($0) } ?? ""]
             fields += [row.check == true ? "true" : "", estimate == nil ? "" : String(agreeing(row.slot).count)]
+            fields += ArchLook.fields(estimate == nil ? nil : looks?[row.target]) + [build ?? ""]
             lines.append(fields.map(field).joined(separator: ","))
         }
-        return lines.joined(separator: "\r\n")
+        return lines
+    }
+
+    var csv: String { ([Self.header] + lines).joined(separator: "\r\n") }
+
+    /// Every record in one table, newest first as stored.
+    static func csv(_ sessions: [SizingSession]) -> String {
+        ([header] + sessions.flatMap(\.lines)).joined(separator: "\r\n")
     }
 
     var complete: Bool { rows.count == mode.targets.count }
@@ -278,6 +433,7 @@ struct SizingSession: Identifiable, Codable {
         (tipWidths ?? [:]).values.allSatisfy { (1...50).contains($0) } &&
         (profiles ?? [:]).allSatisfy { estimates[$0.key] != nil && (0...0.5).contains($0.value) } &&
         (references ?? [:]).allSatisfy { estimates[$0.key] != nil && (1...40).contains($0.value) } &&
+        (looks ?? [:]).allSatisfy { profiles?[$0.key] != nil && $0.value.valid } &&
         attempts.allSatisfy { mode.targets.indices.contains($0.slot) && mode.targets[$0.slot] == $0.target &&
             ($0.eye?.valid ?? true) }
     }

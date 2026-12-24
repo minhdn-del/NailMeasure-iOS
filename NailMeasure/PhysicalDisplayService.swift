@@ -138,7 +138,7 @@ struct RulerCalibration: View {
                     Button("Lưu theo thước thật") {
                         service.calibrate(span / 50, for: display.key)
                         dismiss()
-                    }.buttonStyle(MintButton()).padding(.horizontal, 20).accessibilityIdentifier("applyScale").disabled(span == 0 || display.key != service.display?.key)
+                    }.buttonStyle(StudioButton()).padding(.horizontal, 20).accessibilityIdentifier("applyScale").disabled(span == 0 || display.key != service.display?.key)
                     if display.override != nil {
                         Button("Xóa hiệu chỉnh") {
                             service.calibrate(nil, for: display.key)

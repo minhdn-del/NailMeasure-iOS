@@ -1,16 +1,5 @@
 import SwiftUI
 
-struct MintButton: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).multilineTextAlignment(.center)
-            .padding(.horizontal, 22).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(Color.nailInk).background(Paper.page, in: Capsule())
-            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.42)
-    }
-}
-
 extension SizingMode {
     var title: String {
         switch self {
@@ -33,23 +22,24 @@ private struct HomeMark: View, Animatable {
     }
     var body: some View {
         Canvas { ctx, size in
-            let mid = Double(size.width)/2, tall = Double(size.height), nail = 66.0
-            let finger = CGRect(x: mid - nail/2 - 13, y: 46, width: nail + 26, height: tall)
-            let tip = Path(roundedRect: finger, cornerRadius: 43)
+            // Drawn for a height of 150 points and scaled from there.
+            let mid = Double(size.width)/2, tall = Double(size.height), k = tall/150, nail = 66*k
+            let finger = CGRect(x: mid - nail/2 - 13*k, y: 46*k, width: nail + 26*k, height: tall)
+            let tip = Path(roundedRect: finger, cornerRadius: 43*k)
             ctx.fill(tip, with: .color(.white.opacity(0.07)))
             ctx.stroke(tip, with: .color(.white.opacity(0.16)), lineWidth: 1)
-            let plate = Path(roundedRect: CGRect(x: mid - nail/2, y: 58, width: nail, height: tall),
-                             cornerRadius: 24)
+            let plate = Path(roundedRect: CGRect(x: mid - nail/2, y: 58*k, width: nail, height: tall),
+                             cornerRadius: 24*k)
             ctx.fill(plate, with: .color(Color(red: 0.94, green: 0.52, blue: 0.57).opacity(0.55)))
             ctx.stroke(plate, with: .color(.white.opacity(0.3)), lineWidth: 1)
             for side in [-1.0, 1.0] {
                 let x = mid + side * nail/2 * spread
-                ctx.fill(Path(CGRect(x: x - 0.75, y: 30, width: 1.5, height: tall)), with: .color(.nailMint))
-                ctx.fill(Path(ellipseIn: CGRect(x: x - 3, y: 27, width: 6, height: 6)), with: .color(.nailMint))
+                ctx.fill(Path(CGRect(x: x - 0.75, y: 30*k, width: 1.5, height: tall)), with: .color(.nailMint))
+                ctx.fill(Path(ellipseIn: CGRect(x: x - 3, y: 30*k - 3, width: 6, height: 6)), with: .color(.nailMint))
             }
         }
         .overlay(alignment: .top) {
-            Text("14,2 mm").font(.footnote.weight(.semibold)).monospacedDigit()
+            Text("14,2 mm").font(.subheadline.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(.white.opacity(spread < 1.02 ? 0.9 : 0))
         }
         .clipped().accessibilityHidden(true)
@@ -77,6 +67,11 @@ struct SizerHome: View {
     @AppStorage("screen.ai.enabled") private var assisted = true
     @AppStorage("screen.ai.remember") private var remember = false
     @AppStorage("screen.ai.profile") private var profileData = Data()
+    // A field trial keeps a line and a square of every arch photo, and sends them in one go.
+    @AppStorage(TrialLog.key) private var trial = false
+    @State private var trialFiles = [URL]()
+    @State private var trialPhotos = 0
+    @State private var clearing = false
     // The newest record, so the sizes are one glance away.
     @State private var latest: SizingSession?
     @State private var spread = 1.5
@@ -87,7 +82,9 @@ struct SizerHome: View {
             GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: 14) {
-                        HomeMark(spread: spread).frame(height: min(150, max(96, proxy.size.height * 0.17)))
+                        // The drawing takes the room that is left, and the buttons stay under the thumb.
+                        Spacer(minLength: 0)
+                        HomeMark(spread: spread).frame(height: min(210, max(96, proxy.size.height * (latest == nil ? 0.24 : 0.16))))
                             .onAppear {
                                 if reduced { spread = 1 }
                                 else { withAnimation(.snappy(duration: 0.7).delay(0.25)) { spread = 1 } }
@@ -96,6 +93,12 @@ struct SizerHome: View {
                             Text("Đo trên kính").font(.title.weight(.semibold))
                             Text("Đặt ngón lên màn hình, căn hai vạch vào hai mép móng.")
                                 .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: 334)
+                        }
+                        Spacer(minLength: 0)
+                        if let latest {
+                            Button { history = true } label: { RecordCard(latest) }
+                                .buttonStyle(.plain).accessibilityIdentifier("latestRecord")
+                                .accessibilityHint("Mở sổ móng")
                         }
                         if service.engine == nil || service.catalog == nil {
                             Text("Thiếu dữ liệu thước. Cần cài lại ứng dụng.").foregroundStyle(.orange)
@@ -115,7 +118,7 @@ struct SizerHome: View {
                             }
                         } else if service.display != nil {
                             Text("Máy này cần kiểm thước trước khi đo.").foregroundStyle(.orange)
-                            Button("Kiểm tra thước") { calibrate = true }.buttonStyle(MintButton())
+                            Button("Kiểm tra thước") { calibrate = true }.buttonStyle(StudioButton())
                         } else { ProgressView() }
                         VStack(spacing: 0) {
                             if service.display?.pointsPerMM != nil, service.engine != nil {
@@ -127,15 +130,9 @@ struct SizerHome: View {
                             option("Đo bằng camera", "Cần iPhone có LiDAR", id: "cameraMenu") { camera = true }
                         }
                         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .padding(.top, 6)
-                        if let latest {
-                            Button { history = true } label: { RecordCard(latest) }
-                                .buttonStyle(.plain).accessibilityIdentifier("latestRecord")
-                                .accessibilityHint("Mở sổ móng")
-                        }
-                        Spacer(minLength: 0)
+                        .padding(.top, 2)
                         Text("Đặt máy nằm phẳng khi đo · Size chỉ để tham khảo")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.secondary).padding(.top, 2)
                     }
                     .multilineTextAlignment(.center).padding(.horizontal, 21).padding(.vertical, 10)
                     .frame(maxWidth: 460, minHeight: proxy.size.height)
@@ -143,7 +140,9 @@ struct SizerHome: View {
                 }.scrollBounceBehavior(.basedOnSize)
             }
             .background(StudioBackground())
+            // The screen names itself in its heading. The bar keeps the name for VoiceOver only.
             .navigationTitle("Đo móng").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -197,9 +196,14 @@ struct SizerHome: View {
                         } header: { Text("Gợi ý theo bàn tay · Thử nghiệm") } footer: {
                             Text("App học từ những ngón bạn đã xác nhận để mở sẵn hai vạch cho ngón sau, và hỏi lại khi một số đo khác thường. Mặc định chỉ học trong lượt đo. Bật Nhớ mẫu để lần sau mở đúng cỡ cũ của bạn. Tắt để xóa mẫu trước khi đổi người đo. App không nhìn thấy mép móng.")
                         }
+                        trialSection
                     }
                     .navigationTitle("Tùy chọn").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Xong") { options = false }.accessibilityIdentifier("doneSettings") }
+                    .onAppear(perform: gatherTrial)
+                    .confirmationDialog("Xóa ảnh vòm và nhật ký ảnh của lần thử?", isPresented: $clearing, titleVisibility: .visible) {
+                        Button("Xóa", role: .destructive) { TrialLog().clear(); gatherTrial() }
+                    } message: { Text("Hồ sơ đo vẫn được giữ.") }
                     .sheet(isPresented: $editPD) { PupilSettings(saved: $pd) }
                     .sheet(isPresented: $calibrate) { calibration }
                 }
@@ -280,6 +284,31 @@ struct SizerHome: View {
     private func open(_ run: SizingSession) {
         if haptics { UISelectionFeedbackGenerator().selectionChanged() }
         session = run
+    }
+    private var trialNote: String {
+        "Khi bật, mỗi ảnh vòm đã đặt mốc được ghi một dòng số liệu, kèm phần ảnh vuông quanh mốc. Nhật ký gồm bảng số liệu của mọi hồ sơ"
+            + (trialPhotos > 0 ? " và \(trialPhotos) ảnh vòm" : "") + ". Tất cả ở trong máy và chỉ rời máy khi bạn bấm gửi."
+    }
+    private var trialSection: some View {
+        Section {
+            Toggle("Ghi nhật ký thử", isOn: $trial).accessibilityIdentifier("trialLog")
+            if !trialFiles.isEmpty {
+                ShareLink(items: trialFiles) { Label("Gửi nhật ký thử", systemImage: "square.and.arrow.up") }
+                    .accessibilityIdentifier("trialExport")
+            }
+            if trialPhotos > 0 {
+                Button("Xóa \(trialPhotos) ảnh vòm đã giữ", role: .destructive) { clearing = true }
+                    .accessibilityIdentifier("trialClear")
+            }
+        } header: { Text("Thử thực tế") } footer: { Text(trialNote) }
+    }
+
+    /// Writes the tables of a trial where the share sheet can reach them.
+    private func gatherTrial() {
+        let log = TrialLog()
+        trialPhotos = log.photos(log.load()).count
+        let records = (try? SizingStore().load()) ?? []
+        trialFiles = (try? log.export(records, to: URL.temporaryDirectory.appendingPathComponent("nhat-ky-thu", isDirectory: true))) ?? []
     }
     private func findDraft() {
         latest = (try? SizingStore().load())?.first { !$0.mode.trial }

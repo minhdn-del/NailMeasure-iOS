@@ -9,6 +9,7 @@ struct NailMeasureApp: App {
         if CommandLine.arguments.contains("--fresh") {
             for key in ["screen.arch", "screen.thumbAcross"] { UserDefaults.standard.removeObject(forKey: key) }
             SizingDraft().clear()
+            TrialLog().clear()
         }
         #endif
     }
@@ -256,7 +257,7 @@ struct Home: View {
                     Button(camera.blocked ? "Mở Cài đặt" : "Thử lại") {
                         if camera.blocked { UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!) }
                         else { camera.open() }
-                    }.buttonStyle(.borderedProminent)
+                    }.buttonStyle(StudioButton())
                 }.padding(22).foregroundStyle(.white).background(.black.opacity(0.88),in:RoundedRectangle(cornerRadius:22))
             } else if camera.busy || (!camera.ready && !previewOnly) {
                 ProgressView(camera.busy ? "Đang đo từng móng…" : "Đang mở LiDAR…")

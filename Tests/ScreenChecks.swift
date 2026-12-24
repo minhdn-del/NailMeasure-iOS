@@ -202,8 +202,18 @@ private func secondLookChecks(_ engine: NailSizingEngine, _ display: PhysicalDis
     add(4, 9.6)
     check(s.issues(4).first == .pinky && s.complete && s.valid && s.next == nil, "pinky wider than ring")
     let lines = s.csv.components(separatedBy: "\r\n")
-    check(lines[0].hasSuffix("personal_pd,check,readings") && lines[2].hasSuffix("\"true\",\"\""), "CSV marks a check")
-    check(lines.contains { $0.contains("\"10.5000\",\"true\"") && $0.hasSuffix("\"true\",\"2\"") }, "CSV counts the readings behind a size")
+    let names = lines[0].components(separatedBy: ",")
+    func cells(_ line: String) -> [String: String] {
+        let values = String(line.dropFirst().dropLast()).components(separatedBy: "\",\"")
+        return Dictionary(uniqueKeysWithValues: zip(names, values))
+    }
+    func has(_ row: [String: String], _ wanted: [String: String]) -> Bool { wanted.allSatisfy { row[$0.key] == $0.value } }
+    func width(_ line: String) -> Int { String(line.dropFirst().dropLast()).components(separatedBy: "\",\"").count }
+    let rows: [[String: String]] = lines.dropFirst().map(cells)
+    check(lines.dropFirst().allSatisfy { width($0) == names.count }, "every CSV line has a value for every column")
+    check(Array(names.suffix(3)) == ["arch_marks", "arch_photo", "app_build"] && has(rows[1], ["check": "true", "readings": ""]), "CSV marks a check")
+    check(rows.contains { has($0, ["screen_mm": "10.5000", "latest": "true", "check": "true", "readings": "2"]) },
+          "CSV counts the readings behind a size")
 
     // The same nail looks wider on glass from a closer eye. Compare like with like.
     var near = SizingSession(mode: .right, display: display, engine: engine)
@@ -251,6 +261,94 @@ private func secondLookChecks(_ engine: NailSizingEngine, _ display: PhysicalDis
     try store.delete(second.id)
     let left = try store.load()
     check(left.map(\.id) == [s.id], "delete one record only")
+
+    // How a photographed curve was read stays with the record, and goes when the curve goes.
+    let look = ArchLook(reading: .pinned, coverage: 0.97, scatter: 0.0031, circle: 0.18, refusal: "double", lean: -6,
+                        zoom: 3.2, seconds: 14.5, marks: [0.2, 0.6, 0.8, 0.6, 0.5, 0.41], photo: "vom-20261224-101500-000-L4.png")
+    s.applyProfile(0.19, target: 3, engine: engine, look: look)
+    check(s.looks?[3] == look && s.photos == ["vom-20261224-101500-000-L4.png"] && s.valid, "a record keeps how its curve was read")
+    let noted: [[String: String]] = s.csv.components(separatedBy: "\r\n").dropFirst().map(cells).filter { $0["arch_reading"] == "pinned" }
+    let wanted = ["finger": "3", "latest": "true", "arch_refusal": "double", "arch_lean_deg": "-6.0000", "arch_circle": "0.1800",
+                  "arch_cover": "0.9700", "arch_marks": "0.2000 0.6000 0.8000 0.6000 0.5000 0.4100",
+                  "arch_photo": "vom-20261224-101500-000-L4.png"]
+    check(noted.count == 1 && has(noted[0], wanted), "CSV carries the notes on the line of the finger that counts")
+    try store.save(s)
+    check(try store.load().first?.looks?[3] == look, "notes survive the store")
+    var bad = look; bad.marks = [0.2, 0.6, 0.8]
+    s.applyProfile(0.21, target: 3, engine: engine, look: bad)
+    check(s.profiles?[3] == 0.19 && s.looks?[3] == look, "notes that make no sense change nothing")
+    for name in ["../a.png", ".hidden.png", "a/b.png", "", "ảnh.png", "a b.png"] {
+        bad = look; bad.photo = name
+        check(!bad.valid, "photo name \(name.debugDescription) is refused")
+    }
+    bad = look; bad.scatter = .nan
+    check(!bad.valid, "notes with a value that is not a number are refused")
+    s.applyProfile(0.2, target: 3, engine: engine)
+    check(s.profiles?[3] == 0.2 && s.looks?[3] == nil, "a curve applied without notes drops the old notes")
+    s.applyProfile(0.19, target: 3, engine: engine, look: look)
+    s.choose(.flat, target: 3, engine: engine)
+    check(s.profiles?[3] == nil && s.looks?[3] == nil && s.valid, "choosing a drawing drops the photo and its notes")
+    s.applyProfile(0.19, target: 3, engine: engine, look: look)
+    add(3, nil)
+    check(s.looks?[3] == nil && s.valid, "a skipped finger drops its notes")
+
+    // Records written before the notes existed still open, and every record fits one table.
+    let plain = try JSONSerialization.jsonObject(with: JSONEncoder().encode(second)) as? [String: Any] ?? [:]
+    var older = plain
+    older["looks"] = nil; older["build"] = nil
+    let reopened = try JSONDecoder().decode(SizingSession.self, from: JSONSerialization.data(withJSONObject: older))
+    check(reopened.valid && reopened.looks == nil && reopened.build == nil && reopened.csv == second.csv, "a record from an older build opens as it was")
+    let table = SizingSession.csv([second, s]).components(separatedBy: "\r\n")
+    let headings = table.filter { $0 == SizingSession.header }.count
+    check(table[0] == SizingSession.header && table.count == 1 + second.lines.count + s.lines.count && headings == 1,
+          "several records share one table and one heading")
+
+    // The log of a field trial: every marked photo, applied or not, and the square that was looked at.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let log = TrialLog(folder: folder)
+    check(log.load().isEmpty && log.photos([]).isEmpty, "no trial at first")
+    let moment = Date(timeIntervalSince1970: 1_798_107_300.25)
+    check(TrialLog.name(moment, target: 3) == "vom-20261224-101500-250-L4.png" && TrialLog.name(moment, target: 9).hasSuffix("-R5.png"),
+          "a kept square is named by its time and finger")
+    var kept = look; kept.photo = TrialLog.name(moment, target: 3)
+    try log.add(TrialLog.Entry(time: moment, target: 3, applied: 0.19, look: kept, build: "29"), png: Data([1, 2, 3]))
+    var refused = look; refused.reading = .traced; refused.photo = nil; refused.coverage = nil; refused.scatter = nil
+    try log.add(TrialLog.Entry(time: moment.addingTimeInterval(60), target: 8, applied: nil, look: refused, build: "29"), png: nil)
+    let entries = log.load()
+    check(entries.count == 2 && entries[0].look == kept && entries[1].applied == nil, "a trial keeps applied photos and those left behind")
+    let squares: [String] = log.photos(entries).map(\.lastPathComponent)
+    let bytes: Data? = log.photos(entries).first.flatMap { try? Data(contentsOf: $0) }
+    check(squares == ["vom-20261224-101500-250-L4.png"] && bytes == Data([1, 2, 3]), "the square is kept byte for byte")
+    let trial = TrialLog.csv(entries).components(separatedBy: "\r\n")
+    let columns = trial[0].components(separatedBy: ",").count
+    check(trial.count == 3 && trial[0].hasPrefix("time_utc,hand,finger,outcome,arch_ratio,arch_reading") && trial[0].hasSuffix("arch_photo,app_build"),
+          "the trial table has its own heading")
+    check(trial[1].contains("\"left\",\"3\",\"applied\",\"0.1900\",\"pinned\"") && trial[2].contains("\"right\",\"3\",\"left\",\"\",\"traced\""),
+          "the trial table says which photos were applied and which were left")
+    check(trial.dropFirst().allSatisfy { width($0) == columns }, "every line of the trial table has a value for every column")
+    let out = folder.appendingPathComponent("out", isDirectory: true)
+    let files = try log.export([second, s], to: out)
+    let sent: [String] = files.map(\.lastPathComponent)
+    check(sent == ["Do-mong-ho-so.csv", "Do-mong-anh-vom.csv", "vom-20261224-101500-250-L4.png"], "one set of files for one message")
+    let written = try Data(contentsOf: files[0])
+    check(written == Data([0xEF, 0xBB, 0xBF]) + Data(SizingSession.csv([second, s]).utf8), "the records table starts with the mark a spreadsheet needs")
+    let bare: [String] = try log.export([], to: out).map(\.lastPathComponent)
+    check(bare == ["Do-mong-anh-vom.csv", "vom-20261224-101500-250-L4.png"], "no records, no empty table")
+    var sneaky = look; sneaky.photo = "../outside.png"
+    try log.add(TrialLog.Entry(time: moment, target: 1, applied: nil, look: sneaky, build: nil), png: Data([9]))
+    let escaped = FileManager.default.fileExists(atPath: folder.deletingLastPathComponent().appendingPathComponent("outside.png").path)
+    check(log.load().count == 2 && !escaped, "a name that leads out of the folder is never written or read back")
+    for n in 0..<(TrialLog.limit + 3) {
+        var next = look; next.photo = TrialLog.name(moment.addingTimeInterval(Double(100 + n)), target: 2)
+        try log.add(TrialLog.Entry(time: moment.addingTimeInterval(Double(100 + n)), target: 2, applied: nil, look: next, build: nil), png: Data([7]))
+    }
+    let capped = log.load()
+    let first = FileManager.default.fileExists(atPath: folder.appendingPathComponent("vom-20261224-101500-250-L4.png").path)
+    check(capped.count == TrialLog.limit && !first && log.photos(capped).count == TrialLog.limit, "the oldest entries and their squares make room")
+    log.clear()
+    check(log.load().isEmpty && !FileManager.default.fileExists(atPath: folder.path), "clearing a trial leaves nothing behind")
+    check(try store.load().map(\.id) == [s.id], "clearing a trial leaves the records alone")
 }
 
 private func personalFitChecks(_ engine: NailSizingEngine, _ display: PhysicalDisplay, _ zoom: PhysicalDisplay) throws {

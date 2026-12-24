@@ -83,8 +83,7 @@ struct ScanRun: View {
                         Image(systemName:"internaldrive").font(.largeTitle)
                         Text("Chưa lưu được số đo").font(.title2.bold())
                         Text(log.message ?? "Hãy kiểm tra dung lượng iPhone.").foregroundStyle(.secondary)
-                        Button("Thử lưu lại",action:persist).buttonStyle(.borderedProminent)
-                            .foregroundStyle(.black).controlSize(.large)
+                        Button("Thử lưu lại",action:persist).buttonStyle(StudioButton())
                         Button("Quét lại") { savingFailed = false; scan = NailScan(target:target) }.frame(minHeight:44)
                         Button("Đóng",action:close).frame(minHeight:44)
                     }.multilineTextAlignment(.center).padding(24)
@@ -219,7 +218,7 @@ struct ScanRun: View {
                     } else {
                         restart()
                     }
-                }.buttonStyle(.borderedProminent).foregroundStyle(.black).controlSize(.large)
+                }.buttonStyle(StudioButton())
                 Button("Về menu camera",action:close).frame(minHeight:44)
             }.multilineTextAlignment(.center).padding(26).padding(.top,60)
         }.frame(maxWidth:.infinity).background(Color.nailInk.ignoresSafeArea())

@@ -6,8 +6,10 @@ import CoreMotion
 /// How far the phone leans from upright while its back camera looks along a finger.
 @MainActor
 final class PhoneLevel: ObservableObject {
-    // Whole degrees. Unknown on a device without motion sensors and in the Simulator.
-    @Published private(set) var lean: Double?
+    // Whole degrees, above zero when the lens looks down. Unknown on a device without motion
+    // sensors and in the Simulator.
+    @Published private(set) var pitch: Double?
+    var lean: Double? { pitch.map(abs) }
     private let motion = CMMotionManager()
 
     func start() {
@@ -17,21 +19,22 @@ final class PhoneLevel: ObservableObject {
             let z = sample?.gravity.z
             Task { @MainActor [weak self] in
                 guard let self, self.motion.isDeviceMotionActive, let z else { return }
-                let now = ArchProfile.lean(gravity: z).rounded()
-                if self.lean != now { self.lean = now }
+                let now = ArchProfile.pitch(gravity: z).rounded()
+                if self.pitch != now { self.pitch = now }
             }
         }
     }
 
     func stop() {
         motion.stopDeviceMotionUpdates()
-        lean = nil
+        pitch = nil
     }
 }
 
 struct NailPhotoCamera: View {
     let target: Int
-    let finish: (UIImage?) -> Void
+    /// The photo, and how far the lens looked down (+) or up (-) when it was taken.
+    let finish: (UIImage?, Double?) -> Void
     @StateObject private var camera = Camera(arch:true)
     @StateObject private var tilt = PhoneLevel()
     @StateObject private var audio = ScanVoice()
@@ -58,8 +61,9 @@ struct NailPhotoCamera: View {
         return leaning ? "Dựng máy thẳng đứng" : hint
     }
     private var detail: String {
-        if leaning, let lean = tilt.lean {
-            return "Đang nghiêng \(Int(lean))°"
+        if leaning, let pitch = tilt.pitch {
+            // Which way to bring it back is half the correction.
+            return (pitch > 0 ? "Ống kính đang chúi xuống " : "Ống kính đang ngửa lên ") + "\(Int(abs(pitch)))°"
         }
         return "Hạ máy đến khi không còn thấy mặt móng"
     }
@@ -80,7 +84,7 @@ struct NailPhotoCamera: View {
             if let issue = camera.error {
                 VStack {
                     Text(issue)
-                    Button("Thử lại") { camera.open() }.buttonStyle(.borderedProminent)
+                    Button("Thử lại") { camera.open() }.buttonStyle(StudioButton())
                 }.padding().background(.black.opacity(0.8))
             } else if !camera.ready || camera.busy { ProgressView().tint(.white) }
         }
@@ -119,7 +123,7 @@ struct NailPhotoCamera: View {
             ScrollView {
                 VStack(spacing:12) {
                     HStack(spacing:8) {
-                        Button { finish(nil) } label: { RoundGlyph(name:"xmark") }
+                        Button { finish(nil,nil) } label: { RoundGlyph(name:"xmark") }
                             .buttonStyle(.plain).accessibilityLabel("Đóng")
                         FingerBanner(target:target,note:"Chụp vòm móng").frame(maxWidth:.infinity)
                         // The same switch, in the same place, as on the scanner.
@@ -163,7 +167,7 @@ struct NailPhotoCamera: View {
         .onChange(of:tilt.lean) { _,lean in leaning = ArchProfile.leaning(lean,was:leaning) }
         .onChange(of:leaning) { _,_ in hold = CaptureHold(); fraction = 0 }
         .onChange(of:automatic) { _,_ in hold = CaptureHold(); fraction = 0 }
-        .onChange(of:camera.archImage) { _,image in if let image { finish(image) } }
+        .onChange(of:camera.archImage) { _,image in if let image { finish(image,tilt.pitch) } }
         .task(id:camera.archFrame?.time) {
             guard canShoot, let frame = camera.archFrame else { return }
             let fresh = ProcessInfo.processInfo.systemUptime-frame.time < 0.5
@@ -223,7 +227,8 @@ struct CurvatureScanScreen: View {
     // Part of a pass over several fingers: where this one stands, and how to go on to the next.
     var step: (number: Int, count: Int)?
     var next: (() -> Void)?
-    let apply: (Double) -> Void
+    /// The ratio, and how it was read from a photo. The practice picture has no such notes.
+    let apply: (Double, ArchLook?) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var type
@@ -252,13 +257,21 @@ struct CurvatureScanScreen: View {
     @State private var cutFailed = false
     @State private var trace: ArchTrace?
     @State private var refusal: ArchTrace.Issue?
-    // The person places the third mark and the circle through all three is used, as on the practice picture.
+    // The person places the third mark. The edge through all three is followed, and where none
+    // shows the circle through them is used, as on the practice picture.
     @State private var manual = false
+    @State private var pinned: ArchTrace?
+    // Notes for the record and for a field trial: when this photo arrived, and how the lens stood.
+    @State private var began = ProcessInfo.processInfo.systemUptime
+    @State private var captureLean: Double?
+    @State private var noted = false
+    @AppStorage(TrialLog.key) private var trial = false
 
     /// On a photo the edge is followed between two marks. The third mark is the way out when that fails.
     private var traced: Bool { photo != nil && !manual }
     private var wanted: Int { traced ? 2 : 3 }
-    private var alpha: Double? { traced ? trace?.alpha : (try? ArchProfile.ratio(points)) }
+    private var circle: Double? { try? ArchProfile.ratio(points) }
+    private var alpha: Double? { traced ? trace?.alpha : (pinned?.alpha ?? circle) }
     private var level: Double? { alpha.flatMap { engine?.level(alpha: $0, finger: target % 5) } }
     private var unusual: Bool { alpha.map { engine?.unusual(alpha: $0, finger: target % 5) ?? false } ?? false }
     private var doubtful: Bool {
@@ -285,10 +298,13 @@ struct CurvatureScanScreen: View {
         }
         .background(StudioBackground())
         .fullScreenCover(isPresented: $camera) {
-            NailPhotoCamera(target: target) { image in
+            NailPhotoCamera(target: target) { image, lean in
                 camera = false
                 // Framed as it was in the viewfinder, so the marks can go on at once.
-                if let image { photo = image; zoom = 1/Camera.archFraction; marking = true }
+                if let image {
+                    leave()
+                    photo = image; captureLean = lean; zoom = 1/Camera.archFraction; marking = true
+                }
             }
         }
         .task(id: selection) {
@@ -300,7 +316,7 @@ struct CurvatureScanScreen: View {
                 message = "Không đọc được ảnh. Hãy chọn ảnh khác."
                 return
             }
-            if !Task.isCancelled { photo = image }
+            if !Task.isCancelled { leave(); captureLean = nil; photo = image }
         }
         .onAppear {
             // After the first finger the pose is known, so the camera opens at once.
@@ -309,7 +325,11 @@ struct CurvatureScanScreen: View {
         .onChange(of: points) { _, _ in follow() }
         .onChange(of: manual) { _, _ in follow() }
         .onChange(of: marking) { _, _ in cut = nil; framing += 1; follow() }
-        .onChange(of: photo) { _, _ in cut = nil; manual = false; framing += 1; follow() }
+        .onChange(of: photo) { _, _ in
+            cut = nil; manual = false; noted = false; began = ProcessInfo.processInfo.systemUptime
+            framing += 1; follow()
+        }
+        .onDisappear { leave() }
         .task(id: framing) {
             // A full capture takes a moment to scale down. It is done here, away from the touch
             // that places the second mark.
@@ -386,8 +406,8 @@ struct CurvatureScanScreen: View {
             }
             if loading { ProgressView() }
             if let message { Text(message).foregroundStyle(.yellow) }
-            Text("Chỉ lưu tỉ lệ vòm, không lưu ảnh.")
-                .font(.footnote).foregroundStyle(.secondary)
+            Text(trial ? "Đang ghi nhật ký thử: phần ảnh quanh mốc được giữ trong máy." : "Chỉ lưu tỉ lệ vòm, không lưu ảnh.")
+                .font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("archPrivacy")
         }.multilineTextAlignment(.center).disabled(loading)
     }
 
@@ -454,7 +474,7 @@ struct CurvatureScanScreen: View {
             imageLayer(side: side)
             if marking {
                 ProfileOverlay(points: $points, selected: $selected, side: side, limit: wanted,
-                               outline: traced ? trace?.outline ?? [] : [])
+                               outline: (traced ? trace : pinned)?.outline ?? [])
                 if let point = points.indices.contains(selected) ? points[selected] : points.last {
                     loupe(point, side: side)
                 }
@@ -535,7 +555,7 @@ struct CurvatureScanScreen: View {
         }
         if photo != nil, points.count >= 2 {
             // The way out when the line misses the edge, and the way back.
-            Button(manual ? "Để máy dò lại mép móng" : "Đường xanh lệch? Tự đặt mốc 3") { takeOver(!manual) }
+            Button(manual ? "Để máy dò lại mép móng" : (trace == nil ? "Tự đặt mốc 3" : "Đường xanh lệch? Tự đặt mốc 3")) { takeOver(!manual) }
                 .font(.footnote.weight(.semibold)).frame(minHeight: 44).accessibilityIdentifier("profileMode")
         }
     }
@@ -588,21 +608,60 @@ struct CurvatureScanScreen: View {
             return
         }
         if haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-        apply(alpha)
+        apply(alpha, note(applied: alpha))
         if let next { next() } else { dismiss() }
     }
 
+    /// How the curve in view was read, for the record. Nil for the practice picture and before two marks.
+    private func look() -> ArchLook? {
+        guard photo != nil, points.count >= 2 else { return nil }
+        let line = traced ? trace : pinned
+        return ArchLook(reading: traced ? .traced : (pinned != nil ? .pinned : .circle),
+                        coverage: line?.coverage, scatter: line?.scatter, circle: circle,
+                        refusal: refusal.map { String(describing: $0) }, lean: captureLean, zoom: zoom,
+                        seconds: ProcessInfo.processInfo.systemUptime - began,
+                        marks: points.flatMap { [Double($0.x), Double($0.y)] }, photo: nil)
+    }
+
+    /// Writes this photo into the trial log, once, with the square the edge follower saw.
+    @discardableResult private func note(applied: Double?) -> ArchLook? {
+        guard var look = look() else { return nil }
+        guard trial, !noted else { return look }
+        noted = true
+        let time = Date()
+        let png = cut.flatMap(Self.png)
+        if png != nil { look.photo = TrialLog.name(time, target: target) }
+        let entry = TrialLog.Entry(time: time, target: target, applied: applied, look: look,
+                                   build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
+        // A full disk costs the trial one line, never the measurement.
+        do { try TrialLog().add(entry, png: png) } catch { look.photo = nil }
+        return look
+    }
+
+    /// A marked photo that is replaced or walked away from still tells a trial why.
+    private func leave() { note(applied: nil) }
+
     private var hint: String {
         if doubtful { return "Khác xa cả ba hình vòm · Xem lại \(traced ? "hai" : "ba") mốc hoặc bấm lần nữa" }
-        return traced ? "Máy dò theo mép móng · Đường xanh phải trùng mép trước của móng, lệch thì kéo mốc 1, 2"
+        if traced { return "Đường xanh phải trùng mép trước của móng · Lệch thì kéo mốc 1, 2" }
+        return pinned != nil ? "Đường xanh bám mép qua mốc 3 · Lệch thì kéo mốc 3 dọc theo mép"
             : "Kéo từng mốc đến khi đường xanh trùng mép trên của móng"
     }
 
-    /// Finds the upper edge between the first two marks on the part of the photo in view.
+    /// Finds the upper edge between the first two marks on the part of the photo in view. With a
+    /// third mark, finds the edge that passes through it.
     private func follow() {
+        pinned = nil
+        if manual, marking, points.count == 3, let cut, let circle,
+           let line = try? ArchTrace.follow(cut, left: points[0], right: points[1], through: points[2]),
+           let round = NailSizingEngine.curvatureFactor(height: circle, chord: 1),
+           abs(line.factor/round - 1) <= Self.kinship {
+            pinned = line
+        }
         guard traced, marking, points.count >= 2, photo != nil else {
             trace = nil
-            refusal = nil
+            // Why two marks were not enough stays known while the third is placed.
+            if !manual || !marking || photo == nil { refusal = nil }
             return
         }
         guard let cut else {
@@ -623,16 +682,36 @@ struct CurvatureScanScreen: View {
     private func takeOver(_ own: Bool) {
         doubt = nil
         if own, points.count == 2 {
-            // The third mark starts on the traced edge, or a fifth of the chord above its middle.
-            let a = points[0], b = points[1]
-            let start = trace?.peak ?? CGPoint(x: (a.x+b.x)/2 + (b.y-a.y)*0.2, y: (a.y+b.y)/2 - (b.x-a.x)*0.2)
-            points.append(CGPoint(x: min(1,max(0,start.x)), y: min(1,max(0,start.y))))
+            // With two edges in the photo only the person can say which one is meant, so the third
+            // mark is theirs to place. Otherwise it starts on the traced edge, or a fifth of the
+            // chord above its middle.
+            if refusal != .double {
+                let a = points[0], b = points[1]
+                let start = trace?.peak ?? CGPoint(x: (a.x+b.x)/2 + (b.y-a.y)*0.2, y: (a.y+b.y)/2 - (b.x-a.x)*0.2)
+                points.append(CGPoint(x: min(1,max(0,start.x)), y: min(1,max(0,start.y))))
+            }
             selected = 2
         } else if !own {
             if points.count > 2 { points.removeLast(points.count-2) }
             selected = min(selected,1)
         }
         manual = own
+    }
+
+    /// An edge through three marks and the circle through the same marks are two readings of one
+    /// nail. Further apart than this in length, the followed line has left the nail, and the
+    /// circle answers. The person has no other way to overrule a line, so the bound is tight.
+    static let kinship = 0.04
+
+    /// The kept square as a picture file, pixel for pixel what the edge follower saw.
+    nonisolated private static func png(_ cut: ArchTrace.Pixels) -> Data? {
+        guard cut.valid, let provider = CGDataProvider(data: Data(cut.bytes) as CFData),
+              let image = CGImage(width: cut.side, height: cut.side, bitsPerComponent: 8, bitsPerPixel: 32,
+                                  bytesPerRow: cut.side*4, space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        else { return nil }
+        return UIImage(cgImage: image).pngData()
     }
 
     /// The square of the photo that the viewport shows, as plain colour values for the edge follower.
@@ -705,8 +784,10 @@ struct CurvatureScanScreen: View {
             return refusal?.rawValue ?? (cut == nil ? "Đang dò mép móng…" : "Kiểm tra lại hai mốc.")
         }
         if points.count < 3 {
-            return ["Chạm mép trái, chỗ móng gặp da.", "Chạm mép phải, chỗ móng gặp da.",
-                    "Chạm mép trên của móng, gần chính giữa."][points.count]
+            // When the face of the nail shows, its front edge is the lower of the two lines.
+            let third = refusal == .double ? "Chạm mép trước của móng, là đường nằm dưới, gần chính giữa."
+                : "Chạm mép trên của móng, gần chính giữa."
+            return ["Chạm mép trái, chỗ móng gặp da.", "Chạm mép phải, chỗ móng gặp da.", third][points.count]
         }
         do { _ = try ArchProfile.ratio(points) }
         catch let issue as ArchProfile.Issue { return issue.rawValue }
@@ -729,6 +810,7 @@ struct CurvatureScanScreen: View {
     }
 
     private func reset() {
+        leave()
         photo = nil
         demo = false
         selection = nil
@@ -919,7 +1001,7 @@ struct ArchRun: View {
     let targets: [Int]
     let flats: [Int: Double]
     var engine: NailSizingEngine?
-    let apply: (Int, Double) -> Void
+    let apply: (Int, Double, ArchLook?) -> Void
     @State private var index = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -927,7 +1009,7 @@ struct ArchRun: View {
     var body: some View {
         if let target = targets.indices.contains(index) ? targets[index] : targets.last {
             CurvatureScanScreen(target: target, flat: flats[target] ?? 0, engine: engine,
-                                step: (index+1,targets.count), next: advance) { apply(target,$0) }
+                                step: (index+1,targets.count), next: advance) { apply(target,$0,$1) }
                 .id(target)
                 .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
         } else {
