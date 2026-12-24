@@ -8,7 +8,7 @@
 
 **Tiếp nhận phát triển** · [Bắt đầu với Claude](CLAUDE.md) · [Bản đồ mã nguồn và việc còn mở](docs/0.11.0-23/BAN-GIAO.md) · [Kiểm chứng trên iPhone](docs/0.11.0-23/THU-IPHONE.md) · [CI và IPA](docs/0.11.0-23/CI-IPA.md)
 
-**[0.15.1 (28) · Bộ dò mép không còn bám nhầm mép bàn, bóng đổ và viền sau của móng](docs/0.15.1-28/RELEASE.md)** · Bản đang làm ở dạng mã nguồn, chưa có IPA, CI chưa có kết quả. Sửa bốn lỗi và ba tình huống cho số sai mà lượt soát độc lập tìm thấy ở bản 27. Chưa thử trên iPhone thật.
+**[0.15.1 (28) · Bộ dò mép không còn bám nhầm mép bàn, bóng đổ và viền sau của móng](docs/0.15.1-28/RELEASE.md)** · Đã dựng trên CI, có IPA chưa ký. Sửa bốn lỗi và ba tình huống cho số sai mà lượt soát độc lập tìm thấy ở bản 27. Chưa thử trên iPhone thật.
 
 **[0.15.0 (27) · Đo kết hợp, máy tự dò mép vòm trên ảnh](docs/0.15.0-27/RELEASE.md)** · Đã dựng trên CI, có IPA chưa ký. Có lỗi đã biết, xem ghi chú bản 27. Trang chủ có thêm **Đo kết hợp**: đo bề ngang trên kính rồi chụp vòm từng móng nối tiếp, dùng được trên mọi iPhone chạy iOS 17. Trên ảnh chỉ cần chạm hai mép móng, máy tự dò mép trên. Phần dò mép mới được kiểm trên ảnh vẽ. Chưa thử trên iPhone thật.
 
@@ -77,7 +77,7 @@ Các lựa chọn trong **Đo bằng camera** cần iPhone có LiDAR phía sau. 
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.15.0-27.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.15.0 (27)** được bàn giao riêng và là bản cài được mới nhất. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.15.1-28.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.15.1 (28)** được bàn giao riêng và là bản cài được mới nhất. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.

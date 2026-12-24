@@ -2,7 +2,7 @@
 
 ## 0.15.1 · Bản 28 · Bộ dò mép không còn bám nhầm mép bàn, bóng đổ và viền sau của móng
 
-**Trạng thái** · Bản đang làm, ở dạng mã nguồn tại `24269e9`. 839 kiểm tra thuật toán đạt khi chạy tại chỗ. Lúc viết ghi chú này, Measurement checks và Simulator full trên CI đang chạy và **chưa có kết quả**. Chưa dựng IPA. Chưa thử trên iPhone thật. Bản cài được mới nhất vẫn là 0.15.0 (27).
+**Trạng thái** · Đã dựng trên CI bằng Xcode 26.6 và có IPA chưa ký. Measurement checks và Simulator full đạt tại `24269e9`. Gói iPhone dựng từ `e1310f3`, chỉ khác `24269e9` ở tệp ghi chú (`CHANGELOG.md`, `README.md`, `docs/`). Chưa thử trên iPhone thật. Bộ dò mép mới được kiểm trên ảnh vẽ, chưa có ảnh móng thật.
 
 **Vì sao có bản này** · Sau khi bản 27 có IPA, phần mới được soát mã độc lập và thử trên các ảnh vẽ khó hơn. Kết quả: bốn lỗi thật và ba tình huống mà bộ dò mép cho số sai mà không báo. Bản 28 sửa tất cả những gì sửa được tại chỗ, và ghi rõ phần còn lại.
 
@@ -10,6 +10,12 @@
 
 - Khi chụp, **hạ ống kính ngang đầu ngón hoặc thấp hơn một chút**, đến khi không còn thấy mặt móng. Nhìn từ dưới lên một chút vẫn đúng. Nhìn chếch xuống thì sai.
 - App có thêm lời từ chối **Ảnh có hai đường mép**. Nghĩa là ảnh thấy cả mặt móng. Chụp lại thấp hơn, hoặc bấm **Đường xanh lệch? Tự đặt mốc 3** và đặt mốc 3 lên mép trước của móng.
+
+| Mép bàn phía sau ngón | Ảnh thấy mặt móng |
+|---|---|
+| ![Đường xanh bám mép móng, không bám mép bàn](docs/0.15.1-28/sizer-trace.png) | ![App từ chối ảnh có hai đường mép](docs/0.15.1-28/sizer-double.png) |
+
+*Ảnh Simulator của bản 28. Đầu ngón là hình vẽ dùng cho bài thử, không phải ảnh móng thật.*
 
 ### So với 0.15.0 (27)
 
@@ -50,9 +56,9 @@ Mặt móng lộ rất sớm. Móng dài bằng bề ngang thì chỉ cần nhì
 |---|---|
 | Thuật toán Swift, chạy bằng Swift 6.2 trên Linux, ngoài CI | 839 kiểm tra đạt. Bản 27 có 778 |
 | Soát mã độc lập phần mới của bản 27 | 4 lỗi, 5 rủi ro trên ảnh thật, 5 điểm nhỏ. Đã sửa 4 lỗi, 3 rủi ro và 3 điểm nhỏ. Phần còn lại nằm ở mục Giới hạn |
-| Measurement checks trên CI, gồm kiểm kiểu bằng SDK iPhone | [Đang chạy](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51442636044) tại `24269e9`, chưa có kết quả |
-| Simulator full | [Đang chạy](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51442641268) tại `24269e9`, chưa có kết quả. Có ba bước thử mới: vòm 0,19 với mép bàn phía sau, ảnh thấy mặt móng bị từ chối, và lượt chụp không mở lại sau **Đo lại** |
-| Gói iPhone | Chưa dựng |
+| Measurement checks trên CI, gồm kiểm kiểu bằng SDK iPhone | [Đạt](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51442636044) tại `24269e9` |
+| Simulator full | [Đạt](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51442641268) tại `24269e9`: 10 bài thao tác giao diện và bước đo khoảng cách hai vạch trên ảnh. Ba bước thử mới đều đạt: vòm đọc 0,19 khi có mép bàn phía sau, ảnh thấy mặt móng bị từ chối với lời **Ảnh có hai đường mép**, và lượt chụp không mở lại sau **Đo lại** |
+| Gói iPhone | [Đạt](https://github.com/moc-sinh/NailMeasure-iOS/actions/runs/51479280704) tại `e1310f3`. `NailMeasure-0.15.1-28.ipa`, 12.604.237 byte, ARM64, iOS 17+, chưa ký, SHA-256 `dd71f79dafa1e8eb2e6cef7b2abe2607aec290362a7dd65c70e199aaf0971e44` |
 | iPhone thật | **Chưa thử** |
 
 ### Thử nhanh trên iPhone
