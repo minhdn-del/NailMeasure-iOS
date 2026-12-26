@@ -30,7 +30,9 @@ struct FingerBanner: View {
             VStack(alignment:.leading,spacing:4) {
                 Text(NailTarget.all[target].title).font(.system(.title3,weight:.semibold))
                     .fixedSize(horizontal:false,vertical:true)
-                Text(note).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).monospacedDigit()
+                if !note.isEmpty {
+                    Text(note).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).monospacedDigit()
+                }
             }.multilineTextAlignment(.leading)
         }.accessibilityElement(children:.combine).accessibilityAddTraits(.isHeader)
     }

@@ -162,18 +162,28 @@ struct ScanPreviewTest: View {
             scan.ingest(.issue(.sparse),at:1)
             return scan
         }
-        for i in 0..<(step == 0 ? 0 : (step == 1 ? 2 : 4)) {
+        for i in 0..<(step == 1 ? 2 : (step == 2 || step == 3 ? 4 : 0)) {
             let sample = NailSample(target:scan.target,reading:r,center:marks.center,
                                     tilt:NailTilt(roll:0,pitch:0),verified:step != 3,marks:marks)
             scan.ingest(.sample(sample),at:Double(i)*0.16)
         }
-        precondition((scan.result != nil) == (step >= 2))
+        precondition((scan.result != nil) == (step == 2 || step == 3))
         precondition(scan.needsConfirmation == (step == 3))
         return scan
     }
+    // One card for each step: the search with its arrow, the hold, trouble on the hold, the distance.
+    private var coach: ScanCoach {
+        switch step {
+        case 0: return ScanCoach(step:.aim,cue:.left)
+        case 4: return ScanCoach(step:.hold,cue:.noDepth)
+        case 5: return ScanCoach(step:.distance,cue:.farther)
+        default: return ScanCoach(step:.hold,cue:.steady)
+        }
+    }
     var body: some View {
         let scan = simulation
-        ScanScreen(scan:scan,position:"2 / 10",hint:scan.hint,cm:step == 4 ? nil : 25,
+        ScanScreen(scan:scan,position:"2 / 10",coach:coach,cm:step == 4 ? nil : (step == 5 ? 15 : 25),
+                   manual:step == 4,fraction:scan.result == nil ? coach.step.field : NailScan.previewFraction,
                    saved:step == 2,next:NailTarget.all[2],voice:.constant(true),
                    close:{},skip:{},help:{},capture:{},confirm:{},retry:{}) {
             GeometryReader { proxy in

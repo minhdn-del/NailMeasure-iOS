@@ -178,6 +178,7 @@ struct Editor: View {
     @State private var zoom = 1.0
     @State private var dragging: Int?
     @State private var failure = false
+    @State private var details = false
     @FocusState private var keyboard: Bool
     let titles = ["Mép trái","Mép phải","Đầu","Gốc"]
 
@@ -278,6 +279,15 @@ struct Editor: View {
                          depth:r.source.rawValue)
         if onSave(item,marks) { dismiss() } else { failure = true }
     }
+    private var rulerFields: some View {
+        HStack {
+            TextField("Ngang (mm)",text:$refW).accessibilityLabel("Ngang theo thước")
+            TextField("Dài (mm)",text:$refL).accessibilityLabel("Dài theo thước")
+        }.textFieldStyle(.roundedBorder).keyboardType(.decimalPad).focused($keyboard)
+    }
+    private func source(_ r: Reading) -> String {
+        "LiDAR · \(r.samples) điểm · cách \(mm(r.distance/10)) cm\(r.filtered ? " · đã lọc" : "")\(r.source == .nearby ? " · lấy ở da sát móng" : "")"
+    }
     private func readingLabel(_ title: String,_ v: Double,_ ref: String) -> some View {
         VStack(alignment:.leading,spacing:3) {
             Text(title).font(.caption)
@@ -299,7 +309,7 @@ struct Editor: View {
                             .font(.headline)
                     }
                     if fixedDigit {
-                        Text("Kiểm tra đúng ngón và cả bốn mốc trước khi lưu.").font(.subheadline)
+                        Text("Kéo bốn chấm về đúng mép móng rồi lưu.").font(.subheadline)
                     } else {
                         Picker("Chọn ngón",selection:$finger) {
                             Text("Chọn").tag(-1)
@@ -325,18 +335,34 @@ struct Editor: View {
                             readingLabel("Ngang thẳng",r.width,refW)
                             readingLabel("Dài",r.length,refL)
                         }
-                        Text("LiDAR · \(r.samples) điểm · cách \(mm(r.distance/10)) cm\(r.filtered ? " · đã lọc" : "")\(r.source == .nearby ? " · lấy ở da sát móng" : "")")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        if fixedDigit {
+                            Button("Lưu số đo",action:save).buttonStyle(StudioButton())
+                                .disabled(finger < 0 || invalidRef).accessibilityIdentifier("saveScanPhoto")
+                        } else {
+                            Text(source(r)).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
-                    Divider()
-                    Text("Đối chiếu với thước (tùy chọn)").font(.subheadline.bold())
-                    HStack {
-                        TextField("Ngang (mm)",text:$refW).accessibilityLabel("Ngang theo thước")
-                        TextField("Dài (mm)",text:$refL).accessibilityLabel("Dài theo thước")
-                    }.textFieldStyle(.roundedBorder).keyboardType(.decimalPad).focused($keyboard)
+                    if fixedDigit {
+                        // Someone sizing their own nails needs the picture and two numbers.
+                        // Where the scale came from and the ruler check are for testing the app.
+                        DisclosureGroup("Chi tiết và đối chiếu với thước",isExpanded:$details) {
+                            VStack(alignment:.leading,spacing:10) {
+                                if let r = result { Text(source(r)).font(.footnote).foregroundStyle(.secondary) }
+                                rulerFields
+                                Text("Ngang đo ở chỗ rộng nhất. Dài đo từ đầu đến gốc lộ ra.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }.padding(.top,8)
+                        }.font(.subheadline)
+                    } else {
+                        Divider()
+                        Text("Đối chiếu với thước (tùy chọn)").font(.subheadline.bold())
+                        rulerFields
+                    }
                     if invalidRef { Text("Nhập số dương dưới 100 mm.").foregroundStyle(.red) }
                     if finger < 0 { Text("Chọn ngón ở phía trên để lưu.").font(.subheadline).foregroundStyle(.orange) }
-                    Text("Kéo vòng tròn hoặc chọn tên mốc rồi chạm vào mép thật. Ngang đo ở chỗ rộng nhất. Dài đo từ đầu đến gốc lộ ra.").font(.footnote).foregroundStyle(.secondary)
+                    if !fixedDigit {
+                        Text("Kéo vòng tròn hoặc chọn tên mốc rồi chạm vào mép thật. Ngang đo ở chỗ rộng nhất. Dài đo từ đầu đến gốc lộ ra.").font(.footnote).foregroundStyle(.secondary)
+                    }
                     if failure { Text("Không thể lưu. Kiểm tra dung lượng máy.").foregroundStyle(.red) }
                 }.padding()
             }

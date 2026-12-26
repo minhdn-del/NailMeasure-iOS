@@ -44,7 +44,8 @@ if CommandLine.arguments.contains("--results") || CommandLine.arguments.contains
 }
 if CommandLine.arguments.contains("--scan") {
     let enoughBlack = dark > w*h/20
-    let ready = (step == 0 || step == 4)
+    // Mint is for a reading in hand. The search, trouble and the distance step show none.
+    let ready = (step == 0 || step == 4 || step == 5)
         ? (mint < w*h/1200 && dark < w*h*47/100)
         : mint > w*h/600
     print("Scan \(step) • mint pixels \(mint), dark background \(dark)")

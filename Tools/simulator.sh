@@ -148,7 +148,8 @@ if [[ "$suite" == full || "$suite" == photo ]]; then
 fi
 if [[ "$suite" == full || "$suite" == scan ]]; then
   # The scan fixture feeds observations through NailScan, without camera access.
-  for step in 0 1 2 3 4; do
+  # 0 search, 1 hold, 2 saved, 3 confirm the finger, 4 trouble on the hold, 5 distance.
+  for step in 0 1 2 3 4 5; do
     xcrun simctl launch --terminate-running-process "$id" "$app" --scan "$step"
     file="build/scan-$step.png"
     for attempt in {1..12}; do

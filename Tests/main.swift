@@ -462,6 +462,7 @@ check(ArchContour.find(w:100,h:100) { _,y in y > 45 ? 175 : 80 } == nil,"straigh
 check(ArchContour.find(w:100,h:100) { _,_ in 30 } == nil,"empty scene cannot trigger arch")
 check(ArchContour.find(w:100,h:100) { x,y in y >= 16+(x-50)*(x-50)/43 ? 180 : 45 } == nil,
       "off-center silhouette cannot trigger arch")
+coachChecks()
 try screenChecks()
 try opticsChecks()
 try traceChecks()

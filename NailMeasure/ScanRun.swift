@@ -30,49 +30,58 @@ struct ScanRun: View {
     @ObservedObject var log: Logbook
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("studio.haptics") private var haptics = true
     @AppStorage("scanVoice") private var voice = true
+    @AppStorage("scan.introduced") private var introduced = false
     @StateObject private var audio = ScanVoice()
     @StateObject private var camera = Camera(scanning:true)
     @State private var route: ScanRoute
     @State private var scan: NailScan
-    @State private var guide = ScanHint.seek
-    @State private var help = false
+    @State private var coach = ScanCoach()
+    @State private var help: Bool
     @State private var stalled = false
     @State private var started = 0.0
     @State private var lastFreshFrame = 0.0
     @State private var savingFailed = false
-    @State private var longerHint = false
+    @State private var struggling = false
     @State private var shutterHold = CaptureHold()
     @State private var captureProgress = 0.0
     @State private var cm: Int?
     @State private var frozen: CGImage?
     @State private var pending: UUID?
     @State private var photo: ScanPhoto?
-    @State private var failedShot = false
+    @State private var notice: UUID?
+    @State private var misses = 0
 
     init(log: Logbook, single: NailTarget?) {
         self.log = log
         _route = State(initialValue:ScanRoute(single:single))
         _scan = State(initialValue:NailScan(target:single ?? NailTarget.all[0]))
+        // The three steps are drawn once, before the camera opens for the first time.
+        _help = State(initialValue:!UserDefaults.standard.bool(forKey:"scan.introduced"))
     }
 
     private var live: Bool {
-        route.current != nil && phase == .active && !help && !savingFailed && photo == nil && !failedShot
+        route.current != nil && phase == .active && !help && !savingFailed && photo == nil
     }
     private var receiving: Bool {
         live && camera.ready && camera.error == nil && !stalled && route.saved == nil && scan.result == nil
     }
     private var now: Double { ProcessInfo.processInfo.systemUptime }
+    // The card's own words, so the voice changes no more often than the card does.
     private var speech: String {
         guard live, camera.error == nil, !stalled, let target = route.current else { return "" }
         if route.saved != nil { return "Đã lưu số đo" }
         if scan.needsConfirmation { return "Kiểm tra đúng \(target.title.lowercased()) trước khi lưu" }
         guard camera.ready, pending == nil else { return "" }
-        if longerHint && captureProgress == 0 && scan.count == 0 && guide != .calibration {
-            return "Bạn có thể bấm Chụp móng này để kiểm tra các mép"
-        }
-        return guide == .seek ? "Đưa móng \(target.title.lowercased()) vào khung" : guide.message(for:target)
+        if notice != nil { return "Chưa chụp được" }
+        return coach.cue.title(hand:target.hand,digit:target.title.lowercased())
+    }
+    // Wide to find the hand, closer at each step. A measured or frozen picture is always the close one.
+    private var fraction: Double {
+        if frozen != nil || pending != nil || scan.result != nil || route.saved != nil { return NailScan.previewFraction }
+        return coach.step.field
     }
 
     var body: some View {
@@ -90,11 +99,13 @@ struct ScanRun: View {
                 } else if let error = camera.error {
                     interrupted(error)
                 } else if stalled {
-                    interrupted("Không nhận được ảnh mới kèm độ sâu LiDAR. Thử mở lại camera hoặc chọn Đo trên màn hình ở trang chủ.")
+                    interrupted("Camera không gửi ảnh về. Thử mở lại, hoặc dùng Đo trên kính ở trang chủ.")
                 } else {
-                    ScanScreen(scan:scan,position:route.targets.count == 1 ? "Một móng" : "\(target.id+1) / 10",
-                               hint:guide,cm:cm,captureProgress:captureProgress,ready:camera.ready || frozen != nil,waiting:pending != nil,
-                               longerHint:longerHint,saved:route.saved != nil,next:route.next,
+                    ScanScreen(scan:scan,position:route.targets.count == 1 ? "" : "\(target.id+1) / 10",
+                               coach:coach,cm:cm,captureProgress:captureProgress,ready:camera.ready || frozen != nil,
+                               waiting:pending != nil,notice:notice != nil,misses:misses,
+                               manual:struggling || misses > 0 || coach.cue == .stuck,fraction:fraction,
+                               saved:route.saved != nil,next:route.next,
                                voice:$voice,close:close,skip:skip,help:{ help = true },capture:shutter,
                                confirm:persist,retry:restart) { preview }
                 }
@@ -105,7 +116,9 @@ struct ScanRun: View {
                 }
             }
         }
-        .sheet(isPresented:$help) { ScanHelp(report:scan.report(facts:camera.facts)) }
+        .sheet(isPresented:$help,onDismiss:{ introduced = true }) {
+            ScanHelp(report:scan.report(facts:camera.facts))
+        }
         .sheet(item:$photo) { item in
             let proposal = item.capture.proposals.first
             let choice = Choice(anchor:proposal?.marks.center ?? Point(0.5,0.5),proposal:proposal,named:item.target.finger)
@@ -116,11 +129,6 @@ struct ScanRun: View {
                 if haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
                 return true
             }
-        }
-        .alert("Chưa chụp được móng",isPresented:$failedShot) {
-            Button("Thử lại") {}
-        } message: {
-            Text("Chưa đủ độ sâu quanh móng để đo. Giữ máy cách móng khoảng \(NailScan.suggested) cm, tránh đèn phản chiếu rồi thử lại. Nếu vẫn thiếu, mở Cách quét để xem báo cáo hoặc đo trên màn hình.")
         }
         .onChange(of:live,initial:true) { _, active in
             if active {
@@ -153,20 +161,26 @@ struct ScanRun: View {
             guard !Task.isCancelled, pending == id else { return }
             pending = nil
             camera.requestSnapshot(nil)
-            failedShot = true
+            missed()
         }
+        // The hand shutter is offered only after the automatic one has had a fair chance.
         .task(id:receiving ? started : nil) {
-            longerHint = false
+            struggling = false
             guard receiving else { return }
-            do { try await Task.sleep(for:.seconds(5)) } catch { return }
+            do { try await Task.sleep(for:.seconds(9)) } catch { return }
             guard !Task.isCancelled, receiving else { return }
-            longerHint = true
+            struggling = true
+        }
+        .task(id:notice) {
+            guard let shown = notice else { return }
+            do { try await Task.sleep(for:.milliseconds(2600)) } catch { return }
+            if !Task.isCancelled && notice == shown { notice = nil }
         }
         .task(id:speech) {
             let text = speech
             if text.isEmpty { audio.stop(); return }
             if route.saved == nil {
-                let delay = guide == .still ? 480 : 180
+                let delay = coach.cue == .steady ? 480 : 180
                 do { try await Task.sleep(for:.milliseconds(delay)) } catch { return }
             }
             guard text == speech, !Task.isCancelled else { return }
@@ -185,23 +199,25 @@ struct ScanRun: View {
         }
     }
 
-    @ViewBuilder private var preview: some View {
-        if let frozen {
-            Image(decorative:frozen,scale:1).resizable()
-        } else if route.saved != nil {
-            Color.nailInk.overlay(Image(systemName:"checkmark.circle.fill").font(.largeTitle).foregroundStyle(Color.nailMint))
-        } else if camera.ready {
+    // One preview for the whole run. Joining a preview to a session that is already running
+    // stalls the main thread, so the layer is attached before the camera starts and stays
+    // through every retry. What covers it changes; the layer does not.
+    private var preview: some View {
+        ZStack {
             GeometryReader { proxy in
                 let side = proxy.size.width
-                LivePreview(session:camera.session)
+                LivePreview(session:camera.session,running:camera.ready)
                     .frame(width:side,height:side/0.75)
-                    .scaleEffect(1/NailScan.previewFraction)
+                    .scaleEffect(1/fraction)
                     .position(x:side/2,y:side/2)
+                    .animation(reduced ? nil : .smooth(duration:0.45),value:fraction)
             }
-        } else {
-            ZStack {
+            if let frozen {
+                Image(decorative:frozen,scale:1).resizable()
+            } else if route.saved != nil {
+                Color.nailInk.overlay(Image(systemName:"checkmark.circle.fill").font(.largeTitle).foregroundStyle(Color.nailMint))
+            } else if !camera.ready {
                 Color(white:0.09)
-                ProgressView().tint(.white)
             }
         }
     }
@@ -231,13 +247,25 @@ struct ScanRun: View {
         camera.requestSnapshot(id)
     }
 
+    // A shot with no depth on the nail. Say so on the card and keep looking. The camera
+    // stays open, so there is no dialog to dismiss and no wait for it to start again.
+    private func missed() {
+        misses += 1
+        shutterHold = CaptureHold()
+        captureProgress = 0
+        lastFreshFrame = now
+        notice = UUID()
+        camera.aim(at:route.current)
+        if haptics { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    }
+
     private func process() {
         guard receiving, scan.target == route.current, let frame = camera.scanFrame,
               frame.received > started else { return }
         if let id = pending {
             guard frame.shutter == id else { return }
             pending = nil
-            guard let shot = frame.capture else { failedShot = true; return }
+            guard let shot = frame.capture else { missed(); return }
             photo = ScanPhoto(id:id,target:scan.target,capture:shot)
             if haptics { UIImpactFeedbackGenerator(style:.light).impactOccurred() }
             return
@@ -246,7 +274,7 @@ struct ScanRun: View {
         guard now-frame.received < 0.75 else {
             scan.ingest(.issue(.slow),at:frame.time)
             cm = nil
-            guide = .slow
+            coach.update(.slow,cm:nil,at:now)
             return
         }
         lastFreshFrame = frame.received
@@ -262,7 +290,8 @@ struct ScanRun: View {
         let stable = shutterHold.update(center:m.map { window.local($0.center) },
             width:m.map { ($0.right-$0.left).length } ?? 0,at:frame.time)
         captureProgress = max(stable,Double(scan.count)/Double(NailScan.required))
-        guide = stable > 0 && scan.result == nil ? .still : scan.hint
+        // The coach runs on this screen's clock. It only decides what the card says.
+        coach.update(stable > 0 && scan.result == nil ? .still : scan.hint,cm:cm,at:now)
         if scan.result != nil {
             guard let image = frame.preview else { reset(); return }
             frozen = image
@@ -270,7 +299,8 @@ struct ScanRun: View {
             if scan.needsConfirmation {
                 if haptics { UIImpactFeedbackGenerator(style:.medium).impactOccurred() }
             } else { persist() }
-        } else if stable >= 1 {
+        } else if stable >= 1 && notice == nil {
+            // After a failed shot the card asks for a change first.
             shutter()
         }
     }
@@ -298,11 +328,13 @@ struct ScanRun: View {
         frozen = nil
         cm = nil
         pending = nil
+        notice = nil
+        misses = 0
         started = now
         lastFreshFrame = started
         stalled = false
-        guide = .seek
-        longerHint = false
+        struggling = false
+        coach = ScanCoach()
         camera.aim(at:route.current)
         if let target = route.current {
             scan = NailScan(target:target)
@@ -320,46 +352,5 @@ struct ScanRun: View {
         audio.stop()
         camera.stop()
         dismiss()
-    }
-}
-
-struct ScanHelp: View {
-    var report = [String]()
-    @Environment(\.dismiss) private var dismiss
-    @State private var copied = false
-    var body: some View {
-        NavigationStack {
-            List {
-                if !report.isEmpty {
-                    Section {
-                        ForEach(report,id:\.self) { Text($0).font(.callout) }
-                        Button {
-                            UIPasteboard.general.string = report.joined(separator:"\n")
-                            copied = true
-                        } label: {
-                            Label(copied ? "Đã sao chép" : "Sao chép báo cáo",systemImage:copied ? "checkmark" : "doc.on.doc")
-                                .contentTransition(.symbolEffect(.replace))
-                        }.accessibilityIdentifier("copyScanReport")
-                    } header: { Text("Lượt quét vừa rồi") } footer: {
-                        Text("Chỉ gồm số đếm và dòng máy, không có ảnh. Gửi kèm báo cáo này khi móng chưa đo được để biết khâu nào đang chặn.")
-                    }
-                }
-                Section("Căn móng") {
-                    Text("Úp tay như hình, đặt trên bàn đủ sáng. Giữ máy cách móng khoảng \(NailScan.suggested) cm. Đưa móng vào khung nét đứt, đầu ngón hướng lên trên.")
-                    Text("Số cm là khoảng cách ở giữa khung hình. Chấm trắng nằm trong vạch sáng là đang ở khoảng đo được. Chấm cam là quá gần hoặc quá xa.")
-                }
-                Section("Giữ yên, không lăn ngón") {
-                    Text("Hai chấm xanh đánh dấu bề ngang. Mỗi đèn xanh là một mẫu khớp với các mẫu trước. Đủ 4 mẫu khớp nhau thì máy lưu. Một khung hình lỗi không làm mất các mẫu đã có.")
-                    Text("Nếu viền đã ổn định nhưng chưa đủ mẫu, máy tự chụp ảnh để bạn kiểm tra. Nếu khung chưa đủ để nhận biết tay và ngón, hãy xem ảnh dừng rồi xác nhận tên ngón.")
-                    Text("Ngang thẳng và chiều dài chưa tính độ cong. Đầu ngón chúc xuống làm chiều dài ngắn hơn thực tế, bề ngang không bị ảnh hưởng.")
-                }
-                Section("Giới hạn của LiDAR") {
-                    Text("LiDAR chỉ có vài trăm tia đo thật cho cả khung hình, nên trên một cái móng thường chỉ có khoảng một tia. Máy lấy độ sâu của cả đầu ngón để đổi ra mm, vì vậy hãy so một móng với thước trước khi chọn size.")
-                    Text("Bấm Chụp móng này để kiểm tra ngay. Chạm bốn mốc nếu cần rồi bấm Lưu. Khi thiếu dữ liệu LiDAR, bạn có thể đóng camera và đo trên màn hình.")
-                }
-            }
-            .navigationTitle("Cách quét").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Tiếp tục") { dismiss() } }
-        }.presentationDragIndicator(.visible)
     }
 }

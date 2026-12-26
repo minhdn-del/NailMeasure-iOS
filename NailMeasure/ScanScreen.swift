@@ -30,55 +30,6 @@ extension ScanHint {
         case .unstable: return "Số đo còn dao động"
         }
     }
-    var assistance: String {
-        switch self {
-        case .moveLeft, .moveRight, .moveUp, .moveDown:
-            return "Giữ tay yên, dịch điện thoại một chút để căn giữa."
-        case .showHand, .centerNail, .outline:
-            return "Tách nhẹ các ngón để lộ cả hai mép, đầu và gốc móng."
-        case .wrongHand, .wrongFinger, .upright:
-            return "Úp tay như hình, đưa móng được tô xanh vào giữa."
-        case .glare, .light, .focus:
-            return "Thử gần cửa sổ, tránh đèn chiếu thẳng lên móng."
-        case .flat:
-            return "Giữ máy nhìn thẳng xuống mặt móng, đừng nghiêng sang hai bên."
-        case .uneven:
-            return "Tách ngón khỏi ngón bên cạnh và giữ máy nhìn thẳng xuống móng."
-        case .sparse, .depth:
-            return "Giữ máy cách móng khoảng \(NailScan.suggested) cm và tránh đèn phản chiếu."
-        case .calibration:
-            return "Ảnh và độ sâu chưa khớp. Mở lại camera để thử lại."
-        case .slow, .model:
-            return "Bấm Chụp móng này để tự kiểm tra bốn mốc."
-        case .still:
-            return "Đã thấy hai mép. Giữ nguyên tay và điện thoại."
-        case .unstable:
-            return "Tựa khuỷu tay lên bàn để máy bớt rung."
-        case .seek, .closer, .farther:
-            return "Úp tay, hướng đầu ngón lên trên. Cách máy khoảng \(NailScan.suggested) cm."
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .moveLeft: return "arrow.left"
-        case .moveRight: return "arrow.right"
-        case .moveUp, .upright: return "arrow.up"
-        case .moveDown: return "arrow.down"
-        case .closer: return "arrow.down.right.and.arrow.up.left"
-        case .farther: return "arrow.up.left.and.arrow.down.right"
-        case .seek, .centerNail, .outline: return "viewfinder"
-        case .showHand, .wrongFinger: return "hand.raised"
-        case .wrongHand: return "arrow.triangle.2.circlepath"
-        case .focus: return "camera.metering.center.weighted"
-        case .light: return "sun.max"
-        case .glare: return "sun.max.fill"
-        case .still: return "checkmark.circle.fill"
-        case .flat: return "level"
-        case .unstable: return "waveform.path"
-        case .depth, .sparse, .uneven, .calibration: return "dot.radiowaves.left.and.right"
-        case .slow, .model: return "hourglass"
-        }
-    }
 }
 
 private struct NailOutline: Shape {
@@ -117,15 +68,17 @@ private struct Span: Shape {
 
 // The template is a placement aid. Mint endpoints, unlike the template,
 // come exclusively from the measured frame in the unmirrored camera crop.
+// `fraction` is the share of the picture on show, which narrows step by step.
 private struct NailGuides: View {
     let marks: Marks?
     let finger: Int
     let side: CGFloat
+    var fraction = NailScan.previewFraction
     var searching = false
     @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
         if let marks {
-            let window = NailWindow(aspect:0.75,fraction:NailScan.previewFraction)
+            let window = NailWindow(aspect:0.75,fraction:fraction)
             let ends = marks.points.map { p -> CGPoint in
                 let q = window.local(p)
                 return CGPoint(x:q.x*side,y:q.y*side)
@@ -142,47 +95,20 @@ private struct NailGuides: View {
             .shadow(color:.black.opacity(0.5),radius:2)
             .animation(reduced ? nil : .snappy(duration:0.16),value:marks)
         } else {
-            let w = side * (finger == 0 ? 0.29 : (finger == 4 ? 0.17 : 0.22))
+            // The outline is the size of a nail at this distance, so it grows as the picture closes in.
+            let scale = side*CGFloat(NailScan.previewFraction/fraction)
             let template = NailOutline()
                 .stroke(.white,style:StrokeStyle(lineWidth:2,lineCap:.round,dash:[6,5]))
                 .shadow(color:.black,radius:2)
-                .frame(width:w,height:side*(finger == 4 ? 0.22 : 0.28))
+                .frame(width:scale*(finger == 0 ? 0.29 : (finger == 4 ? 0.17 : 0.22)),
+                       height:scale*(finger == 4 ? 0.22 : 0.28))
+                .animation(reduced ? nil : .smooth(duration:0.45),value:fraction)
             if searching && !reduced {
                 template.phaseAnimator([false,true]) { content, wide in
                     content.scaleEffect(wide ? 1.04 : 1).opacity(wide ? 1 : 0.68)
                 } animation: { _ in .easeInOut(duration:1.1) }
             } else { template }
         }
-    }
-}
-
-// One light per agreeing sample.
-private struct SamplePips: View {
-    let count: Int
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    var body: some View {
-        HStack(spacing:5) {
-            ForEach(0..<NailScan.required,id:\.self) { i in
-                Circle().fill(i < count ? Color.nailMint : .white.opacity(0.22))
-                    .frame(width:9,height:9).scaleEffect(i < count ? 1 : 0.78)
-            }
-        }
-        .animation(reduced ? nil : .bouncy(duration:0.3),value:count)
-        .accessibilityHidden(true)
-    }
-}
-
-// Distance at a glance: the marker sits on the bright band while the phone
-// is inside the measuring range.
-private struct RangeChip: View {
-    let cm: Int?
-    var body: some View {
-        let low = 12.0, span = 40.0
-        let range = NailScan.centimeters
-        GaugeChip(text:cm.map { "LiDAR · \($0) cm" } ?? "LiDAR · Chưa đọc được",value:Double(cm ?? 0),
-                  place:cm.map { (Double($0)-low)/span },
-                  band:(Double(range.lowerBound)-low)/span...(Double(range.upperBound)-low)/span,
-                  good:cm.map { range.contains($0) } ?? false)
     }
 }
 
@@ -231,15 +157,22 @@ extension NailScan {
     }
 }
 
+// One thing on the screen at a time: the camera, where the scan stands, and a card
+// that says what to do next. Numbers appear once there is a measurement to show.
 struct ScanScreen<Feed: View>: View {
     let scan: NailScan
     let position: String
-    let hint: ScanHint
+    var coach = ScanCoach()
     let cm: Int?
     var captureProgress = 0.0
     var ready = true
     var waiting = false
-    var longerHint = false
+    // A shot has just failed and the card says so for a moment.
+    var notice = false
+    var misses = 0
+    // Offer the hand shutter once the automatic one has had its chance.
+    var manual = false
+    var fraction = NailScan.previewFraction
     let saved: Bool
     let next: NailTarget?
     @Binding var voice: Bool
@@ -253,40 +186,43 @@ struct ScanScreen<Feed: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage("studio.haptics") private var haptics = true
+
+    private enum Moment: Hashable { case opening, distance, aim, hold, shooting, missed, review, saved }
+
     private var digit: NailTarget { scan.target }
     private var review: Bool { scan.needsConfirmation && !saved }
-    private var title: String {
-        if saved { return "Đã lưu số đo" }
-        if review { return scan.unusual ? "Kiểm tra hai chấm xanh" : "Đúng \(digit.title.lowercased())?" }
-        if waiting { return "Đang kiểm tra độ sâu…" }
-        if !ready { return "Đang mở camera…" }
-        return hint.message(for:digit)
-    }
-    private var symbol: String {
-        if saved { return "checkmark.circle.fill" }
-        if review { return "questionmark.circle" }
-        if waiting { return "camera.aperture" }
-        if !ready { return "camera" }
-        return hint.symbol
-    }
-    private var detail: String {
-        if saved && scan.result == nil { return "Bạn có thể xem lại trong lịch sử." }
-        if waiting { return "Giữ yên trong lúc máy chọn ảnh có đủ dữ liệu." }
-        if captureProgress > 0 && scan.count == 0 { return "Đã thấy viền móng. Máy sẽ tự chụp để kiểm tra độ sâu." }
-        if let result = scan.result {
-            var text = "Ngang \(mm(result.width)) × dài \(mm(result.length)) mm"
-            if (scan.slope ?? 0) > 0.27 { text += ". Đầu ngón chúc xuống nên chiều dài có thể ngắn hơn thực tế" }
-            if result.source == .nearby { text += ". Độ sâu lấy ở da sát móng" }
-            if scan.unusual { text += ". Bề ngang khác thường với \(digit.title.lowercased()), hãy xem hai chấm có nằm đúng hai mép móng" }
-            return text
+    private var moment: Moment {
+        if saved { return .saved }
+        if review { return .review }
+        if waiting { return .shooting }
+        if !ready { return .opening }
+        if notice { return .missed }
+        switch coach.step {
+        case .distance: return .distance
+        case .aim: return .aim
+        case .hold: return .hold
         }
-        if longerHint && captureProgress == 0 && hint != .calibration && scan.count == 0 {
-            if let top = scan.tally.leading.first, top.count >= 5 {
-                return "Hay gặp nhất: \(top.reason.message(for:digit).lowercased()). Chạm Cách quét để xem báo cáo."
-            }
-            return "Nếu chưa đo được, chụp ngay để kiểm tra các mép."
+    }
+    private var coaching: Bool { moment == .distance || moment == .aim || moment == .hold }
+    private var railStep: CoachStep? {
+        switch moment {
+        case .saved, .review, .shooting: return nil
+        case .opening: return .distance
+        default: return coach.step
         }
-        return hint.assistance
+    }
+    private var filled: Double { max(captureProgress,Double(scan.count)/Double(NailScan.required)) }
+    private var line: String {
+        coach.cleared ? coach.step.passed : coach.cue.title(hand:digit.hand,digit:digit.title.lowercased())
+    }
+    // The measurement in words, with whatever makes it less sure.
+    private var outcome: String {
+        guard let result = scan.result else { return "" }
+        var text = "Ngang \(mm(result.width)) × dài \(mm(result.length)) mm"
+        if (scan.slope ?? 0) > 0.27 { text += ". Đầu ngón chúc xuống nên chiều dài có thể ngắn hơn thực tế" }
+        if result.source == .nearby { text += ". Khoảng cách lấy ở da sát móng" }
+        if scan.unusual { text += ". Bề ngang khác thường với \(digit.title.lowercased()), hãy xem hai chấm có nằm đúng hai mép móng" }
+        return text
     }
 
     private var top: some View {
@@ -306,13 +242,11 @@ struct ScanScreen<Feed: View>: View {
         return ZStack {
             feed().frame(width:side,height:side).clipped()
             if ready && (!saved || scan.marks != nil) {
-                NailGuides(marks:scan.marks,finger:digit.finger,side:side,searching:!saved && scan.result == nil)
+                NailGuides(marks:scan.marks,finger:digit.finger,side:side,fraction:fraction,
+                           searching:!saved && scan.result == nil)
             }
         }
         .viewfinderFrame(side,lit:lit)
-        .overlay(alignment:.topLeading) {
-            RangeChip(cm:cm).studioGlass(in:Capsule(),fallback:.black.opacity(0.60)).padding(14)
-        }
         .overlay(alignment:.bottom) {
             if let result = scan.result, !textSize.isAccessibilitySize {
                 HStack(spacing:16) {
@@ -329,7 +263,7 @@ struct ScanScreen<Feed: View>: View {
         .animation(reduced ? nil : .bouncy(duration:0.4),value:scan.result != nil)
         .animation(reduced ? nil : .easeOut(duration:0.16),value:lit)
         .accessibilityElement(children:.ignore)
-        .accessibilityLabel(cm.map { "LiDAR, \($0) xăng ti mét" } ?? "Chưa có khoảng cách LiDAR")
+        .accessibilityLabel(cm.map { "Camera, cách tay \($0) xăng ti mét" } ?? "Camera")
     }
 
     private func figure(_ name: String, _ value: Double) -> some View {
@@ -339,15 +273,34 @@ struct ScanScreen<Feed: View>: View {
         }
     }
 
-    private var progress: some View {
-        HStack(spacing:10) {
-            // At the largest type sizes the label gives its room to the numbers.
-            if !textSize.isAccessibilitySize { Text("Tự chụp").font(.footnote.bold()).foregroundStyle(.secondary) }
-            CaptureMeter(value:max(captureProgress,Double(scan.count)/Double(NailScan.required)))
-            if !textSize.isAccessibilitySize { SamplePips(count:scan.count) }
-            Text("\(scan.count)/\(NailScan.required) mẫu").font(.footnote.weight(.medium)).monospacedDigit()
-                .lineLimit(1).fixedSize()
-                .contentTransition(.numericText(value:Double(scan.count)))
+    @ViewBuilder private var card: some View {
+        switch moment {
+        case .saved:
+            CoachCard(title:"Đã lưu",tip:outcome,good:true) { HoldArt(progress:1,done:true) }
+        case .review:
+            CoachCard(title:scan.unusual ? "Kiểm tra hai chấm xanh" : "Đúng \(digit.title.lowercased())?",tip:outcome) {
+                HoldArt(progress:1)
+            }
+        case .shooting:
+            CoachCard(title:"Đang chụp",tip:"Giữ yên thêm một nhịp") { HoldArt(progress:1) }
+        case .opening:
+            CoachCard(title:"Đang mở camera") { ProgressView().tint(.white).frame(width:76,height:84) }
+        case .missed:
+            CoachCard(title:"Chưa chụp được",
+                      tip:misses > 1 ? "Vẫn chưa được thì thử Đo trên kính" : "Tránh đèn chiếu thẳng vào móng") {
+                GlyphArt(name:"arrow.counterclockwise")
+            }
+        case .distance:
+            CoachCard(title:line,tip:coach.cue.trouble ? coach.cue.tip : (cm.map { "Đang cách \($0) cm" } ?? ""),
+                      good:coach.cleared) {
+                DistanceArt(cm:cm)
+            }
+        case .aim:
+            CoachCard(title:line,tip:coach.cleared ? "" : coach.cue.tip,good:coach.cleared) {
+                AimArt(cue:coach.cue,found:coach.cleared)
+            }
+        case .hold:
+            CoachCard(title:line,tip:coach.cue.tip) { HoldArt(progress:filled,trouble:coach.cue.trouble) }
         }
     }
 
@@ -360,14 +313,19 @@ struct ScanScreen<Feed: View>: View {
                 .buttonStyle(StudioButton())
             Button("Quét lại",action:retry).frame(minHeight:44)
         } else {
-            Button(action:hint == .calibration ? retry : capture) {
-                Label(hint == .calibration ? "Mở lại camera" : (waiting ? "Đang chụp…" : "Chụp móng này"),
-                      systemImage:hint == .calibration ? "arrow.clockwise" : "camera.fill")
-            }.buttonStyle(StudioButton()).disabled(!ready || waiting).opacity(!ready || waiting ? 0.5 : 1)
+            if coach.cue == .reopen && ready {
+                Button(action:retry) { Label("Mở lại camera",systemImage:"arrow.clockwise") }
+                    .buttonStyle(StudioButton())
+            } else if manual {
+                Button(action:capture) { Label("Chụp tay",systemImage:"camera.fill") }
+                    .buttonStyle(QuietButton()).disabled(!ready || waiting).accessibilityIdentifier("manualShot")
+            } else {
+                Color.clear.frame(height:50).accessibilityHidden(true)
+            }
             HStack {
                 Button("Bỏ qua",action:skip).frame(minWidth:84,minHeight:46)
                 Spacer()
-                Button(action:help) { Label("Cách quét",systemImage:"questionmark.circle").frame(minHeight:46) }
+                Button(action:help) { Label("Hướng dẫn",systemImage:"questionmark.circle").frame(minHeight:46) }
             }.foregroundStyle(.white.opacity(0.8)).disabled(waiting)
         }
     }
@@ -380,21 +338,13 @@ struct ScanScreen<Feed: View>: View {
                 VStack(spacing:12) {
                     top
                     viewfinder(side)
-                    if !saved || scan.result != nil { progress.frame(width:side-12) }
-                    VStack(spacing:6) {
-                        HStack(alignment:.firstTextBaseline,spacing:9) {
-                            Image(systemName:symbol).font(.title3.weight(.semibold))
-                                .foregroundStyle(saved || symbol == ScanHint.still.symbol ? Color.nailMint : Color.white)
-                                .contentTransition(.symbolEffect(.replace))
-                                .symbolEffect(.bounce,value:saved)
-                                .accessibilityHidden(true)
-                            Text(title).font(.title2.bold()).fixedSize(horizontal:false,vertical:true)
-                        }
-                        Text(detail).font(.callout).foregroundStyle(.white.opacity(0.8))
-                            .fixedSize(horizontal:false,vertical:true).frame(minHeight:42)
+                    CoachRail(step:railStep,cleared:coaching && coach.cleared)
+                    ZStack {
+                        card.id(moment)
+                            .transition(reduced ? .opacity : .opacity.combined(with:.scale(scale:0.96)))
                     }
-                    .padding(.horizontal,20).accessibilityElement(children:.combine)
-                    .animation(reduced ? nil : .snappy(duration:0.22),value:title)
+                    .frame(width:side)
+                    .animation(reduced ? nil : .snappy(duration:0.28),value:moment)
                     VStack(spacing:4) { actions }.frame(maxWidth:440).padding(.horizontal,22)
                 }.padding(.vertical,8).frame(maxWidth:.infinity,minHeight:area.size.height)
             }.scrollBounceBehavior(.basedOnSize)
@@ -402,6 +352,10 @@ struct ScanScreen<Feed: View>: View {
         .buttonStyle(.plain).multilineTextAlignment(.center).foregroundStyle(.white)
         .background(StudioBackground()).preferredColorScheme(.dark)
         .sensoryFeedback(.impact(weight:.light,intensity:0.8),trigger:scan.count) { before, now in
+            haptics && now > before
+        }
+        // A light tap as each step opens, so the hand knows without the eye leaving the nail.
+        .sensoryFeedback(.selection,trigger:coach.step) { before, now in
             haptics && now > before
         }
     }

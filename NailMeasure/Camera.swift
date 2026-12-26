@@ -11,14 +11,22 @@ final class Viewfinder: UIView {
 struct LivePreview: UIViewRepresentable {
     var session: AVCaptureSession
     var fill = false
+    // Passed by a screen that mounts the preview before the session runs. The connection
+    // exists only once the session is configured, so its rotation is set again when this changes.
+    var running = false
     func makeUIView(context: Context) -> Viewfinder {
         let view = Viewfinder()
         view.preview.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         view.preview.session = session
-        if let c = view.preview.connection, c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
+        upright(view)
         return view
     }
-    func updateUIView(_ view: Viewfinder, context: Context) {}
+    func updateUIView(_ view: Viewfinder, context: Context) { upright(view) }
+    private func upright(_ view: Viewfinder) {
+        if let c = view.preview.connection, c.isVideoRotationAngleSupported(90), c.videoRotationAngle != 90 {
+            c.videoRotationAngle = 90
+        }
+    }
 }
 
 struct ScanFrame {
