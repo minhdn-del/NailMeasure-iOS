@@ -157,8 +157,9 @@ extension NailScan {
     }
 }
 
-// One thing on the screen at a time: the camera, where the scan stands, and a card
-// that says what to do next. Numbers appear once there is a measurement to show.
+// The camera picture carries its own guidance: a small popup with the one thing to do now, the
+// distance by its edge, an arrow for the way to move, a ring that closes while the nail is read.
+// Under the picture there is only where the scan stands and a few buttons.
 struct ScanScreen<Feed: View>: View {
     let scan: NailScan
     let position: String
@@ -167,7 +168,7 @@ struct ScanScreen<Feed: View>: View {
     var captureProgress = 0.0
     var ready = true
     var waiting = false
-    // A shot has just failed and the card says so for a moment.
+    // A shot has just failed and the popup says so for a moment.
     var notice = false
     var misses = 0
     // Offer the hand shutter once the automatic one has had its chance.
@@ -190,6 +191,7 @@ struct ScanScreen<Feed: View>: View {
     private enum Moment: Hashable { case opening, distance, aim, hold, shooting, missed, review, saved }
 
     private var digit: NailTarget { scan.target }
+    private var name: String { digit.title.lowercased() }
     private var review: Bool { scan.needsConfirmation && !saved }
     private var moment: Moment {
         if saved { return .saved }
@@ -203,7 +205,14 @@ struct ScanScreen<Feed: View>: View {
         case .hold: return .hold
         }
     }
-    private var coaching: Bool { moment == .distance || moment == .aim || moment == .hold }
+    // A hand in view lets the search begin without a distance reading. Only a reading earns the tick.
+    private var ticked: Bool {
+        switch moment {
+        case .distance: return coach.cleared && cm != nil
+        case .aim: return coach.cleared
+        default: return false
+        }
+    }
     private var railStep: CoachStep? {
         switch moment {
         case .saved, .review, .shooting: return nil
@@ -213,27 +222,20 @@ struct ScanScreen<Feed: View>: View {
     }
     private var filled: Double { max(captureProgress,Double(scan.count)/Double(NailScan.required)) }
     private var line: String {
-        coach.cleared ? coach.step.passed : coach.cue.title(hand:digit.hand,digit:digit.title.lowercased())
+        ticked ? coach.step.passed : coach.cue.title(hand:digit.hand,digit:name)
     }
-    // What makes the measurement less sure. The picture carries the two numbers, except at the
-    // largest type sizes, where it has no room for them and the card says them instead.
+    // The measurement in words, with whatever makes it less sure.
     private var outcome: String {
         guard let result = scan.result else { return "" }
-        var notes = [String]()
-        if textSize.isAccessibilitySize { notes.append("Ngang \(mm(result.width)) × dài \(mm(result.length)) mm") }
+        var notes = ["Ngang thẳng \(mm(result.width)) × dài \(mm(result.length)) mm"]
         if (scan.slope ?? 0) > 0.27 { notes.append("Đầu ngón chúc xuống nên chiều dài có thể ngắn hơn thực tế") }
         if result.source == .nearby { notes.append("Khoảng cách lấy ở da sát móng") }
         if scan.unusual {
-            notes.append("Bề ngang khác thường với \(digit.title.lowercased()), hãy xem hai chấm có nằm đúng hai mép móng")
+            notes.append("Bề ngang khác thường với \(name), hãy xem hai chấm có nằm đúng hai mép móng")
         }
         return notes.joined(separator:". ")
     }
-    private var spoken: String {
-        if let result = scan.result {
-            return "Ngang thẳng \(mm(result.width)) mi li mét, dài \(mm(result.length)) mi li mét"
-        }
-        return cm.map { "Camera, cách tay \($0) xăng ti mét" } ?? "Camera"
-    }
+    private var spoken: String { cm.map { "Camera, cách tay \($0) xăng ti mét" } ?? "Camera" }
 
     private var top: some View {
         HStack(spacing:8) {
@@ -249,70 +251,57 @@ struct ScanScreen<Feed: View>: View {
 
     private func viewfinder(_ side: CGFloat) -> some View {
         let lit = scan.count > 0
+        let measured = scan.result != nil
         return ZStack {
             feed().frame(width:side,height:side).clipped()
-            if ready && (!saved || scan.marks != nil) {
-                NailGuides(marks:scan.marks,finger:digit.finger,side:side,fraction:fraction,
-                           searching:!saved && scan.result == nil)
+            if ready {
+                // The reading happens here, around the nail, and stays closed once there is one.
+                if measured || moment == .hold || moment == .shooting {
+                    HoldRing(progress:measured || moment == .shooting ? 1 : filled,side:side)
+                }
+                if !saved || scan.marks != nil {
+                    NailGuides(marks:scan.marks,finger:digit.finger,side:side,fraction:fraction,
+                               searching:!saved && !measured)
+                }
+                if moment == .aim && !ticked { AimArrow(cue:coach.cue,side:side) }
             }
         }
         .viewfinderFrame(side,lit:lit)
-        .overlay(alignment:.bottom) {
-            if let result = scan.result, !textSize.isAccessibilitySize {
-                HStack(spacing:16) {
-                    figure("Ngang thẳng",result.width)
-                    Rectangle().fill(.white.opacity(0.3)).frame(width:1,height:28)
-                    figure("Dài",result.length)
-                }
-                .padding(.horizontal,18).padding(.vertical,9)
-                .studioGlass(in:Capsule(),fallback:.black.opacity(0.62)).padding(12)
-                .transition(reduced ? .opacity : .scale(scale:0.86).combined(with:.opacity))
-                .accessibilityHidden(true)
-            }
+        .overlay(alignment:.trailing) {
+            if moment == .distance { DistanceGauge(cm:cm,height:side*0.5).padding(.trailing,16) }
         }
-        .animation(reduced ? nil : .bouncy(duration:0.4),value:scan.result != nil)
+        .animation(reduced ? nil : .easeOut(duration:0.2),value:moment)
         .animation(reduced ? nil : .easeOut(duration:0.16),value:lit)
         .accessibilityElement(children:.ignore)
         .accessibilityLabel(spoken)
-    }
-
-    private func figure(_ name: String, _ value: Double) -> some View {
-        VStack(spacing:1) {
-            Text(name).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.78))
-            Text("\(mm(value)) mm").font(.headline).monospacedDigit()
+        // The popup is the instruction. It sits on the picture, where the eyes already are.
+        .overlay(alignment:.bottom) {
+            ZStack {
+                popup.id(moment)
+                    .transition(reduced ? .opacity : .scale(scale:0.9,anchor:.bottom).combined(with:.opacity))
+            }
+            .frame(maxWidth:side-20).padding(.bottom,10)
+            .animation(reduced ? nil : .snappy(duration:0.3),value:moment)
         }
     }
 
-    @ViewBuilder private var card: some View {
+    @ViewBuilder private var popup: some View {
         switch moment {
         case .saved:
-            CoachCard(title:"Đã lưu",tip:outcome,good:true) { HoldArt(progress:1,done:true) }
+            CoachPopup(title:"Đã lưu",tip:outcome,glyph:"checkmark",tint:Color.nailMint,good:true)
         case .review:
-            CoachCard(title:scan.unusual ? "Kiểm tra hai chấm xanh" : "Đúng \(digit.title.lowercased())?",tip:outcome) {
-                HoldArt(progress:1)
-            }
+            CoachPopup(title:scan.unusual ? "Kiểm tra hai chấm xanh" : "Đúng \(name)?",tip:outcome,glyph:"questionmark")
         case .shooting:
-            CoachCard(title:"Đang chụp",tip:"Giữ yên thêm một nhịp") { HoldArt(progress:1) }
+            CoachPopup(title:"Đang chụp, giữ yên",glyph:"camera.aperture")
         case .opening:
-            CoachCard(title:"Đang mở camera") { WaitArt() }
+            CoachPopup(title:"Đang mở camera")
         case .missed:
-            CoachCard(title:"Chưa chụp được",
-                      tip:misses > 1 ? "Vẫn chưa được thì thử Đo trên kính" : "Giữ yên tới khi máy chụp xong") {
-                GlyphArt(name:"arrow.counterclockwise")
-            }
-        case .distance:
-            // A hand in view lets the search begin without a reading. The card claims the distance only with one.
-            let sure = coach.cleared && cm != nil
-            CoachCard(title:sure ? coach.step.passed : coach.cue.title(hand:digit.hand,digit:digit.title.lowercased()),
-                      tip:coach.cue.trouble ? coach.cue.tip : (cm.map { "Đang cách \($0) cm" } ?? ""),good:sure) {
-                DistanceArt(cm:cm)
-            }
-        case .aim:
-            CoachCard(title:line,tip:coach.cleared ? "" : coach.cue.tip,good:coach.cleared) {
-                AimArt(cue:coach.cue,found:coach.cleared)
-            }
-        case .hold:
-            CoachCard(title:line,tip:coach.cue.tip) { HoldArt(progress:filled,trouble:coach.cue.trouble) }
+            CoachPopup(title:"Chưa chụp được",
+                       tip:misses > 1 ? "Vẫn chưa được thì thử Đo trên kính" : "Giữ yên tới khi máy chụp xong",
+                       glyph:"arrow.counterclockwise",tint:Color.orange)
+        case .distance, .aim, .hold:
+            CoachPopup(title:line,tip:ticked ? "" : coach.cue.tip,glyph:ticked ? "checkmark" : coach.cue.glyph,
+                       tint:ticked ? Color.nailMint : (coach.cue.trouble ? Color.orange : Color.white),good:ticked)
         }
     }
 
@@ -345,19 +334,14 @@ struct ScanScreen<Feed: View>: View {
 
     var body: some View {
         GeometryReader { area in
-            let factor: CGFloat = textSize.isAccessibilitySize ? 0.34 : 0.48
+            // With the words on the picture, the picture can take more of the screen.
+            let factor: CGFloat = textSize.isAccessibilitySize ? 0.42 : 0.54
             let side = min(area.size.width-32,max(165,area.size.height*factor),440)
             ScrollView {
-                VStack(spacing:12) {
+                VStack(spacing:14) {
                     top
                     viewfinder(side)
-                    CoachRail(step:railStep,cleared:coaching && coach.cleared)
-                    ZStack {
-                        card.id(moment)
-                            .transition(reduced ? .opacity : .opacity.combined(with:.scale(scale:0.96)))
-                    }
-                    .frame(width:side)
-                    .animation(reduced ? nil : .snappy(duration:0.28),value:moment)
+                    CoachRail(step:railStep,cleared:ticked)
                     VStack(spacing:4) { actions }.frame(maxWidth:440).padding(.horizontal,22)
                 }.padding(.vertical,8).frame(maxWidth:.infinity,minHeight:area.size.height)
             }.scrollBounceBehavior(.basedOnSize)

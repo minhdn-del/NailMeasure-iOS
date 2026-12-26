@@ -30,6 +30,10 @@ func coachChecks() {
     check(ticked == [.distance,.aim], "a step shows its tick before the next one opens")
     check(reached >= 2*ScanCoach.dwell && reached < 2.5, "two steps take long enough to be seen and no longer")
     check(coach.step == .hold && coach.cue == .steady && !coach.cleared, "a nail in place ends on hold still")
+    check(coach.reading(at:clock) && !coach.reading(at:reached+ScanCoach.settle-0.05) && coach.reading(at:reached+ScanCoach.settle+0.05),
+          "the nail is read a moment after the last step opens, not sooner")
+    check(!ScanCoach().reading(at:clock) && !ScanCoach(step:.aim,cue:.find).reading(at:clock),
+          "nothing is read while the phone and the nail are still being placed")
 
     // Single bad frames, each for a different reason, change nothing on the card.
     coach.update(.glare,cm:30,at:clock)

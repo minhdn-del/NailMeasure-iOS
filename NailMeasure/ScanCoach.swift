@@ -4,8 +4,10 @@ import Foundation
 // bring the nail into the frame, hold still. Every camera frame names the one
 // reason it was or was not usable, and shown raw those reasons change several
 // times a second. The coach turns them into one step and one cue, and lets
-// either change only when the evidence has lasted. It never touches a
-// measurement: samples are taken as fast as frames allow, whatever it shows.
+// either change only when the evidence has lasted. It also sets the pace:
+// the scanner reads the nail only on the last step, a moment after it opens,
+// so each stage happens in front of the person and none behind their back.
+// What counts as a sample, and how samples agree, is not its business.
 
 enum CoachStep: Int, CaseIterable, Comparable {
     case distance, aim, hold
@@ -151,6 +153,8 @@ struct ScanCoach: Equatable {
     static let dwell = 0.7, forward = 0.3, tick = 0.45, back = 0.9
     // With no distance reading the first step waits this long, then lets the search begin.
     static let patience = 4.0
+    // After the last step opens, the hand gets this long to come to rest before a frame counts.
+    static let settle = 0.35
 
     private var entered: Double?
     private var shown = 0.0
@@ -169,6 +173,11 @@ struct ScanCoach: Equatable {
         self.step = step
         self.cue = cue
         self.cleared = cleared
+    }
+
+    // The nail is read on the last step only, once the hand has had a moment to stop.
+    func reading(at time: Double) -> Bool {
+        step == .hold && time-(entered ?? time) >= Self.settle
     }
 
     // `time` must not run backwards. The caller's own clock, not the frame's.

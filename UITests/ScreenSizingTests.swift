@@ -352,26 +352,18 @@ final class ScreenSizingTests: XCTestCase {
         XCTAssertTrue(app.buttons["startBoth"].waitForExistence(timeout: 10))
     }
 
-    // The first scan opens on its three drawn steps, and only then on the camera. The Simulator
-    // has no LiDAR, so the camera's own refusal ends the walk. Every screen on the way must draw.
-    func testScanIntro() {
+    // A scan goes straight to the camera: there is no page to read first. The Simulator has no
+    // LiDAR, so the camera's own refusal is where the walk ends, and the way back must work.
+    func testScanOpens() {
         app.launchArguments = ["--fresh"]
         app.launch()
         tap("cameraMenu")
         tap("chooseNail")
         tap("scanSelected")
-        XCTAssertTrue(app.buttons["startScan"].waitForExistence(timeout: 12))
-        XCTAssertTrue(text("Giữ yên, máy tự chụp").exists)
-        capture("intro")
-        tap("startScan")
         XCTAssertTrue(text("Chưa thể quét").waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["closeScanHelp"].exists)
         app.buttons["Về menu camera"].firstMatch.tap()
         XCTAssertTrue(app.buttons["chooseNail"].waitForExistence(timeout: 10))
-        // The steps are for the first scan only.
-        tap("chooseNail")
-        tap("scanSelected")
-        XCTAssertTrue(text("Chưa thể quét").waitForExistence(timeout: 15))
-        XCTAssertFalse(app.buttons["startScan"].exists)
     }
 
     func testStudioSettings() {

@@ -1,9 +1,11 @@
 import SwiftUI
 
-// The one card under the camera: a drawing of what to do and a handful of words.
-// The drawings carry the instruction, so they are the same ones the opening screen uses.
+// Guidance happens while the hand is at work, on the camera picture itself: a small popup with
+// the one thing to do now, a gauge for the distance, an arrow for the way to move, a ring that
+// closes while the nail is read. Nobody has to read a page first. The page of drawings at the
+// end is there for whoever asks for it.
 
-// Every drawing sits in a box of this size, so the words beside it never move.
+// The drawings of the help page sit in a box of this size.
 private let artSide: CGFloat = 88
 
 private struct NailBlob: View {
@@ -47,6 +49,12 @@ struct DistanceArt: View {
                 .stroke(Color.white.opacity(0.42),style:StrokeStyle(lineWidth:1.5,lineCap:.round,dash:[4,4]))
                 .frame(width:62,height:rise(range.upperBound)-rise(range.lowerBound)+12)
                 .offset(y:-rise(range.lowerBound)-12)
+            // The zone says what it stands for until the phone is in it.
+            if !good {
+                Text("\(NailScan.suggested) cm").font(.system(size:10,weight:.semibold))
+                    .foregroundStyle(Color.white.opacity(0.55)).fixedSize()
+                    .offset(y:-(rise(range.lowerBound)+rise(range.upperBound))/2-14)
+            }
             // What the camera takes in, down to the hand.
             ViewCone().fill(tint.opacity(good ? 0.22 : 0.14))
                 .frame(width:40,height:max(2,height))
@@ -61,8 +69,8 @@ struct DistanceArt: View {
                 .offset(y:-height-14)
             if let cm, !good {
                 Image(systemName:cm < range.lowerBound ? "arrow.up" : "arrow.down")
-                    .font(.system(size:12,weight:.heavy)).foregroundStyle(Color.orange)
-                    .offset(x:36,y:-height-11)
+                    .font(.system(size:13,weight:.heavy)).foregroundStyle(Color.orange)
+                    .offset(x:36,y:-height-10)
             }
         }
         .frame(width:artSide,height:artSide,alignment:.bottom)
@@ -158,19 +166,159 @@ struct HoldArt: View {
     }
 }
 
-/// A plain symbol where no drawing applies.
-struct GlyphArt: View {
-    let name: String
-    var body: some View {
-        Image(systemName:name).font(.system(size:30,weight:.medium)).foregroundStyle(.white)
-            .frame(width:artSide,height:artSide).accessibilityHidden(true)
+// MARK: On the camera picture
+
+extension CoachCue {
+    // One symbol beside the words: an arrow where there is a way to move, a warning for what is in the way.
+    var glyph: String {
+        switch self {
+        case .raise: return "arrow.up.and.down"
+        case .farther, .up: return "arrow.up"
+        case .closer, .down: return "arrow.down"
+        case .left: return "arrow.left"
+        case .right: return "arrow.right"
+        case .find: return "viewfinder"
+        case .oneNail: return "1.circle"
+        case .otherHand: return "arrow.triangle.2.circlepath"
+        case .otherFinger: return "hand.point.up.left"
+        case .pointUp: return "arrow.up.to.line"
+        case .steady: return "hand.raised.fill"
+        case .shaky, .glare, .dark, .blurry, .tilted, .apart, .noDepth, .stuck, .reopen:
+            return "exclamationmark.triangle.fill"
+        }
     }
 }
 
-/// The camera is on its way.
-struct WaitArt: View {
+/// A small popup on the camera picture: one symbol and a handful of words for the thing to do now.
+/// It is no larger than its words, so the picture stays in view. Without a symbol it shows a spinner.
+struct CoachPopup: View {
+    let title: String
+    var tip = ""
+    var glyph: String?
+    var tint = Color.white
+    // Mint words for a step that has what it asked for.
+    var good = false
+    @Environment(\.dynamicTypeSize) private var textSize
     var body: some View {
-        ProgressView().tint(.white).frame(width:artSide,height:artSide).accessibilityHidden(true)
+        HStack(spacing:10) {
+            if !textSize.isAccessibilitySize {
+                if let glyph {
+                    Image(systemName:glyph).font(.system(size:17,weight:.bold)).foregroundStyle(tint)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width:38,height:38).background(Color.white.opacity(0.14),in:Circle())
+                        .accessibilityHidden(true)
+                } else {
+                    ProgressView().tint(.white).frame(width:38,height:38)
+                }
+            }
+            VStack(alignment:.leading,spacing:2) {
+                Text(title).font(.headline).foregroundStyle(good ? Color.nailMint : Color.white)
+                    .fixedSize(horizontal:false,vertical:true)
+                if !tip.isEmpty {
+                    Text(tip).font(.footnote).foregroundStyle(Color.white.opacity(0.84))
+                        .fixedSize(horizontal:false,vertical:true)
+                }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.leading,textSize.isAccessibilitySize ? 16 : 8).padding(.trailing,16).padding(.vertical,8)
+        .background(Color.black.opacity(0.74),in:RoundedRectangle(cornerRadius:24,style:.continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius:24,style:.continuous).strokeBorder(Color.white.opacity(0.16),lineWidth:1)
+                .allowsHitTesting(false)
+        }
+        .accessibilityElement(children:.combine)
+    }
+}
+
+/// By the edge of the camera picture: how far the phone is, as a dot that rises as the phone does.
+/// The bright part of the track is where the dot belongs.
+struct DistanceGauge: View {
+    let cm: Int?
+    let height: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    // Height along the track for a distance in centimetres.
+    private func place(_ value: Int) -> CGFloat {
+        CGFloat(min(1,max(0,(Double(value)-10)/45)))*height
+    }
+    var body: some View {
+        let range = NailScan.centimeters
+        let good = cm.map { range.contains($0) } ?? false
+        ZStack(alignment:.bottomTrailing) {
+            // Dark behind the track, so it reads on any picture.
+            Capsule().fill(Color.black.opacity(0.5)).frame(width:14,height:height+14).offset(x:4,y:7)
+            Capsule().fill(Color.white.opacity(0.32)).frame(width:6,height:height)
+            Capsule().fill(good ? Color.nailMint : Color.white)
+                .frame(width:6,height:place(range.upperBound)-place(range.lowerBound))
+                .offset(y:-place(range.lowerBound))
+            if let cm {
+                HStack(spacing:6) {
+                    Text("\(cm) cm").font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+                        .contentTransition(.numericText(value:Double(cm)))
+                        .padding(.horizontal,8).frame(height:24)
+                        .background(Color.black.opacity(0.74),in:Capsule())
+                    Circle().fill(good ? Color.nailMint : Color.orange)
+                        .overlay(Circle().stroke(Color.black.opacity(0.65),lineWidth:1.5))
+                        .frame(width:16,height:16)
+                }
+                .frame(height:24)
+                .offset(x:5,y:12-place(cm))
+            }
+        }
+        .frame(height:height,alignment:.bottom)
+        .animation(reduced ? nil : .smooth(duration:0.3),value:cm)
+        .accessibilityHidden(true)
+    }
+}
+
+/// On the camera picture: which way to move the phone. The arrow leans that way, again and again.
+struct AimArrow: View {
+    let cue: CoachCue
+    let side: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    private var heading: CGSize? {
+        switch cue {
+        case .left: return CGSize(width:-1,height:0)
+        case .right: return CGSize(width:1,height:0)
+        case .up: return CGSize(width:0,height:-1)
+        case .down: return CGSize(width:0,height:1)
+        default: return nil
+        }
+    }
+    var body: some View {
+        if let heading {
+            let reach = side*0.26
+            let arrow = Image(systemName:cue.glyph).font(.system(size:36,weight:.heavy)).foregroundStyle(.white)
+                .shadow(color:.black.opacity(0.75),radius:3)
+            if reduced {
+                arrow.offset(x:heading.width*reach,y:heading.height*reach).accessibilityHidden(true)
+            } else {
+                arrow.phaseAnimator([0.0,1.0]) { content, lean in
+                    content.offset(x:heading.width*(reach+CGFloat(lean)*10),y:heading.height*(reach+CGFloat(lean)*10))
+                        .opacity(1-lean*0.35)
+                } animation: { _ in .easeInOut(duration:0.7) }
+                .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// On the camera picture: the reading itself, as a ring that closes around the nail.
+struct HoldRing: View {
+    let progress: Double
+    let side: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.34),lineWidth:3)
+            Circle().trim(from:0,to:CGFloat(min(1,max(0,progress))))
+                .stroke(Color.nailMint,style:StrokeStyle(lineWidth:5,lineCap:.round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width:side*0.52,height:side*0.52)
+        .shadow(color:.black.opacity(0.45),radius:2)
+        .animation(reduced ? nil : .easeOut(duration:0.25),value:progress)
+        .accessibilityHidden(true)
     }
 }
 
@@ -199,7 +347,7 @@ struct CoachRail: View {
                                 .foregroundStyle(current ? Color.nailInk : Color.white.opacity(0.55))
                         }
                     }.frame(width:24,height:24)
-                    // At the largest type sizes the card says it, and the circles keep their row.
+                    // At the largest type sizes the popup says it, and the circles keep their row.
                     if current && !textSize.isAccessibilitySize {
                         Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                     }
@@ -215,44 +363,12 @@ struct CoachRail: View {
     }
 }
 
-struct CoachCard<Art: View>: View {
-    let title: String
-    var tip = ""
-    // Mint for a step that has what it asked for.
-    var good = false
-    @ViewBuilder let art: () -> Art
-    @Environment(\.dynamicTypeSize) private var textSize
-    var body: some View {
-        HStack(spacing:14) {
-            if !textSize.isAccessibilitySize { art() }
-            VStack(alignment:.leading,spacing:4) {
-                Text(title).font(.title3.weight(.bold)).foregroundStyle(good ? Color.nailMint : Color.white)
-                    .fixedSize(horizontal:false,vertical:true)
-                if !tip.isEmpty {
-                    Text(tip).font(.subheadline).foregroundStyle(Color.white.opacity(0.78))
-                        .fixedSize(horizontal:false,vertical:true)
-                }
-            }
-            Spacer(minLength:0)
-        }
-        .multilineTextAlignment(.leading)
-        .padding(.horizontal,16).padding(.vertical,8)
-        .frame(maxWidth:.infinity,minHeight:108,alignment:.leading)
-        .background(Color.white.opacity(0.05),in:RoundedRectangle(cornerRadius:24,style:.continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius:24,style:.continuous).strokeBorder(Color.white.opacity(0.12),lineWidth:1)
-                .allowsHitTesting(false)
-        }
-        .accessibilityElement(children:.combine)
-    }
-}
+// MARK: The page behind the question mark
 
-/// Shown before the first scan and behind the question mark: the same three steps, drawn once.
-/// Before the first scan it is the screen itself, and `start` opens the camera. Behind the
-/// question mark it is a sheet that closes itself.
+/// The three steps drawn on one page, for whoever asks for it, with the report of the last attempt.
+/// The scanner never waits for it to be read.
 struct ScanHelp: View {
     var report = [String]()
-    var start: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
 
@@ -263,7 +379,7 @@ struct ScanHelp: View {
                 Text("Bước \(number)").font(.footnote.weight(.semibold)).foregroundStyle(Color.white.opacity(0.6))
                 Text(text).font(.headline).fixedSize(horizontal:false,vertical:true)
             }
-            Spacer(minLength:0)
+            .frame(maxWidth:.infinity,alignment:.leading)
         }
         .padding(.horizontal,14).padding(.vertical,4)
         .background(Color.white.opacity(0.05),in:RoundedRectangle(cornerRadius:22,style:.continuous))
@@ -279,10 +395,8 @@ struct ScanHelp: View {
                     row(1,"Đưa máy cách tay \(NailScan.suggested) cm") { DistanceArt(cm:NailScan.suggested) }
                     row(2,"Soi thẳng xuống, đưa móng vào khung") { AimArt(cue:.find,found:true) }
                     row(3,"Giữ yên, máy tự chụp") { HoldArt(progress:0.7) }
-                    Button(start == nil ? "Tiếp tục" : "Bắt đầu") {
-                        if let start { start() } else { dismiss() }
-                    }
-                    .buttonStyle(StudioButton()).accessibilityIdentifier("startScan").padding(.top,6)
+                    Button("Tiếp tục") { dismiss() }.buttonStyle(StudioButton())
+                        .accessibilityIdentifier("closeScanHelp").padding(.top,6)
                     Text("Nên so một móng với thước trước khi chọn size.")
                         .font(.footnote).foregroundStyle(Color.white.opacity(0.6))
                     if !report.isEmpty {
@@ -311,14 +425,6 @@ struct ScanHelp: View {
             .frame(maxWidth:.infinity)
             .background(StudioBackground())
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if start != nil {
-                    // As the screen itself there is no sheet to pull down, so it carries its own way out.
-                    ToolbarItem(placement:.cancellationAction) {
-                        Button("Đóng") { dismiss() }.accessibilityIdentifier("closeScanIntro")
-                    }
-                }
-            }
         }
         .presentationDragIndicator(.visible).preferredColorScheme(.dark).tint(.nailMint)
     }

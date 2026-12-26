@@ -33,13 +33,11 @@ struct ScanRun: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("studio.haptics") private var haptics = true
     @AppStorage("scanVoice") private var voice = true
-    @AppStorage("scan.introduced") private var introduced = false
     @StateObject private var audio = ScanVoice()
     @StateObject private var camera = Camera(scanning:true)
     @State private var route: ScanRoute
     @State private var scan: NailScan
     @State private var coach = ScanCoach()
-    @State private var intro: Bool
     @State private var help = false
     @State private var stalled = false
     @State private var started = 0.0
@@ -59,13 +57,10 @@ struct ScanRun: View {
         self.log = log
         _route = State(initialValue:ScanRoute(single:single))
         _scan = State(initialValue:NailScan(target:single ?? NailTarget.all[0]))
-        // The three steps are drawn once, in place of the scanner, before the camera first opens.
-        // A sheet raised while this screen is still arriving may never show, and would hold the camera shut.
-        _intro = State(initialValue:!UserDefaults.standard.bool(forKey:"scan.introduced"))
     }
 
     private var live: Bool {
-        route.current != nil && phase == .active && !intro && !help && !savingFailed && photo == nil
+        route.current != nil && phase == .active && !help && !savingFailed && photo == nil
     }
     private var receiving: Bool {
         live && camera.ready && camera.error == nil && !stalled && route.saved == nil && scan.result == nil
@@ -88,12 +83,7 @@ struct ScanRun: View {
 
     var body: some View {
         Group {
-            if intro {
-                ScanHelp(start:{
-                    introduced = true
-                    intro = false
-                })
-            } else if let target = route.current {
+            if let target = route.current {
                 if savingFailed {
                     VStack(spacing:18) {
                         Image(systemName:"internaldrive").font(.largeTitle)
@@ -284,6 +274,23 @@ struct ScanRun: View {
         }
         lastFreshFrame = frame.received
         cm = frame.cm
+        // One stage at a time. While the phone and the nail are still being placed, a frame only
+        // tells the coach what it saw. Nothing is measured or shot until the last step has opened
+        // and the hand has had a moment to stop, so the reading happens in front of the person.
+        guard coach.reading(at:now) else {
+            let seen: ScanHint
+            switch frame.signal {
+            case .issue(let reason):
+                seen = reason
+                // Kept for the report of the attempt. An issue never adds a sample.
+                scan.ingest(frame.signal,at:frame.time)
+            case .sample: seen = .still
+            }
+            shutterHold = CaptureHold()
+            captureProgress = 0
+            coach.update(seen,cm:cm,at:now)
+            return
+        }
         scan.ingest(frame.signal,at:frame.time)
         let allowPhoto: Bool
         switch scan.hint {
@@ -295,7 +302,7 @@ struct ScanRun: View {
         let stable = shutterHold.update(center:m.map { window.local($0.center) },
             width:m.map { ($0.right-$0.left).length } ?? 0,at:frame.time)
         captureProgress = max(stable,Double(scan.count)/Double(NailScan.required))
-        // The coach runs on this screen's clock. It only decides what the card says.
+        // The coach runs on this screen's clock.
         coach.update(stable > 0 && scan.result == nil ? .still : scan.hint,cm:cm,at:now)
         if scan.result != nil {
             guard let image = frame.preview else { reset(); return }
@@ -339,7 +346,9 @@ struct ScanRun: View {
         lastFreshFrame = started
         stalled = false
         struggling = false
-        coach = ScanCoach()
+        // After a finger has been saved the phone is already at its distance, so the next one
+        // opens on the search. Out of range, the coach is back on the distance within a second.
+        coach = route.completed.isEmpty ? ScanCoach() : ScanCoach(step:.aim,cue:.find)
         camera.aim(at:route.current)
         if let target = route.current {
             scan = NailScan(target:target)

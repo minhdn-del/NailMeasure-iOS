@@ -7,7 +7,7 @@ struct NailMeasureApp: App {
         #if targetEnvironment(simulator)
         // UI tests begin like a new person, without remembered choices or a session in progress.
         if CommandLine.arguments.contains("--fresh") {
-            for key in ["screen.arch", "screen.thumbAcross", "scan.introduced"] { UserDefaults.standard.removeObject(forKey: key) }
+            for key in ["screen.arch", "screen.thumbAcross"] { UserDefaults.standard.removeObject(forKey: key) }
             SizingDraft().clear()
             TrialLog().clear()
         }
