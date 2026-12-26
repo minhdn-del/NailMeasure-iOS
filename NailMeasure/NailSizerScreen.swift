@@ -78,6 +78,49 @@ private struct Caliper: View, Animatable {
         }
         .background(Color(red: 0.043, green: 0.051, blue: 0.071))
         .clipped().allowsHitTesting(false).accessibilityHidden(true)
+        // The ring says what it is for, on the spot.
+        .overlay {
+            GeometryReader { area in
+                sightNote(Placement(size: area.size, unit: unit, widthMM: opening, shiftMM: shift,
+                                    target: target, sideways: sideways))
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// A few words beyond the ring, on the side away from the fingertip. They stay between the two
+    /// lines and are never mint, so nothing that is read or measured is covered.
+    @ViewBuilder private func sightNote(_ guide: Placement) -> some View {
+        // The same ring as in the drawing above.
+        let reach = min(4.2*unit, guide.half - 1.4*unit)
+        // The free glass between the two lines, less a margin beside each.
+        let room = 2*guide.half - 10
+        let wide = min(72, room)
+        let tall = min(40, room)
+        if reach >= 2*unit {
+            // The edge of the ring away from the fingertip, measured along the finger.
+            let far = guide.tip - 9*unit - reach
+            let note = Text("Soi mắt\nvào đây").font(.caption2.weight(.semibold))
+                .foregroundStyle(Color.white.opacity(0.62))
+                .lineLimit(2).minimumScaleFactor(0.4)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .accessibilityLabel("Vòng tròn đen trước đầu ngón: soi mắt vào đây để nhìn thẳng xuống")
+                .accessibilityIdentifier("sightNote")
+            switch guide.entry {
+            case .bottom:
+                note.multilineTextAlignment(.center)
+                    .frame(width: wide, height: 40, alignment: .bottom)
+                    .position(CGPoint(x: guide.center, y: far - 25))
+            case .left:
+                note.multilineTextAlignment(.leading)
+                    .frame(width: 72, height: tall, alignment: .leading)
+                    .position(CGPoint(x: guide.depth - far + 42, y: guide.center))
+            case .right:
+                note.multilineTextAlignment(.trailing)
+                    .frame(width: 72, height: tall, alignment: .trailing)
+                    .position(CGPoint(x: far - 42, y: guide.center))
+            }
+        }
     }
 }
 

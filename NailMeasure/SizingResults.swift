@@ -104,8 +104,11 @@ struct SizingResults: View {
             ScrollView {
                 VStack(spacing:12) {
                     BookCover(caption:Paper.date(session.date) + " · " + Paper.time(session.date),slim:true)
+                    // The tiles come before the numbers, so both hands and the bar that saves never push them
+                    // out of sight. At the largest type they fill several rows and stay under the numbers.
+                    if !type.isAccessibilitySize { tools }
                     if session.mode.trial { trials } else { journal }
-                    tools
+                    if type.isAccessibilitySize { tools }
                     Text(session.mode.trial ? "Dao động = lần lớn nhất − lần nhỏ nhất, mm" : "Ước tính · Thử tip thật trước khi dán")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }.frame(maxWidth:490).padding(.horizontal,16).padding(.vertical,8).frame(maxWidth:.infinity)

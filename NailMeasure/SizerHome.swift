@@ -166,6 +166,7 @@ struct SizerHome: View {
                         } footer: {
                             Text(haptics ? "Đã bật rung nhẹ · Độ sáng trở lại khi rời màn đo" : "Đã tắt rung · Độ sáng trở lại khi rời màn đo")
                         }
+                        // Everything still on trial sits in one group: the switches first, then the two runs.
                         Section {
                             Toggle("Ước tính khoảng cách mắt", isOn: $useEyes)
                                 .accessibilityIdentifier("useEyes")
@@ -174,27 +175,20 @@ struct SizerHome: View {
                                     LabeledContent("Khoảng cách đồng tử", value: pd == 0 ? "Mặc định \(Int(engine.assumedIPD)) mm" : "\(decimalMM(pd)) mm")
                                 }.accessibilityIdentifier("editPD")
                             }
-                        } header: { Text("Camera trước • Thử nghiệm") } footer: {
-                            Text("Nhìn thẳng xuống, để thoáng ống kính trên cùng. Thiếu tín hiệu thì dùng 330 mm. Ảnh mặt chỉ xử lý trên máy.")
-                        }
-                        Section {
-                            ForEach([SizingMode.trialA,.trialB], id: \.self) { mode in
-                                Button(mode.title) {
-                                    pendingTrial = mode
-                                    options = false
-                                }.accessibilityIdentifier(mode.rawValue).disabled(service.display?.pointsPerMM == nil || service.engine == nil)
-                            }
-                        } header: { Text("Thử độ lặp lại") } footer: {
-                            Text("Đo ba lần ngón cái, trỏ và út tay trái, nhấc ngón sau mỗi lần. Số đo ẩn đến khi xong.")
-                        }
-                        Section {
                             Toggle("Gợi ý độ mở", isOn: $assisted).accessibilityIdentifier("touchAI")
                             Toggle("Nhớ mẫu của tôi", isOn: $remember)
                                 .onChange(of: remember) { _, enabled in
                                     if !enabled { profileData = Data() }
                                 }
-                        } header: { Text("Gợi ý theo bàn tay · Thử nghiệm") } footer: {
-                            Text("Mở sẵn hai vạch theo các ngón bạn đã xác nhận và hỏi lại khi một số đo khác thường. Nhớ mẫu giữ cỡ của bạn cho lần sau, tắt trước khi đổi người đo. Máy không nhìn thấy mép móng.")
+                            ForEach([SizingMode.trialA,.trialB], id: \.self) { mode in
+                                // Without a heading of its own, the row says what the run is.
+                                Button("Thử độ lặp lại " + mode.title) {
+                                    pendingTrial = mode
+                                    options = false
+                                }.accessibilityIdentifier(mode.rawValue).disabled(service.display?.pointsPerMM == nil || service.engine == nil)
+                            }
+                        } header: { Text("Thử nghiệm") } footer: {
+                            Text("Khoảng cách mắt dùng camera trước, ảnh mặt chỉ xử lý trên máy. Gợi ý mở sẵn hai vạch theo các ngón bạn đã xác nhận, tắt Nhớ mẫu trước khi đổi người đo. Thử độ lặp lại đo ba lần ngón cái, trỏ và út tay trái, số đo ẩn đến khi xong.")
                         }
                         trialSection
                     }
