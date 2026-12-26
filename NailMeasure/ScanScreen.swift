@@ -215,14 +215,24 @@ struct ScanScreen<Feed: View>: View {
     private var line: String {
         coach.cleared ? coach.step.passed : coach.cue.title(hand:digit.hand,digit:digit.title.lowercased())
     }
-    // The measurement in words, with whatever makes it less sure.
+    // What makes the measurement less sure. The picture carries the two numbers, except at the
+    // largest type sizes, where it has no room for them and the card says them instead.
     private var outcome: String {
         guard let result = scan.result else { return "" }
-        var text = "Ngang \(mm(result.width)) × dài \(mm(result.length)) mm"
-        if (scan.slope ?? 0) > 0.27 { text += ". Đầu ngón chúc xuống nên chiều dài có thể ngắn hơn thực tế" }
-        if result.source == .nearby { text += ". Khoảng cách lấy ở da sát móng" }
-        if scan.unusual { text += ". Bề ngang khác thường với \(digit.title.lowercased()), hãy xem hai chấm có nằm đúng hai mép móng" }
-        return text
+        var notes = [String]()
+        if textSize.isAccessibilitySize { notes.append("Ngang \(mm(result.width)) × dài \(mm(result.length)) mm") }
+        if (scan.slope ?? 0) > 0.27 { notes.append("Đầu ngón chúc xuống nên chiều dài có thể ngắn hơn thực tế") }
+        if result.source == .nearby { notes.append("Khoảng cách lấy ở da sát móng") }
+        if scan.unusual {
+            notes.append("Bề ngang khác thường với \(digit.title.lowercased()), hãy xem hai chấm có nằm đúng hai mép móng")
+        }
+        return notes.joined(separator:". ")
+    }
+    private var spoken: String {
+        if let result = scan.result {
+            return "Ngang thẳng \(mm(result.width)) mi li mét, dài \(mm(result.length)) mi li mét"
+        }
+        return cm.map { "Camera, cách tay \($0) xăng ti mét" } ?? "Camera"
     }
 
     private var top: some View {
@@ -263,7 +273,7 @@ struct ScanScreen<Feed: View>: View {
         .animation(reduced ? nil : .bouncy(duration:0.4),value:scan.result != nil)
         .animation(reduced ? nil : .easeOut(duration:0.16),value:lit)
         .accessibilityElement(children:.ignore)
-        .accessibilityLabel(cm.map { "Camera, cách tay \($0) xăng ti mét" } ?? "Camera")
+        .accessibilityLabel(spoken)
     }
 
     private func figure(_ name: String, _ value: Double) -> some View {
@@ -284,10 +294,10 @@ struct ScanScreen<Feed: View>: View {
         case .shooting:
             CoachCard(title:"Đang chụp",tip:"Giữ yên thêm một nhịp") { HoldArt(progress:1) }
         case .opening:
-            CoachCard(title:"Đang mở camera") { ProgressView().tint(.white).frame(width:76,height:84) }
+            CoachCard(title:"Đang mở camera") { WaitArt() }
         case .missed:
             CoachCard(title:"Chưa chụp được",
-                      tip:misses > 1 ? "Vẫn chưa được thì thử Đo trên kính" : "Tránh đèn chiếu thẳng vào móng") {
+                      tip:misses > 1 ? "Vẫn chưa được thì thử Đo trên kính" : "Giữ yên tới khi máy chụp xong") {
                 GlyphArt(name:"arrow.counterclockwise")
             }
         case .distance:
@@ -323,7 +333,8 @@ struct ScanScreen<Feed: View>: View {
                 Color.clear.frame(height:50).accessibilityHidden(true)
             }
             HStack {
-                Button("Bỏ qua",action:skip).frame(minWidth:84,minHeight:46)
+                // Skipping moves on to the next finger. A run of one has none.
+                if !position.isEmpty { Button("Bỏ qua",action:skip).frame(minWidth:84,minHeight:46) }
                 Spacer()
                 Button(action:help) { Label("Hướng dẫn",systemImage:"questionmark.circle").frame(minHeight:46) }
             }.foregroundStyle(.white.opacity(0.8)).disabled(waiting)

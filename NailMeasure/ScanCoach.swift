@@ -1,7 +1,7 @@
 import Foundation
 
 // A scan asks three things of a person, in this order: reach the distance,
-// bring the nail into the ring, hold still. Every camera frame names the one
+// bring the nail into the frame, hold still. Every camera frame names the one
 // reason it was or was not usable, and shown raw those reasons change several
 // times a second. The coach turns them into one step and one cue, and lets
 // either change only when the evidence has lasted. It never touches a
@@ -32,7 +32,8 @@ enum CoachStep: Int, CaseIterable, Comparable {
         switch self {
         case .distance: return "Khoảng cách"
         case .aim: return "Căn móng"
-        case .hold: return "Giữ yên"
+        // The card says how: hold still. The rail says what is happening.
+        case .hold: return "Đo"
         }
     }
     // Said in place of the instruction once the step has what it asked for.
@@ -70,12 +71,12 @@ enum CoachCue: Hashable, CaseIterable {
         case .raise: return "Đưa máy cách tay \(NailScan.suggested) cm"
         case .farther: return "Nâng máy ra xa tay"
         case .closer: return "Hạ máy lại gần tay"
-        case .find: return "Đưa móng vào giữa vòng"
+        case .find: return "Đưa móng vào giữa khung"
         case .left: return "Dịch máy sang trái"
         case .right: return "Dịch máy sang phải"
         case .up: return "Dịch máy về đầu ngón"
         case .down: return "Dịch máy về cổ tay"
-        case .oneNail: return "Chỉ để một móng trong vòng"
+        case .oneNail: return "Chỉ để một móng trong khung"
         case .otherHand: return hand == 0 ? "Đổi sang tay trái" : "Đổi sang tay phải"
         case .otherFinger: return "Đổi sang \(digit)"
         case .pointUp: return "Xoay đầu ngón lên trên"

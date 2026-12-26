@@ -39,7 +39,8 @@ struct ScanRun: View {
     @State private var route: ScanRoute
     @State private var scan: NailScan
     @State private var coach = ScanCoach()
-    @State private var help: Bool
+    @State private var intro: Bool
+    @State private var help = false
     @State private var stalled = false
     @State private var started = 0.0
     @State private var lastFreshFrame = 0.0
@@ -58,12 +59,13 @@ struct ScanRun: View {
         self.log = log
         _route = State(initialValue:ScanRoute(single:single))
         _scan = State(initialValue:NailScan(target:single ?? NailTarget.all[0]))
-        // The three steps are drawn once, before the camera opens for the first time.
-        _help = State(initialValue:!UserDefaults.standard.bool(forKey:"scan.introduced"))
+        // The three steps are drawn once, in place of the scanner, before the camera first opens.
+        // A sheet raised while this screen is still arriving may never show, and would hold the camera shut.
+        _intro = State(initialValue:!UserDefaults.standard.bool(forKey:"scan.introduced"))
     }
 
     private var live: Bool {
-        route.current != nil && phase == .active && !help && !savingFailed && photo == nil
+        route.current != nil && phase == .active && !intro && !help && !savingFailed && photo == nil
     }
     private var receiving: Bool {
         live && camera.ready && camera.error == nil && !stalled && route.saved == nil && scan.result == nil
@@ -86,7 +88,12 @@ struct ScanRun: View {
 
     var body: some View {
         Group {
-            if let target = route.current {
+            if intro {
+                ScanHelp(start:{
+                    introduced = true
+                    intro = false
+                })
+            } else if let target = route.current {
                 if savingFailed {
                     VStack(spacing:18) {
                         Image(systemName:"internaldrive").font(.largeTitle)
@@ -116,9 +123,7 @@ struct ScanRun: View {
                 }
             }
         }
-        .sheet(isPresented:$help,onDismiss:{ introduced = true }) {
-            ScanHelp(report:scan.report(facts:camera.facts))
-        }
+        .sheet(isPresented:$help) { ScanHelp(report:scan.report(facts:camera.facts)) }
         .sheet(item:$photo) { item in
             let proposal = item.capture.proposals.first
             let choice = Choice(anchor:proposal?.marks.center ?? Point(0.5,0.5),proposal:proposal,named:item.target.finger)

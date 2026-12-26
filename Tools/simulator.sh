@@ -19,6 +19,7 @@ case "$suite" in
   ) ;;
   studio) tests=(
     -only-testing:NailMeasureUITests/ScreenSizingTests/testStudioSelection
+    -only-testing:NailMeasureUITests/ScreenSizingTests/testScanIntro
     -only-testing:NailMeasureUITests/ScreenSizingTests/testStudioSettings
   ) ;;
   *) echo "::error::Unknown simulator suite"; exit 2 ;;
@@ -43,7 +44,7 @@ root = pathlib.Path(sys.argv[1])
 for test in json.loads((root/'manifest.json').read_text()):
     for entry in test['attachments']:
         name = entry.get('suggestedHumanReadableName', '')
-        for scene in ['ruler', 'centered', 'adjusted', 'learn', 'prediction', 'doubt', 'arch', 'results', 'details', 'tipchart', 'journal', 'record', 'second-look', 'settled', 'resume', 'both', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'studio', 'choose-left', 'choose-right', 'camera-menu', 'profile-start', 'trace', 'double', 'combined', 'pinned', 'fieldlog', 'references']:
+        for scene in ['ruler', 'centered', 'adjusted', 'learn', 'prediction', 'doubt', 'arch', 'results', 'details', 'tipchart', 'journal', 'record', 'second-look', 'settled', 'resume', 'both', 'calibration', 'trial', 'optics', 'eyes', 'photo', 'points', 'comparison', 'thumb-left', 'thumb-right', 'studio', 'choose-left', 'choose-right', 'camera-menu', 'intro', 'profile-start', 'trace', 'double', 'combined', 'pinned', 'fieldlog', 'references']:
             if 'sizer-' + scene in name:
                 shutil.copyfile(root/entry['exportedFileName'], 'build/sizer-' + scene + '.png')
 PY

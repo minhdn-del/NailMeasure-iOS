@@ -114,6 +114,8 @@ func coachChecks() {
     }
     check(CoachStep.allCases.allSatisfy { !$0.name.isEmpty && !$0.passed.isEmpty && $0.opening.coachingStep == $0 },
           "each step has a name, a tick and an opening cue of its own")
+    check(CoachStep.allCases.allSatisfy { $0.name != $0.opening.title(hand:0,digit:"") },
+          "the rail names the step and the card says what to do, in different words")
     check(CoachStep.distance.field > CoachStep.aim.field && CoachStep.aim.field > CoachStep.hold.field &&
           CoachStep.hold.field == NailScan.previewFraction, "the picture closes in at each step")
 }

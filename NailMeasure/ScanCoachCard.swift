@@ -1,10 +1,13 @@
 import SwiftUI
 
 // The one card under the camera: a drawing of what to do and a handful of words.
-// The drawings carry the instruction, so they are the same ones the opening sheet uses.
+// The drawings carry the instruction, so they are the same ones the opening screen uses.
+
+// Every drawing sits in a box of this size, so the words beside it never move.
+private let artSide: CGFloat = 88
 
 private struct NailBlob: View {
-    var width: CGFloat = 18
+    var width: CGFloat = 20
     var body: some View {
         RoundedRectangle(cornerRadius:width*0.42,style:.continuous)
             .fill(LinearGradient(colors:[.peach,.petal],startPoint:.top,endPoint:.bottom))
@@ -12,85 +15,120 @@ private struct NailBlob: View {
     }
 }
 
-/// The phone above the hand, seen from the side. The phone rides up and down with the real distance.
+// What the camera takes in: a cone from the lens down to the hand.
+private struct ViewCone: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to:CGPoint(x:rect.midX,y:rect.minY))
+        path.addLine(to:CGPoint(x:rect.maxX,y:rect.maxY))
+        path.addLine(to:CGPoint(x:rect.minX,y:rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The phone above the hand, seen from the side, with what its camera takes in. The phone rides
+/// up and down with the real distance, and an arrow beside it says which way to go.
 struct DistanceArt: View {
     let cm: Int?
     @Environment(\.accessibilityReduceMotion) private var reduced
     // Height above the hand in the drawing, for a distance in centimetres.
     private func rise(_ value: Int) -> CGFloat {
-        CGFloat(min(1,max(0,(Double(value)-8)/48))*58)
+        CGFloat(min(1,max(0,(Double(value)-8)/48))*56)
     }
     var body: some View {
         let range = NailScan.centimeters
         let good = cm.map { range.contains($0) } ?? false
+        let tint = cm == nil ? Color.white.opacity(0.5) : (good ? Color.nailMint : Color.orange)
+        let height = rise(cm ?? NailScan.suggested)
         ZStack(alignment:.bottom) {
             // Where the phone belongs.
-            RoundedRectangle(cornerRadius:8,style:.continuous).fill(Color.white.opacity(0.14))
-                .frame(width:52,height:rise(range.upperBound)-rise(range.lowerBound)+7)
-                .offset(y:-rise(range.lowerBound)-14)
+            RoundedRectangle(cornerRadius:9,style:.continuous)
+                .stroke(Color.white.opacity(0.42),style:StrokeStyle(lineWidth:1.5,lineCap:.round,dash:[4,4]))
+                .frame(width:62,height:rise(range.upperBound)-rise(range.lowerBound)+12)
+                .offset(y:-rise(range.lowerBound)-12)
+            // What the camera takes in, down to the hand.
+            ViewCone().fill(tint.opacity(good ? 0.22 : 0.14))
+                .frame(width:40,height:max(2,height))
+                .offset(y:-14)
             // The hand on the table.
             Capsule().fill(LinearGradient(colors:[.peach,.petal],startPoint:.leading,endPoint:.trailing))
-                .frame(width:46,height:9)
-            // The phone.
-            RoundedRectangle(cornerRadius:3,style:.continuous)
-                .fill(cm == nil ? Color.white.opacity(0.45) : (good ? Color.nailMint : Color.orange))
-                .frame(width:40,height:7)
-                .offset(y:-rise(cm ?? NailScan.suggested)-14)
+                .frame(width:52,height:10)
+                .offset(y:-4)
+            // The phone, and which way to move it.
+            RoundedRectangle(cornerRadius:3.5,style:.continuous).fill(tint)
+                .frame(width:46,height:8)
+                .offset(y:-height-14)
+            if let cm, !good {
+                Image(systemName:cm < range.lowerBound ? "arrow.up" : "arrow.down")
+                    .font(.system(size:12,weight:.heavy)).foregroundStyle(Color.orange)
+                    .offset(x:36,y:-height-11)
+            }
         }
-        .frame(width:76,height:84,alignment:.bottom)
+        .frame(width:artSide,height:artSide,alignment:.bottom)
         .animation(reduced ? nil : .smooth(duration:0.3),value:cm)
         .accessibilityHidden(true)
     }
 }
 
-/// The ring in the camera picture and the nail that belongs in it.
+/// The dashed frame of the camera picture and the nail that belongs in it. While the nail is off
+/// to one side it sits there, and the arrow in the frame points the phone towards it.
 struct AimArt: View {
     let cue: CoachCue
     var found = false
     @Environment(\.accessibilityReduceMotion) private var reduced
-    // The nail sits where the camera sees it, so the phone moves towards it.
     private var shift: CGSize {
         switch cue {
-        case .left: return CGSize(width:-17,height:0)
-        case .right: return CGSize(width:17,height:0)
-        case .up: return CGSize(width:0,height:-17)
-        case .down: return CGSize(width:0,height:17)
+        case .left: return CGSize(width:-27,height:0)
+        case .right: return CGSize(width:27,height:0)
+        case .up: return CGSize(width:0,height:-30)
+        case .down: return CGSize(width:0,height:30)
         default: return .zero
         }
     }
-    private var glyph: String? {
+    private var arrow: String? {
         switch cue {
         case .left: return "arrow.left"
         case .right: return "arrow.right"
         case .up: return "arrow.up"
         case .down: return "arrow.down"
-        case .oneNail: return "1.circle"
+        default: return nil
+        }
+    }
+    private var badge: String? {
+        switch cue {
+        case .oneNail: return "1.circle.fill"
         case .otherHand: return "arrow.triangle.2.circlepath"
-        case .otherFinger: return "hand.point.up.left"
+        case .otherFinger: return "hand.point.up.left.fill"
         case .pointUp: return "arrow.up.to.line"
         default: return nil
         }
     }
     var body: some View {
         ZStack {
-            Circle().stroke(found ? Color.nailMint : Color.white.opacity(0.7),
-                            style:StrokeStyle(lineWidth:2.5,dash:found ? [] : [5,4]))
-                .frame(width:46,height:46)
-            NailBlob().offset(found ? CGSize.zero : shift)
-            if let glyph, !found {
-                Image(systemName:glyph).font(.system(size:14,weight:.bold)).foregroundStyle(.white)
+            RoundedRectangle(cornerRadius:17,style:.continuous)
+                .stroke(found ? Color.nailMint : Color.white.opacity(0.75),
+                        style:StrokeStyle(lineWidth:2.5,lineCap:.round,dash:found ? [] : [5,5]))
+                .frame(width:40,height:50)
+            // A nail the camera has not placed yet is only a faint one in the middle.
+            NailBlob().opacity(found || arrow != nil ? 1 : 0.4).offset(found ? CGSize.zero : shift)
+            if !found, let arrow {
+                Image(systemName:arrow).font(.system(size:16,weight:.heavy)).foregroundStyle(.white)
+            }
+            if !found, let badge {
+                Image(systemName:badge).font(.system(size:14,weight:.bold)).foregroundStyle(.white)
                     .frame(width:26,height:26).background(Color.black.opacity(0.6),in:Circle())
-                    .offset(x:25,y:-27)
+                    .offset(x:28,y:-30)
             }
         }
-        .frame(width:76,height:84)
+        .frame(width:artSide,height:artSide)
         .animation(reduced ? nil : .smooth(duration:0.3),value:cue)
         .animation(reduced ? nil : .smooth(duration:0.3),value:found)
         .accessibilityHidden(true)
     }
 }
 
-/// A ring that fills while the app reads the nail.
+/// A ring that fills while the app reads the nail. Trouble keeps what is already filled.
 struct HoldArt: View {
     let progress: Double
     var trouble = false
@@ -100,16 +138,21 @@ struct HoldArt: View {
         ZStack {
             Circle().stroke(Color.white.opacity(0.2),lineWidth:6)
             Circle().trim(from:0,to:CGFloat(min(1,max(0,progress))))
-                .stroke(trouble ? Color.orange : Color.nailMint,style:StrokeStyle(lineWidth:6,lineCap:.round))
+                .stroke(Color.nailMint,style:StrokeStyle(lineWidth:6,lineCap:.round))
                 .rotationEffect(.degrees(-90))
             if done {
-                Image(systemName:"checkmark").font(.system(size:22,weight:.bold)).foregroundStyle(Color.nailMint)
+                Image(systemName:"checkmark").font(.system(size:24,weight:.bold)).foregroundStyle(Color.nailMint)
             } else {
                 NailBlob()
             }
+            if trouble {
+                Image(systemName:"exclamationmark.circle.fill").font(.system(size:19,weight:.bold))
+                    .foregroundStyle(Color.orange).background(Color.nailInk,in:Circle())
+                    .offset(x:24,y:-24)
+            }
         }
-        .frame(width:52,height:52)
-        .frame(width:76,height:84)
+        .frame(width:60,height:60)
+        .frame(width:artSide,height:artSide)
         .animation(reduced ? nil : .easeOut(duration:0.2),value:progress)
         .accessibilityHidden(true)
     }
@@ -120,7 +163,14 @@ struct GlyphArt: View {
     let name: String
     var body: some View {
         Image(systemName:name).font(.system(size:30,weight:.medium)).foregroundStyle(.white)
-            .frame(width:76,height:84).accessibilityHidden(true)
+            .frame(width:artSide,height:artSide).accessibilityHidden(true)
+    }
+}
+
+/// The camera is on its way.
+struct WaitArt: View {
+    var body: some View {
+        ProgressView().tint(.white).frame(width:artSide,height:artSide).accessibilityHidden(true)
     }
 }
 
@@ -129,6 +179,7 @@ struct CoachRail: View {
     /// Nil once every step is behind.
     let step: CoachStep?
     var cleared = false
+    @Environment(\.dynamicTypeSize) private var textSize
     private func done(_ item: CoachStep) -> Bool {
         guard let step else { return true }
         return item < step || (item == step && cleared)
@@ -148,7 +199,8 @@ struct CoachRail: View {
                                 .foregroundStyle(current ? Color.nailInk : Color.white.opacity(0.55))
                         }
                     }.frame(width:24,height:24)
-                    if current {
+                    // At the largest type sizes the card says it, and the circles keep their row.
+                    if current && !textSize.isAccessibilitySize {
                         Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                     }
                 }
@@ -185,7 +237,7 @@ struct CoachCard<Art: View>: View {
         }
         .multilineTextAlignment(.leading)
         .padding(.horizontal,16).padding(.vertical,8)
-        .frame(maxWidth:.infinity,minHeight:100,alignment:.leading)
+        .frame(maxWidth:.infinity,minHeight:108,alignment:.leading)
         .background(Color.white.opacity(0.05),in:RoundedRectangle(cornerRadius:24,style:.continuous))
         .overlay {
             RoundedRectangle(cornerRadius:24,style:.continuous).strokeBorder(Color.white.opacity(0.12),lineWidth:1)
@@ -196,8 +248,11 @@ struct CoachCard<Art: View>: View {
 }
 
 /// Shown before the first scan and behind the question mark: the same three steps, drawn once.
+/// Before the first scan it is the screen itself, and `start` opens the camera. Behind the
+/// question mark it is a sheet that closes itself.
 struct ScanHelp: View {
     var report = [String]()
+    var start: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
 
@@ -222,10 +277,12 @@ struct ScanHelp: View {
                     Text("Úp tay lên bàn, chỗ đủ sáng").font(.title2.bold())
                         .fixedSize(horizontal:false,vertical:true).padding(.bottom,4)
                     row(1,"Đưa máy cách tay \(NailScan.suggested) cm") { DistanceArt(cm:NailScan.suggested) }
-                    row(2,"Đưa móng vào giữa vòng") { AimArt(cue:.find,found:true) }
+                    row(2,"Soi thẳng xuống, đưa móng vào khung") { AimArt(cue:.find,found:true) }
                     row(3,"Giữ yên, máy tự chụp") { HoldArt(progress:0.7) }
-                    Button(report.isEmpty ? "Bắt đầu" : "Tiếp tục") { dismiss() }.buttonStyle(StudioButton())
-                        .accessibilityIdentifier("startScan").padding(.top,6)
+                    Button(start == nil ? "Tiếp tục" : "Bắt đầu") {
+                        if let start { start() } else { dismiss() }
+                    }
+                    .buttonStyle(StudioButton()).accessibilityIdentifier("startScan").padding(.top,6)
                     Text("Nên so một móng với thước trước khi chọn size.")
                         .font(.footnote).foregroundStyle(Color.white.opacity(0.6))
                     if !report.isEmpty {
@@ -254,6 +311,14 @@ struct ScanHelp: View {
             .frame(maxWidth:.infinity)
             .background(StudioBackground())
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if start != nil {
+                    // As the screen itself there is no sheet to pull down, so it carries its own way out.
+                    ToolbarItem(placement:.cancellationAction) {
+                        Button("Đóng") { dismiss() }.accessibilityIdentifier("closeScanIntro")
+                    }
+                }
+            }
         }
         .presentationDragIndicator(.visible).preferredColorScheme(.dark).tint(.nailMint)
     }
