@@ -1,12 +1,18 @@
 # Đo móng · NailMeasure
 
-[![Kiểm tra số đo](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml/badge.svg?branch=feature%2Fnail-journal-0110&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml)
-[![Mô phỏng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml/badge.svg?branch=feature%2Fnail-journal-0110&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml)
-[![Dựng ứng dụng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml/badge.svg?branch=feature%2Fnail-journal-0110&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml)
+[![Kiểm tra số đo](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml/badge.svg?branch=feature%2Fguided-scan-0170&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml)
+[![Mô phỏng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml/badge.svg?branch=feature%2Fguided-scan-0170&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/simulator.yml)
+[![Dựng ứng dụng iPhone](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml/badge.svg?branch=feature%2Fguided-scan-0170&event=workflow_dispatch)](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/ios.yml)
 
 [So sánh từng phiên bản](CHANGELOG.md) · [Các bản đã công bố](https://github.com/moc-sinh/NailMeasure-iOS/releases)
 
 **Tiếp nhận phát triển** · [Bắt đầu với Claude](CLAUDE.md) · [Bản đồ mã nguồn và việc còn mở](docs/0.11.0-23/BAN-GIAO.md) · [Kiểm chứng trên iPhone](docs/0.11.0-23/THU-IPHONE.md) · [CI và IPA](docs/0.11.0-23/CI-IPA.md)
+
+**[0.17.0 (30) · Quét LiDAR theo ba khâu, hướng dẫn bằng popup nhỏ ngay trên hình camera](docs/0.17.0-30/RELEASE.md)** · Đã dựng trên CI, có IPA chưa ký. Camera mở ngay, không có trang phải đọc trước. Popup nhỏ trên hình nêu mỗi lúc một việc: đưa máy tới khoảng cách theo thước ở mép hình, đưa móng vào khung theo mũi tên, giữ yên cho vòng tròn khép lại. Máy chỉ đo ở khâu cuối. Sửa thêm ba điểm yếu của bản 29. Chưa thử trên iPhone thật.
+
+[![Ba khâu của bản 30](docs/0.17.0-30/ba-khau.png)](docs/0.17.0-30/RELEASE.md)
+
+*Ảnh Simulator.*
 
 **[0.16.0 (29) · Một nền tối, một nút sáng, mốc 3 chọn đường mép và nhật ký thử thực tế](docs/0.16.0-29/RELEASE.md)** · Đã dựng trên CI, có IPA chưa ký. Mọi màn hình dùng chung một nền tối, một nút sáng và một màu tín hiệu, ít chữ hơn. Ảnh thấy mặt móng có lối xử lý tại chỗ bằng mốc 3. **Tùy chọn → Ghi nhật ký thử** giữ dữ liệu của từng ảnh vòm để gửi đi phân tích. Chưa thử trên iPhone thật.
 
@@ -83,27 +89,27 @@ Các lựa chọn trong **Đo bằng camera** cần iPhone có LiDAR phía sau. 
 
 ## Cài thử
 
-1. Lưu `NailMeasure-0.16.0-29.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.16.0 (29)** được bàn giao riêng và là bản cài được mới nhất. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
+1. Lưu `NailMeasure-0.17.0-30.ipa` vào ứng dụng **Tệp** trên iPhone. Bản **0.17.0 (30)** được bàn giao riêng và là bản cài được mới nhất. Các bản cũ đã công bố vẫn có trên GitHub. Đây là gói chưa ký nên mở trực tiếp bằng Safari sẽ không cài được.
 2. Nếu có AltStore Classic, chạy AltServer trên máy tính, kết nối điện thoại với máy tính qua USB hoặc Wi-Fi đã thiết lập. Mở AltStore Classic → My Apps → dấu + và chọn tệp IPA. Xem [hướng dẫn AltStore trên Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) nếu chưa cài. Tài khoản miễn phí cần làm mới chữ ký định kỳ.
 3. Hoặc trên Mac, cài Xcode và XcodeGen rồi chạy `xcodegen generate`. Mở `NailMeasure.xcodeproj`, chọn tài khoản ký của mình, đổi Bundle ID nếu cần, chọn iPhone đã ghép đôi và chạy.
 4. Camera cần quyền khi bật ước tính mắt, chụp vòm hoặc dùng chế độ LiDAR. Nếu cần giữ số đo cũ, hãy xuất CSV trước khi thay đổi tài khoản ký, mã ứng dụng hoặc xóa bản đã cài.
 
-## Quét từng móng bằng LiDAR · 0.12.0 (24)
+## Quét từng móng bằng LiDAR · 0.17.0 (30)
 
-| Căn móng | Giữ yên | Xác nhận khi thiếu thông tin về ngón | Thiếu độ sâu |
+| 1 · Khoảng cách | 2 · Căn móng | 3 · Đo | Khi có trở ngại |
 |---|---|---|---|
-| ![Khung hình móng](docs/0.12.0-24/scan-0.png) | ![Hai mép và đèn mẫu](docs/0.12.0-24/scan-1.png) | ![Ảnh dừng để kiểm tra](docs/0.12.0-24/scan-3.png) | ![Thiếu điểm đo](docs/0.12.0-24/scan-4.png) |
+| ![Thước ở mép hình và popup](docs/0.17.0-30/scan-5.png) | ![Mũi tên trên hình camera](docs/0.17.0-30/scan-0.png) | ![Vòng tròn khép quanh móng](docs/0.17.0-30/scan-1.png) | ![Một dòng mẹo và nút Chụp tay](docs/0.17.0-30/scan-4.png) |
 
-Các hình trên dùng ngón tay và dữ liệu mô phỏng. Xem [giao diện bản 23](docs/0.11.0-23/scan-1.png) và [vòng tròn của bản 20](docs/0.10.0-20/scan-1.png) để so sánh.
+Các hình trên dùng ngón tay và dữ liệu mô phỏng. Xem [giao diện bản 24](docs/0.12.0-24/scan-1.png), [bản 23](docs/0.11.0-23/scan-1.png) và [vòng tròn của bản 20](docs/0.10.0-20/scan-1.png) để so sánh.
 
-1. Chọn **Quét một móng** hoặc **Quét 10 móng**. Úp tay lên bàn, hướng đầu ngón lên trên, giữ máy cách móng khoảng 30 cm. Đưa móng vào giữa khung nét đứt. Khung này chỉ gợi ý vị trí.
-2. Nhìn thẻ khoảng cách ở góc trên bên trái. Chấm trắng nằm trong vạch sáng là đang ở khoảng đo được, từ 22 đến 42 cm. Chấm cam là quá gần hoặc quá xa.
-3. Giữ yên. Hai chấm xanh lớn đánh dấu bề ngang, hai chấm nhỏ chỉ đầu và gốc. Mỗi đèn xanh là một mẫu khớp với các mẫu trước, kèm một nhịp rung nhẹ. Một khung hình lỗi không làm mất các mẫu đã có. Mẫu cũ hơn 2,4 giây tự hết hạn.
-4. Khi đủ 4 mẫu khớp nhau, ứng dụng lưu nếu đã xác định đúng bàn tay và ngón, và hiện thẻ **Ngang thẳng · Dài** trên khung hình. Nếu hỏi lại tên ngón hoặc báo **Kiểm tra hai chấm xanh**, xem ảnh dừng rồi chọn **Đúng ngón, lưu số đo** hoặc **Quét lại**. Có thể tắt hướng dẫn bằng biểu tượng loa, tắt rung trong **Tùy chọn**.
-5. Khi viền rõ và nằm yên khoảng 0,85 giây nhưng chưa đủ mẫu, máy tự chụp ảnh có độ sâu để kiểm tra. Có thể bấm **Chụp móng này** ngay trong lúc quét. Kiểm tra hoặc đặt lại bốn mốc trên ảnh rồi bấm **Lưu**. Ảnh chỉ dùng tạm trên máy.
-6. Nếu chưa đo được, chạm **Cách quét**. Mục **Lượt quét vừa rồi** đếm số khung hình bị loại theo từng lý do. Bấm **Sao chép báo cáo** để gửi khi cần hỗ trợ. Báo cáo không chứa ảnh.
-7. Chọn **Bỏ qua** khi cần. Ở trang kết quả, bấm **Quét bổ sung** cho ngón thiếu hoặc chạm số đo để quét lại và nhập số đối chứng. Lần quét lại thành công tạo dòng mới trong lịch sử.
-
+1. Chọn **Quét một móng** hoặc **Quét 10 móng**. Camera mở ngay, không có trang nào phải đọc trước. Úp tay lên bàn ở chỗ đủ sáng rồi làm theo popup nhỏ ở đáy hình camera: mỗi lúc popup nêu một việc. Máy đi qua ba khâu, khâu trước đạt mới mở khâu sau.
+2. **Khoảng cách.** Thước dọc ở mép phải hình có một chấm chạy lên xuống theo khoảng cách thật, kèm số cm. Đưa chấm vào đoạn sáng, từ 22 đến 42 cm. Khoảng 30 cm là vừa.
+3. **Căn móng.** Soi thẳng từ trên xuống, đầu ngón hướng lên trên, đưa móng vào khung nét đứt. Mũi tên lớn trên hình chỉ hướng dịch máy. Khung ngắm thu dần lại qua từng khâu. Khung nét đứt chỉ gợi ý vị trí.
+4. **Đo.** Giữ yên. Máy chỉ bắt đầu nhận mẫu ở khâu này, sau một nhịp ngắn cho tay dừng hẳn. Vòng tròn khép dần quanh móng, mỗi mẫu khớp kèm một nhịp rung nhẹ. Hai chấm xanh lớn đánh dấu bề ngang, hai chấm nhỏ chỉ đầu và gốc. Một khung hình lỗi không làm mất các mẫu đã có và không đổi chữ trên popup. Trở ngại kéo dài, như lóa hay thiếu sáng, mới hiện thành một dòng mẹo. Mẫu cũ hơn 2,4 giây tự hết hạn.
+5. Khi đủ 4 mẫu khớp nhau, ứng dụng lưu nếu đã xác định đúng bàn tay và ngón, và popup hiện **Đã lưu** cùng hai số **Ngang thẳng × dài**. Nếu hỏi lại tên ngón hoặc báo **Kiểm tra hai chấm xanh**, xem ảnh dừng rồi chọn **Đúng ngón, lưu số đo** hoặc **Quét lại**. Có thể tắt hướng dẫn bằng giọng nói bằng biểu tượng loa, tắt rung trong **Tùy chọn**.
+6. Khi viền rõ và nằm yên khoảng 0,85 giây nhưng chưa đủ mẫu, máy tự chụp ảnh có độ sâu để kiểm tra. Giữ yên tới khi chụp xong. Kéo bốn chấm về đúng mép rồi bấm **Lưu số đo**. Chụp hỏng thì popup báo ngay và máy quét tiếp, không cần bấm gì. Nút **Chụp tay** hiện sau 9 giây chưa chụp được hoặc sau một lần chụp hỏng. Ảnh chỉ dùng tạm trên máy.
+7. Chạm **Hướng dẫn** nếu muốn xem cả ba khâu bằng hình. Mục **Báo cáo lượt quét vừa rồi** ở đó đếm số khung hình bị loại theo từng lý do. Bấm **Sao chép báo cáo** để gửi khi cần hỗ trợ. Báo cáo không chứa ảnh.
+8. Khi quét 10 móng, từ ngón thứ hai máy mở thẳng khâu căn móng. Chọn **Bỏ qua** để sang ngón sau. Ở trang kết quả, bấm **Quét bổ sung** cho ngón thiếu hoặc chạm số đo để quét lại và nhập số đối chứng. Lần quét lại thành công tạo dòng mới trong lịch sử.
 ### Cách tính trong chế độ quét
 
 - Mỗi mẫu dùng video và độ sâu cùng thời điểm. Khung mất, thiếu hiệu chuẩn hoặc không khớp tỉ lệ bị bỏ qua. Tham khảo [cách đồng bộ của Apple](https://developer.apple.com/documentation/avfoundation/capturing-depth-using-the-lidar-camera).

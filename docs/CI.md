@@ -9,7 +9,7 @@ Dùng các lệnh sau từ thư mục dự án trên nhánh đã đẩy lên Git
 | Thuật toán Swift và Python | Kiểm tra tự chạy khi đẩy thay đổi liên quan lên `feature/iphone-phase*` | Incredibuild Linux khi đã cấu hình. Xem [Measurement checks](https://github.com/moc-sinh/NailMeasure-iOS/actions/workflows/geometry.yml) |
 | Mở app và dữ liệu | `python Tools/simulator_ci.py smoke` | Mẫu đo, Core ML, ghép ảnh và độ sâu mô phỏng, thiếu điểm đo, lưu và mở lại lịch sử, CSV, màn hình chính |
 | Khung tay trên ảnh | `python Tools/simulator_ci.py photo` | Bốn khung chụp, màu viền và nút đóng |
-| Quét video | `python Tools/simulator_ci.py scan` | Sáu trạng thái của thẻ hướng dẫn gồm căn móng có mũi tên, giữ yên, đã lưu, xác nhận ngón, trở ngại khi giữ yên, khoảng cách. Kiểm tra thêm kết quả và cỡ chữ lớn |
+| Quét video | `python Tools/simulator_ci.py scan` | Sáu trạng thái của popup hướng dẫn gồm căn móng có mũi tên, đo, đã lưu, xác nhận ngón, trở ngại khi đo, khoảng cách. Thêm màn duyệt ảnh chụp có nút Lưu số đo. Kiểm tra thêm kết quả và cỡ chữ lớn |
 | Giao diện và chọn ngón | `python Tools/simulator_ci.py studio` | Trang chủ, chọn từng móng trên hình hai bàn tay và phản hồi rung |
 | Thước và hướng đặt tay | `python Tools/simulator_ci.py ruler` | Năm bài: đo và tự lưu, đo kiểm ngón sát ranh, tạm dừng rồi đo tiếp, hướng hai tay, gợi ý AI bằng tín hiệu chạm mô phỏng. Kèm sổ móng, đổi vòm, xóa hồ sơ và bảng mã tip |
 | Hiệu chuẩn và đối chiếu | `python Tools/simulator_ci.py optics` | Hai bài về hiệu chuẩn, độ mở, khoảng cách mắt, ảnh nghiêng và đối chiếu |

@@ -2,6 +2,8 @@
 
 Ứng dụng **Đo móng** chạy trên iPhone từ iOS 17. Điểm bàn giao ngày 23/12/2026 là **0.11.0 (23)**. Trọng tâm là căn móng dễ dàng, tự chụp khi đủ tín hiệu và xem hồ sơ theo từng tay. Trao đổi và viết giao diện bằng tiếng Việt.
 
+**Bản mới nhất là 0.17.0 (30)** trên nhánh `feature/guided-scan-0170`. Đọc [ghi chú bản 30](docs/0.17.0-30/RELEASE.md) trước. Phần dưới đây mô tả mốc bàn giao 0.11.0 (23) và vẫn đúng về quy ước, cách chạy CI và các giới hạn cần giữ. Riêng màn quét LiDAR đã đổi: hướng dẫn là popup nhỏ trên hình camera, máy đi qua ba khâu trong `NailMeasure/ScanCoach.swift` và chỉ nhận mẫu đo ở khâu cuối.
+
 ## Mở đúng bản
 
 - Repo [moc-sinh/NailMeasure-iOS](https://github.com/moc-sinh/NailMeasure-iOS/tree/feature/nail-journal-0110), nhánh `feature/nail-journal-0110`. Tại thời điểm bàn giao, `main` vẫn là **0.3.0 (11)**. Giữ nguyên công việc chưa lưu của người dùng.
