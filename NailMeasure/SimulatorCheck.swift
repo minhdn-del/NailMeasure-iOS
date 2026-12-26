@@ -22,6 +22,17 @@ enum SimulatorCheck {
             .preferredColorScheme(.dark).tint(.nailMint)
     }
 
+    // The picture a scan stops on when it asks for the four marks, with a nail of known size.
+    // Built once: the screen is drawn many times, and the shot runs the nail model.
+    private static let reviewed = capture()
+    static func review() -> some View {
+        let shot = reviewed
+        let proposal = shot.proposals.first
+        let choice = Choice(anchor:proposal?.marks.center ?? Point(0.5,0.5),proposal:proposal,named:1)
+        return Editor(shot:shot,choice:choice,hand:0,fixedDigit:true) { _,_ in true }
+            .preferredColorScheme(.dark).tint(.nailMint)
+    }
+
     static func testHistory(_ reading: Reading) throws {
         // Use a fresh temporary file. Never touch the user's application support data.
         let file = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)

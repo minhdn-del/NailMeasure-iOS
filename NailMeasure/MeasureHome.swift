@@ -30,6 +30,8 @@ struct MeasureHome: View {
             Home(log:log).preferredColorScheme(.dark).tint(.nailMint)
         } else if CommandLine.arguments.contains("--results") {
             SimulatorCheck.results()
+        } else if CommandLine.arguments.contains("--review") {
+            SimulatorCheck.review()
         } else if CommandLine.arguments.contains("--large-type") {
             ScanPreviewTest(step:1).environment(\.dynamicTypeSize,.accessibility2)
         } else if let test = CommandLine.arguments.firstIndex(of:"--scan"),

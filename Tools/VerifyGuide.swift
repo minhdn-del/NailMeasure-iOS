@@ -38,6 +38,18 @@ if CommandLine.arguments.contains("--home") {
     print("Home • cream button pixels \(button), dark background \(dark)")
     exit(dark > w*h/5 && button > w*h/100 ? 0 : 1)
 }
+if CommandLine.arguments.contains("--review") {
+    // A shot under review shows one cream button under its two numbers. That button saves.
+    var button = 0
+    for y in h/4 ..< h*19/20 {
+        for x in w/5 ..< w*4/5 {
+            let i = (y*w+x)*4
+            if pixels[i] > 244 && (236...251).contains(pixels[i+1]) && (224...246).contains(pixels[i+2]) { button += 1 }
+        }
+    }
+    print("Review of a shot • cream button pixels \(button), dark background \(dark)")
+    exit(button > w*h/100 ? 0 : 1)
+}
 if CommandLine.arguments.contains("--results") || CommandLine.arguments.contains("--large-type") {
     print("Result or large text view • mint pixels \(mint), dark background \(dark)")
     exit(dark > w*h/20 && mint > w*h/12000 ? 0 : 1)

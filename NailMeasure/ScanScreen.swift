@@ -301,8 +301,10 @@ struct ScanScreen<Feed: View>: View {
                 GlyphArt(name:"arrow.counterclockwise")
             }
         case .distance:
-            CoachCard(title:line,tip:coach.cue.trouble ? coach.cue.tip : (cm.map { "Đang cách \($0) cm" } ?? ""),
-                      good:coach.cleared) {
+            // A hand in view lets the search begin without a reading. The card claims the distance only with one.
+            let sure = coach.cleared && cm != nil
+            CoachCard(title:sure ? coach.step.passed : coach.cue.title(hand:digit.hand,digit:digit.title.lowercased()),
+                      tip:coach.cue.trouble ? coach.cue.tip : (cm.map { "Đang cách \($0) cm" } ?? ""),good:sure) {
                 DistanceArt(cm:cm)
             }
         case .aim:

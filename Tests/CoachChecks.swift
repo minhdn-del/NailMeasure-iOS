@@ -87,7 +87,16 @@ func coachChecks() {
     // Poor light at the right distance is not a distance problem.
     coach = ScanCoach()
     feed(&coach,.light,cm:30,seconds:1.3)
-    check(coach.step == .aim && coach.cue == .dark, "poor light at the right distance belongs to the search")
+    check(coach.step == .aim && coach.cue == .find, "poor light at the right distance belongs to the search")
+    feed(&coach,.light,cm:30,seconds:1.0)
+    check(coach.cue == .dark, "a step opens on its own instruction and names trouble once it has lasted")
+
+    // The same on the last step: it opens on hold still, whatever the first frames complain of.
+    coach = ScanCoach()
+    feed(&coach,.sparse,cm:nil,seconds:2.1)
+    check(coach.step == .hold && coach.cue == .steady, "the last step opens on hold still")
+    feed(&coach,.sparse,cm:nil,seconds:1.3)
+    check(coach.cue == .noDepth, "and says what is in the way when it stays")
 
     // Every reason a frame can give has a place on the card.
     let reasons: [ScanHint] = [.moveLeft,.moveRight,.moveUp,.moveDown,.seek,.centerNail,.upright,.showHand,

@@ -16,7 +16,7 @@ struct NailMeasureApp: App {
     var body: some Scene {
         WindowGroup {
             #if targetEnvironment(simulator)
-            if CommandLine.arguments.contains(where: { ["--fixture","--guide","--scan","--large-type","--results"].contains($0) }) {
+            if CommandLine.arguments.contains(where: { ["--fixture","--guide","--scan","--large-type","--results","--review"].contains($0) }) {
                 MeasureHome()
             } else { SizerHome() }
             #else

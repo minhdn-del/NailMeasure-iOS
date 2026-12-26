@@ -198,7 +198,8 @@ struct ScanCoach: Equatable {
                 clearedAt = time
             }
             if cleared, time-clearedAt >= Self.tick, time-(entered ?? time) >= Self.dwell, let next = step.next {
-                enter(next,cue:wanted == next ? reading.cue : next.opening,at:time)
+                // A step opens on its own instruction. Trouble is named only once it has lasted.
+                enter(next,cue:wanted == next && !reading.cue.trouble ? reading.cue : next.opening,at:time)
             }
         } else if wanted < step {
             ahead = nil

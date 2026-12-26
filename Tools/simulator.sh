@@ -167,7 +167,7 @@ if [[ "$suite" == full || "$suite" == scan ]]; then
   test "$(cat build/scan-3.png.count)" -gt "$(cat build/scan-1.png.count)"
   echo "Four stable samples, with a confirmation for uncertain finger identity"
 
-  for scene in results large-type; do
+  for scene in results large-type review; do
     xcrun simctl launch --terminate-running-process "$id" "$app" "--$scene"
     file="build/$scene.png"
     for attempt in {1..12}; do
