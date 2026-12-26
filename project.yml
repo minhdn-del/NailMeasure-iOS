@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 29
-    MARKETING_VERSION: "0.16.0"
+    CURRENT_PROJECT_VERSION: 30
+    MARKETING_VERSION: "0.17.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
 targets:
   NailMeasure:
